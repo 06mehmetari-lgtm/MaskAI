@@ -1,0 +1,6 @@
+@MaskAL.Domain.Portfolio_HostAddress = http://localhost:5122
+
+GET {{MaskAL.Domain.Portfolio_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

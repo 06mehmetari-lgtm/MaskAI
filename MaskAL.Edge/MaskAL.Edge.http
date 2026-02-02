@@ -1,0 +1,6 @@
+@MaskAL.Edge_HostAddress = http://localhost:5139
+
+GET {{MaskAL.Edge_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

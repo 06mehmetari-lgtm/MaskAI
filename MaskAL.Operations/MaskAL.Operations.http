@@ -1,0 +1,6 @@
+@MaskAL.Operations_HostAddress = http://localhost:5066
+
+GET {{MaskAL.Operations_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

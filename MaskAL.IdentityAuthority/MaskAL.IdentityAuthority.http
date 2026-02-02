@@ -1,0 +1,6 @@
+@MaskAL.IdentityAuthority_HostAddress = http://localhost:5118
+
+GET {{MaskAL.IdentityAuthority_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
