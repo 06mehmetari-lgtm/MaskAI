@@ -1,6 +1,13 @@
 ﻿namespace MaskAL.EventPlatform.KafkaTopics.MarketEvents;
-public static class MarketTopics {
-    public const string PriceUpdated = "market.price.updated";
-    public const string DepthChanged = "market.depth.changed";
-    public const string VolatilitySpike = "market.volatility.spike";
+
+public static class MarketTopics
+{
+    // Fiyat değişiklikleri (Çok hızlı akar)
+    public const string PriceTickerUpdates = "maskal.market.price.ticker";
+
+    // Derinlik tablosu güncellemeleri
+    public const string OrderBookSnapshot = "maskal.market.depth.snapshot";
+
+    // Gerçekleşen işlemler
+    public const string TradeExecuted = "maskal.market.trade.executed";
 }

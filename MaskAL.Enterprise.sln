@@ -42,6 +42,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "workflows", "workflows", "{
 		ci-cd.yaml = ci-cd.yaml
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docker", "Docker", "{C0F4C1B6-BA55-42D1-B17F-E34FEA2EBFDB}"
+	ProjectSection(SolutionItems) = preProject
+		docker-compose-kafka.yaml = docker-compose-kafka.yaml
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
