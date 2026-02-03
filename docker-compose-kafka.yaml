@@ -1,4 +1,6 @@
-version: '3.8'
+version: '3.9'
+
+name: maskai-enterprise
 
 services:
   # -----------------------------------------------------------------------------
@@ -6,64 +8,92 @@ services:
   # -----------------------------------------------------------------------------
   
   # Ana Veritabanı (Identity, Trading, Portfolio)
+  # SEÇİM: PostgreSQL 17 (En son kararlı sürüm) - Alpine (Hafif ve güvenli)
   postgres:
-    image: postgres:15-alpine
-    container_name: maskal-postgres
+    image: postgres:17-alpine
+    container_name: maskai-postgres
+    restart: always
     environment:
-      POSTGRES_USER: maskal_admin
-      POSTGRES_PASSWORD: maskal_password
-      POSTGRES_DB: MaskAL_DB
+      POSTGRES_USER: maskai_admin
+      POSTGRES_PASSWORD: maskai_password
+      POSTGRES_DB: MaskAi_DB
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - maskal-network
+      - maskai-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maskai_admin -d MaskAi_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # Cache Katmanı (Token, Feature Store, Rate Limiting)
+  # SEÇİM: Redis 7.4 (En güncel kararlı sürüm)
   redis:
-    image: redis:alpine
-    container_name: maskal-redis
+    image: redis:7.4-alpine
+    container_name: maskai-redis
+    restart: always
     ports:
       - "6379:6379"
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
     networks:
-      - maskal-network
+      - maskai-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   # Zaman Serisi Veritabanı (Market Data, Ticks)
+  # SEÇİM: InfluxDB 2.7 (V2 serisinin en güncel kararlı sürümü)
   influxdb:
-    image: influxdb:2.7
-    container_name: maskal-influxdb
+    image: influxdb:2.7-alpine
+    container_name: maskai-influxdb
+    restart: always
     ports:
       - "8086:8086"
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: maskal_admin
-      DOCKER_INFLUXDB_INIT_PASSWORD: maskal_password
-      DOCKER_INFLUXDB_INIT_ORG: MaskAL_FinTech
+      DOCKER_INFLUXDB_INIT_USERNAME: maskai_admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: maskai_password
+      DOCKER_INFLUXDB_INIT_ORG: MaskAi_FinTech
       DOCKER_INFLUXDB_INIT_BUCKET: MarketData
     volumes:
       - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
     networks:
-      - maskal-network
+      - maskai-network
+    healthcheck:
+      test: "curl -f http://localhost:8086/health || exit 1"
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   # -----------------------------------------------------------------------------
   # 6️⃣ EVENT PLATFORM (Streaming & Messaging)
   # -----------------------------------------------------------------------------
 
   # Kafka Koordinatörü
+  # SEÇİM: Confluent Platform 7.6.1 (Enterprise Ready & Stable)
   zookeeper:
-    image: confluentinc/cp-zookeeper:7.4.0
-    container_name: maskal-zookeeper
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: maskai-zookeeper
+    restart: always
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     networks:
-      - maskal-network
+      - maskai-network
 
   # Event Bus
+  # SEÇİM: Confluent Kafka 7.6.1 (En yaygın kullanılan kararlı sürüm)
   kafka:
-    image: confluentinc/cp-kafka:7.4.0
-    container_name: maskal-kafka
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: maskai-kafka
     depends_on:
       - zookeeper
     ports:
@@ -75,42 +105,56 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
     networks:
-      - maskal-network
+      - maskai-network
+    healthcheck:
+      test: nc -z localhost 9092 || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Kafka Arayüzü (Opsiyonel - Topic'leri görmek için)
+  # Kafka Arayüzü (Topic yönetimi için)
+  # SEÇİM: Kafka UI Latest (Aktif geliştirilen en iyi arayüz)
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
-    container_name: maskal-kafka-ui
+    container_name: maskai-kafka-ui
     depends_on:
       - kafka
     ports:
       - "8080:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_NAME: MaskAi_Cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     networks:
-      - maskal-network
+      - maskai-network
 
   # -----------------------------------------------------------------------------
   # 8️⃣ OBSERVABILITY (Tracing & Monitoring)
   # -----------------------------------------------------------------------------
 
   # Distributed Tracing
+  # SEÇİM: Jaeger 1.57 (OpenTelemetry destekli en güncel sürüm)
   jaeger:
-    image: jaegertracing/all-in-one:1.47
-    container_name: maskal-jaeger
+    image: jaegertracing/all-in-one:1.57
+    container_name: maskai-jaeger
+    restart: always
     ports:
       - "16686:16686" # UI
-      - "4317:4317"   # OTLP gRPC
+      - "4317:4317"   # OTLP gRPC (OpenTelemetry)
       - "4318:4318"   # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
     networks:
-      - maskal-network
+      - maskai-network
 
 networks:
-  maskal-network:
+  maskai-network:
     driver: bridge
 
 volumes:
   postgres_data:
+  redis_data:
   influxdb_data:
+  influxdb_config:
