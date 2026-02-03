@@ -1,0 +1,38 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maskal-cloud
+  namespace: maskal-prod
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: maskal-cloud
+  template:
+    metadata:
+      labels:
+        app: maskal-cloud
+    spec:
+      containers:
+      - name: maskal-cloud
+        image: maskal-cloud-platform:latest
+        ports:
+        - containerPort: 8080
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maskal-service
+  namespace: maskal-prod
+spec:
+  selector:
+    app: maskal-cloud
+  ports:
+  - port: 80
+    targetPort: 8080

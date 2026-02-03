@@ -1,17 +1,46 @@
 ﻿apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: trading-hpa
+  name: trading-engine-hpa
+  namespace: maskal-prod
+  labels:
+    component: trading-engine
+    tier: core-business
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: trading-engine
+    name: maskal-cloud # İlerde burası TradingEngine deployment ismi olacak
+  
+  # Minimum 5 sunucu her zaman ayakta olsun (Borsa asla durmaz)
   minReplicas: 5
-  maxReplicas: 100
+  
+  # Maksimum 50 sunucuya kadar çıkabilsin (Ani Elon Musk tweeti gelirse)
+  maxReplicas: 50
+  
   metrics:
+  # 1. Kural: İşlemci (CPU) kullanımı %65'i geçerse yeni sunucu aç
   - type: Resource
     resource:
       name: cpu
       target:
+        type: Utilization
         averageUtilization: 65
+        
+  # 2. Kural: RAM kullanımı %75'i geçerse yeni sunucu aç
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75
+        
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0 # Anında büyüt (Gecikme olmasın)
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15 # Her 15 saniyede %100 büyüyebilir
+    scaleDown:
+      stabilizationWindowSeconds: 300 # Trafik düşünce hemen küçültme, 5 dk bekle (Stabilite)
