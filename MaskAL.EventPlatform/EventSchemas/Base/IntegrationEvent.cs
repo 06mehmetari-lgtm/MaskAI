@@ -28,6 +28,4 @@ public abstract record IntegrationEvent
     /// </summary>
     public string CorrelationId { get; init; } = string.Empty;
 
-
-
 }
