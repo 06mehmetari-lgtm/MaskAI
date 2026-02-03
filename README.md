@@ -1,3 +1,20 @@
+🏗️ FAZ 1: Temel Omurga ve Yönetişim (The Foundation)Yazılım katmanlarından önce "kurallar" ve "iletişim hattı" kurulmalıdır. Bu faz tamamlanmadan mikroservis yazmak, ileride büyük refactoring sancıları doğurur.Governance (Katman 1): Mimari Karar Kayıtları (ADR) oluşturulur. .NET standartları, isimlendirme kuralları ve klasör yapısı netleştirilir.Cloud & Resilience (Katman 11): CI/CD pipeline'ları, Docker ve Kubernetes (K8s) ortamı hazırlanır. "Hello World" servisi deploy edilir.Event Platform (Katman 6): Kafka cluster'ı ayağa kaldırılır. Servisler arası asenkron iletişim protokolleri (Protobuf/Avro) belirlenir.Data Platform (Katman 7): PostgreSQL ve TimeSeriesDB (InfluxDB) cluster yapıları kurulur.
+
+🔐 FAZ 2: Güvenlik ve Giriş Kapısı (The Gatekeeper)İş mantığına geçmeden önce, sisteme kimin girebileceği ve trafiğin nasıl yönetileceği çözülmelidir.Identity Authority (Katman 3): OAuth2/OpenID ve IdentityServer kurulumu. KYC ve AML süreçlerinin mock servisleri.Edge & API Gateway (Katman 2): Rate limiting ve Throttling kuralları. Gateway üzerinden Identity servisine yönlendirme.Observability (Katman 8): Merkezi loglama (ELK/Grafana Loki) ve Tracing (Jaeger/Tempo) devreye alınır. Güvenlik ihlallerini izlemek için şarttır.
+
+🧠 FAZ 3: Çekirdek İş Alanları (The Core Business)Platformun "para kazanan" ve "değer üreten" kısmıdır. Sıralama veri akışına göredir.Market Intelligence (Katman 4.1): En temel katman budur. Fiyat gelmezse işlem yapılamaz. WebSocket entegrasyonları ve Ingestor'lar yazılır.Trading Engine (Katman 4.3): Fiyat verisiyle tetiklenen eşleştirme motoru ve emir yönetimi.Portfolio Intelligence (Katman 4.4): İşlem sonrası varlık güncellemeleri ve PnL hesaplamaları.News & Sentiment (Katman 4.2): Piyasa verisine ek olarak haber akışlarının entegrasyonu.
+
+🤖 FAZ 4: Zeka ve Analitik (The Brain)Veri biriktiğine göre artık yapay zeka ve derinlemesine analiz devreye girebilir.AI Platform (Katman 5): Feature Store'un doldurulması, model eğitim süreçleri ve en önemlisi XAI (Açıklanabilir AI) entegrasyonu.Data Platform - OLAP (Katman 7 - Devamı): Veri ambarı (Data Warehouse) ve BI modellerinin inşası.Regulation & Law (Katman 10): Otomatik raporlama motorları ve risk uyarı sistemlerinin AI çıktılarıyla beslenmesi.
+
+📱 FAZ 5: Deneyim ve Dayanıklılık (The Face & Shield)Sistemin dış dünyaya açılan yüzü ve stres testleri.Experience (Katman 9): Web, Mobil ve Analist panellerinin (UI/UX) Core API'lara bağlanması.QA & Chaos Engineering (Katman 12): Sistemin yük altında nasıl davrandığının testi (JMeter/K6) ve Chaos Monkey benzeri yapılarla resilience testi.Operation & Support (Katman 13): SLA takibi, destek merkezi ve operasyonel playbook'ların netleşmesi.
+
+Sıra,Faz,Odak Noktası,Kritik Çıktı
+1,Foundation,Infrastructure & Event Bus,Servislerin birbirini görmesi ve Kafka hattı.
+2,Security,Auth & Gateway,"""Zero Trust"" güvenli giriş."
+3,Core,Market & Trading,Gerçek zamanlı veri akışı ve işlem kabiliyeti.
+4,Intelligence,AI & Analytics,AI destekli karar destek mekanizmaları.
+5,Final,Frontend & Compliance,Kullanıcı arayüzü ve yasal denetim onayı.
+Bu sıralama, projenin "çalışan bir iskelet" üzerinden büyümesini sağlar. Örneğin, daha 1. haftada bir servis diğerine Kafka üzerinden mesaj atabiliyor hale gelir (Faz 1).
 # 🚀 MaskAL: Next-Generation AI-Driven Financial Intelligence Platform
 
 MaskAL, modern finans dünyasının ihtiyaç duyduğu *Yapay Zeka (AI), **Yüksek Hızlı İşlem (Trading)* ve *Regülasyon (Compliance)* gereksinimlerini tek bir çatıda birleştiren, 13 katmanlı mikroservis tabanlı bir kurumsal platformdur.
