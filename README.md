@@ -50,3 +50,6 @@ dotnet build
 
 # Altyapıyı (Docker) ayağa kaldır
 docker-compose up -d
+
+<img width="1269" height="552" alt="image" src="https://github.com/user-attachments/assets/29840d65-6a15-47b3-b053-b265cfa2b16a" />
+
