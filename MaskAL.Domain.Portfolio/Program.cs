@@ -1,41 +1,50 @@
-var builder = WebApplication.CreateBuilder(args);
+using MaskAL.Domain.Market.Domain.PriceIngestion.ValueObjects;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
-
-var app = builder.Build();
-
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+namespace MaskAL.Domain.Portfolio
 {
-    app.MapOpenApi();
-}
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.WriteLine("=== MaskAL Portfolio Management System ===\n");
 
-app.UseHttpsRedirection();
+            // 1. Veri Kaynağından (veya API'den) gelen fiyat verisi
+            var btcPrice = new AssetPrice
+            {
+                Symbol = "BTCUSDT",
+                Price = 65000.50m,
+                Volume = 1200.5m,
+                Exchange = "Binance"
+            };
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+            // 2. Kullanıcının cüzdanındaki miktar (Örnek: 0.5 BTC)
+            decimal userBalance = 0.5m;
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+            // 3. Hesaplama 
+            // NOT: Implicit operator sayesinde 'btcPrice' doğrudan decimal gibi davranabilir
+            decimal totalValue = userBalance * btcPrice;
 
-app.Run();
+            // 4. Ekrana Yazdırma
+            DisplayPortfolioInfo(btcPrice, userBalance, totalValue);
+        }
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+        static void DisplayPortfolioInfo(AssetPrice asset, decimal balance, decimal total)
+        {
+            if (!asset.IsValid)
+            {
+                Console.WriteLine("Hata: Geçersiz fiyat verisi!");
+                return;
+            }
+
+            Console.WriteLine($"Varlık: {asset.Symbol}");
+            Console.WriteLine($"Borsa: {asset.Exchange}");
+            Console.WriteLine($"Anlık Fiyat: {asset.Price:C2}");
+            Console.WriteLine($"Miktar: {balance}");
+            Console.WriteLine("-------------------------------");
+            Console.WriteLine($"Toplam Değer: {total:C2}");
+        }
+    }
 }
