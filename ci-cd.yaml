@@ -1,0 +1,22 @@
+name: MaskAL Enterprise CI/CD
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: .NET Kurulumu
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: 8.0.x
+        
+    - name: Kodları Derle
+      run: dotnet build MaskAL.Enterprise.sln -c Release
+      
+    - name: Testleri Çalıştır
+      run: dotnet test MaskAL.Governance/MaskAL.Governance.csproj

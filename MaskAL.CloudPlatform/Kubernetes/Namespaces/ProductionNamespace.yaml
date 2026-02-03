@@ -3,5 +3,8 @@ kind: Namespace
 metadata:
   name: maskal-prod
   labels:
-    tier: mission-critical
-    compliance: spk-kvkk
+    environment: production
+    compliance: spk-level-1 # SPK Denetimine tabi alan
+    access: restricted
+  annotations:
+    scheduler.alpha.kubernetes.io/node-selector: "tier=secure"

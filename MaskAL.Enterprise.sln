@@ -35,6 +35,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaskAL.Quality", "MaskAL.Qu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaskAL.Operations", "MaskAL.Operations\MaskAL.Operations.csproj", "{60254FEB-66DD-4B42-9F13-20E50B822FB5}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".github", ".github", "{48029028-8B4D-452A-98C6-7A9648898A15}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "workflows", "workflows", "{F9F6E801-8367-4CAF-A8AF-2FB266C9326E}"
+	ProjectSection(SolutionItems) = preProject
+		ci-cd.yaml = ci-cd.yaml
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -108,5 +115,8 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{F9F6E801-8367-4CAF-A8AF-2FB266C9326E} = {48029028-8B4D-452A-98C6-7A9648898A15}
 	EndGlobalSection
 EndGlobal
