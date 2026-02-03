@@ -1,41 +1,43 @@
+using MaskAL.Domain.Market.Application.Analytics;
+using MaskAL.Domain.Market.Application.OrderBook;
+using MaskAL.Domain.Market.Application.PriceIngestion;
+using MaskAL.Domain.Market.Domain.MarketAnomaly.Services;
+using MaskAL.Domain.Market.Domain.VolatilityEngine.Services;
+using MaskAL.Domain.Market.Infrastructure.MarketDataProviders;
+using MaskAL.Domain.Market.Infrastructure.Messaging;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+// --- 1. Domain Servislerini Kaydet ---
+builder.Services.AddSingleton<VolatilityCalculationService>();
+builder.Services.AddSingleton<MarketAnomalyDetector>();
+
+// --- 2. Infrastructure (Altyapı) Servislerini Kaydet ---
+builder.Services.AddSingleton<IMarketDataProvider, BinanceDataProvider>();
+builder.Services.AddSingleton<MarketEventBus>();
+
+// --- 3. Application Use Case'lerini Kaydet ---
+builder.Services.AddScoped<IngestPriceTickUseCase>();
+builder.Services.AddScoped<UpdateOrderBookUseCase>();
+builder.Services.AddScoped<RunMarketAnalyticsUseCase>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+// --- 4. Sistemi Çalıştır (Arka Planda Veri Çekmeye Başla) ---
+// Not: Gerçek projede bu bir 'BackgroundService' (Worker) içinde olmalıdır.
+var ingestor = app.Services.GetRequiredService<IMarketDataProvider>();
+var symbols = new[] { "BTCUSDT", "ETHUSDT" };
+var ct = new CancellationTokenSource().Token;
+
+// Arka planda Binance'e bağlan ve verileri ekrana bas
+_ = Task.Run(async () =>
 {
-    app.MapOpenApi();
-}
+    await foreach (var price in ingestor.GetLivePriceStreamAsync(symbols, ct))
+    {
+        Console.WriteLine($"[CANLI] {price.Symbol}: {price.Price} | Vol: {price.Volume}");
+        // Burada IngestPriceTickUseCase çağrılarak analiz süreci başlatılabilir.
+    }
+});
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
-
+app.MapGet("/", () => "MaskAL Market Intelligence is Running...");
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
