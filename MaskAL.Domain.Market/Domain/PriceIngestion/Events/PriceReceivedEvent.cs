@@ -22,3 +22,4 @@ namespace MaskAL.Domain.Market.Domain.PriceIngestion.Events
         }
     }
 }
+

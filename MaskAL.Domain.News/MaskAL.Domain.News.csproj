@@ -10,4 +10,13 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\MaskAL.Domain.Market\MaskAL.Domain.Market.csproj" />
+    <ProjectReference Include="..\MaskAL.EventPlatform\MaskAL.EventPlatform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Domain\MarketData\Services\" />
+  </ItemGroup>
+
 </Project>
