@@ -1,41 +1,54 @@
+using MaskAL.Edge;
+using MaskAL.Edge.AuditEdge;
+using MaskAL.Edge.ApiGateway.RateLimiting;
+using MaskAL.Edge.ApiGateway.Throttling;
+using MaskAL.Edge.EdgeSecurity.BotDefense;
+using MaskAL.Edge.EdgeSecurity.DDoSProtection;
+using MaskAL.Edge.EdgeSecurity.WAF;
+using MaskAL.Edge.IdentityProxy.TokenValidation;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+// Edge services
+builder.Services.AddEdgeServices(options =>
+{
+    options.TokenIssuer = "MaskAL";
+    options.TokenAudience = "MaskAL.API";
+    // Production'da config'den al
+    options.TokenSigningKey = builder.Configuration["Jwt:Key"] ?? "MaskAL_Edge_SecretKey_Min32Chars!!";
+});
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// ════════════════════════════════════════════════════════════════
+// MIDDLEWARE PIPELINE - SIRALAMA KRİTİK!
+// ════════════════════════════════════════════════════════════════
+// 1. Audit (İLK - tüm trafiği loglar)
+app.UseEdgeAudit();
 
-app.UseHttpsRedirection();
+// 2. DDoS Protection (Erken engelleme)
+app.UseDdosProtection();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+// 3. Bot Defense
+app.UseBotDetection();
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+// 4. WAF - SQL injection, XSS, prompt injection
+app.UseWaf();
+
+// 5. Rate Limiting
+app.UseRateLimiting();
+
+// 6. Throttling
+app.UseThrottling();
+
+// 7. Token Validation
+app.UseTokenValidation();
+
+// ════════════════════════════════════════════════════════════════
+// ENDPOINTS
+// ════════════════════════════════════════════════════════════════
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "MaskAL.Edge", timestamp = DateTime.UtcNow }));
+
+app.MapGet("/", () => Results.Ok(new { service = "MaskAL.Edge", version = "1.0.0", description = "Zero Trust Entry Layer" }));
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
