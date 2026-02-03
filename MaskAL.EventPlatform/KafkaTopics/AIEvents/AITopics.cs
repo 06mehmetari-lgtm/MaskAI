@@ -1,6 +1,13 @@
 ﻿namespace MaskAL.EventPlatform.KafkaTopics.AIEvents;
-public static class AITopics {
-    public const string DecisionCreated = "ai.decision.created";
-    public const string ModelChanged = "ai.model.changed";
-    public const string BiasDetected = "ai.bias.detected";
+
+public static class AITopics
+{
+    // AI'ın "AL" veya "SAT" sinyali ürettiği kanal
+    public const string SignalGenerated = "maskal.ai.signal.generated";
+
+    // Modelin yeniden eğitilmesi gerektiğini söyleyen kanal
+    public const string ModelRetrainingRequired = "maskal.ai.model.drift.detected";
+
+    // Anomali (Manipülasyon) alarmları
+    public const string AnomalyDetected = "maskal.ai.security.anomaly";
 }

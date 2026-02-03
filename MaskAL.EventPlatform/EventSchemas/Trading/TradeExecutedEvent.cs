@@ -1,12 +1,19 @@
-﻿namespace MaskAL.EventPlatform.EventSchemas.Trading;
-using MaskAL.EventPlatform.EventSchemas.Base;
+﻿using MaskAL.EventPlatform.EventSchemas.Base;
 
-public class TradeExecutedEvent : IntegrationEvent
+namespace MaskAL.EventPlatform.EventSchemas.Trading;
+
+/// <summary>
+/// Bir alım-satım işlemi başarıyla gerçekleştiğinde fırlatılan olay.
+/// </summary>
+public record TradeExecutedEvent : IntegrationEvent
 {
-    public string OrderId { get; set; } = string.Empty;
-    public string Symbol { get; set; } = string.Empty;
-    public decimal Price { get; set; }
-    public decimal Quantity { get; set; }
-    public string ExecutionVenue { get; set; } = string.Empty;
-    public DateTime TradeTime { get; set; }
+    public required string Symbol { get; init; }        // Örn: BTC/USDT
+    public decimal Price { get; init; }                 // Örn: 95000.50
+    public decimal Quantity { get; init; }              // Örn: 0.5
+    public required string BuyerOrderId { get; init; }
+    public required string SellerOrderId { get; init; }
+    public required string ExecutionType { get; init; } // Maker / Taker
+
+    // İşlem ücreti (Fee)
+    public decimal CommissionAsset { get; init; }
 }
