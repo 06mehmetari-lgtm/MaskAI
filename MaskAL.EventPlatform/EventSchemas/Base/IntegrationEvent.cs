@@ -27,4 +27,5 @@ public abstract record IntegrationEvent
     /// İşlemi başlatan kullanıcının veya sistemin ID'si (Correlation ID).
     /// </summary>
     public string CorrelationId { get; init; } = string.Empty;
+
 }
