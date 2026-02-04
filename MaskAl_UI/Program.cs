@@ -10,6 +10,17 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton<MaskAL.Domain.News.Domain.EventDrivenSignals.NewsAggregation.Services.INewsFetcher, MaskAL.Domain.News.Infrastructure.NewsProviders.BloombergProvider>();
 builder.Services.AddSingleton<MaskAL.Domain.News.Application.Services.NewsService>();
 
+// DataPlatform
+builder.Services.AddSingleton<MaskAL.DataPlatform.Services.DataService>();
+
+// Trading
+builder.Services.AddSingleton<MaskAL.Domain.Trading.Infrastructure.ExchangeAdapters.IExchangeAdapter, MaskAL.Domain.Trading.Infrastructure.ExchangeAdapters.MockExchangeAdapter>();
+builder.Services.AddSingleton<MaskAL.Domain.Trading.Domain.RiskChecks.Policies.IRiskPolicy, MaskAL.Domain.Trading.Domain.RiskChecks.Policies.MaxOrderSizePolicy>();
+builder.Services.AddSingleton<MaskAL.Domain.Trading.Domain.RiskChecks.Policies.IRiskPolicy, MaskAL.Domain.Trading.Domain.RiskChecks.Policies.BalancePolicy>();
+builder.Services.AddScoped<MaskAL.Domain.Trading.Application.PlaceOrder.PlaceOrderUseCase>();
+
+
+
 
 
 var app = builder.Build();

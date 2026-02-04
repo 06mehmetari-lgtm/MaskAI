@@ -7,8 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MaskAL.DataPlatform\MaskAL.DataPlatform.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.Market\MaskAL.Domain.Market.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.News\MaskAL.Domain.News.csproj" />
+    <ProjectReference Include="..\MaskAL.Domain.Trading\MaskAL.Domain.Trading.csproj" />
   </ItemGroup>
 
 </Project>
