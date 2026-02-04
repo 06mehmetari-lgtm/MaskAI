@@ -1,0 +1,132 @@
+@model dynamic
+
+@{
+    ViewData["Title"] = "Governance Dashboard";
+}
+
+<div class="container mt-5">
+    <h1 class="display-4 fw-bold text-primary">
+        <i class="bi bi-shield-check"></i> Governance Dashboard
+    </h1>
+    <p class="lead">Architecture Decision Records, Standards & Best Practices</p>
+
+    <!-- ADRs Section -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            <h4 class="mb-0"><i class="bi bi-file-earmark-text"></i> Architecture Decision Records (ADR)</h4>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var adr in Model.ADRs)
+                        {
+                            <tr>
+                                <td><span class="badge bg-secondary">@adr.Id</span></td>
+                                <td>@adr.Title</td>
+                                <td><span class="badge bg-success">@adr.Status</span></td>
+                                <td>@adr.Date</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Standards Section -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-success text-white">
+            <h4 class="mb-0"><i class="bi bi-code-square"></i> .NET Standards & Conventions</h4>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Rule</th>
+                            <th>Example</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var standard in Model.Standards)
+                        {
+                            <tr>
+                                <td><span class="badge bg-info">@standard.Category</span></td>
+                                <td>@standard.Rule</td>
+                                <td><code>@standard.Example</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Folder Structure Section -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark">
+            <h4 class="mb-0"><i class="bi bi-folder-fill"></i> Project Folder Structure</h4>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Layer</th>
+                            <th>Path</th>
+                            <th>Purpose</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var folder in Model.FolderStructure)
+                        {
+                            <tr>
+                                <td><strong>@folder.Layer</strong></td>
+                                <td><code>@folder.Path</code></td>
+                                <td>@folder.Purpose</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Architecture Diagram -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white">
+            <h4 class="mb-0"><i class="bi bi-diagram-3"></i> Architecture Overview</h4>
+        </div>
+        <div class="card-body">
+            <pre class="bg-light p-3 rounded">
+┌─────────────────────────────────────────┐
+│         MaskAl_UI (Presentation)        │
+├─────────────────────────────────────────┤
+│         MaskAL.Edge (Gateway)           │
+│  - Rate Limiting                        │
+│  - Authentication                       │
+│  - Throttling                           │
+├─────────────────────────────────────────┤
+│         Application Services            │
+│  - Trading, Market, News, AI, Cloud     │
+├─────────────────────────────────────────┤
+│         Domain Layer                    │
+│  - Entities, Value Objects, Aggregates  │
+├─────────────────────────────────────────┤
+│         Infrastructure                  │
+│  - EF Core, SignalR, External APIs      │
+└─────────────────────────────────────────┘
+            </pre>
+        </div>
+    </div>
+</div>
