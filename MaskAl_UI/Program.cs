@@ -41,6 +41,23 @@ builder.Services.AddCloudPlatform(builder.Configuration.GetConnectionString("Def
 
 // AI Platform
 builder.Services.AddSingleton<MaskAL.AI.Platform.SentimentAnalysis.MarketSentimentAnalyzer>();
+
+// Borsa Platform - Robust Multi-Provider Strategy
+builder.Services.AddHttpClient<MaskAL.Domain.Borsa.Infrastructure.DataProviders.BigparaBorsaProvider>();
+builder.Services.AddHttpClient<MaskAL.Domain.Borsa.Infrastructure.DataProviders.YahooFinanceBorsaProvider>();
+
+// Register Composite Provider as the primary IBorsaDataProvider
+builder.Services.AddScoped<MaskAL.Domain.Borsa.Application.Services.IBorsaDataProvider>(sp =>
+{
+    var logger = sp.GetRequiredService<ILogger<MaskAL.Domain.Borsa.Infrastructure.DataProviders.CompositeBorsaProvider>>();
+    var bigpara = sp.GetRequiredService<MaskAL.Domain.Borsa.Infrastructure.DataProviders.BigparaBorsaProvider>();
+    var yahoo = sp.GetRequiredService<MaskAL.Domain.Borsa.Infrastructure.DataProviders.YahooFinanceBorsaProvider>();
+    
+    // Priority: Bigpara (Fast/Reliable) -> Yahoo (Comprehensive/Backup)
+    return new MaskAL.Domain.Borsa.Infrastructure.DataProviders.CompositeBorsaProvider(new MaskAL.Domain.Borsa.Application.Services.IBorsaDataProvider[] { bigpara, yahoo }, logger);
+});
+
+builder.Services.AddHostedService<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaUpdateService>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -68,5 +85,6 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.MapHub<MaskAL.CloudPlatform.Infrastructure.Messaging.SystemStatusHub>("/systemStatus");
+app.MapHub<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaHub>("/borsaHub");
 
 app.Run();

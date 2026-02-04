@@ -1,0 +1,361 @@
+@model List<MaskAL.Domain.Borsa.Domain.Entities.Hisse>
+
+@{
+    ViewData["Title"] = "BIST Borsa Takip";
+}
+
+<style>
+    .skeleton {
+        background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+        background-size: 200% 100%;
+        animation: loading 1.5s infinite;
+    }
+    @@keyframes loading {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+    .skeleton-row {
+        height: 50px;
+        margin-bottom: 1px;
+    }
+    .fade-in {
+        animation: fadeIn 0.3s ease-in;
+    }
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .price-flash-up {
+        animation: flashGreen 0.5s;
+    }
+    .price-flash-down {
+        animation: flashRed 0.5s;
+    }
+    @@keyframes flashGreen {
+        0%, 100% { background-color: transparent; }
+        50% { background-color: rgba(25, 135, 84, 0.2); }
+    }
+    @@keyframes flashRed {
+        0%, 100% { background-color: transparent; }
+        50% { background-color: rgba(220, 53, 69, 0.2); }
+    }
+</style>
+
+<div class="container-fluid mt-4">
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h1 class="display-5 fw-bold text-primary">
+                <i class="bi bi-graph-up-arrow"></i> BIST Borsa Takip
+            </h1>
+            <p class="lead">Işık Hızında Anlık Veriler (15 dakika gecikmeli)</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <div class="badge bg-success fs-6" id="connectionStatus">
+                <i class="bi bi-broadcast"></i> Bağlanıyor...
+            </div>
+            <div class="text-muted small mt-1" id="lastUpdate">Yükleniyor...</div>
+            <div class="text-muted small" id="loadTime"></div>
+        </div>
+    </div>
+
+    <!-- Filtreleme ve Sıralama -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">BIST Endeksi</label>
+                    <select id="bistFilter" class="form-select">
+                        <option value="Tümü">Tüm Hisseler</option>
+                        <option value="BIST30">BIST 30</option>
+                        <option value="BIST50">BIST 50</option>
+                        <option value="BIST100">BIST 100</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Sektör Filtresi</label>
+                    <select id="sektorFilter" class="form-select">
+                        <option value="Tümü">Tüm Sektörler</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Sıralama</label>
+                    <select id="siralamaFilter" class="form-select">
+                        <option value="degisim-azalan">En Çok Yükselenler</option>
+                        <option value="degisim-artan">En Çok Düşenler</option>
+                        <option value="fiyat-azalan">Fiyat (Yüksek-Düşük)</option>
+                        <option value="fiyat-artan">Fiyat (Düşük-Yüksek)</option>
+                        <option value="hacim-azalan">Hacim (Yüksek-Düşük)</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button id="applyFilters" class="btn btn-primary w-100">
+                        <i class="bi bi-funnel"></i> Filtrele
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hisse Tablosu -->
+    <div class="card shadow">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0" id="borsaTable">
+                    <thead class="table-dark sticky-top">
+                        <tr>
+                            <th>Sembol</th>
+                            <th>Hisse Adı</th>
+                            <th>Sektör</th>
+                            <th class="text-end">Fiyat</th>
+                            <th class="text-end">Değişim</th>
+                            <th class="text-end">Hacim</th>
+                            <th class="text-end">Açılış</th>
+                            <th class="text-end">Yüksek</th>
+                            <th class="text-end">Düşük</th>
+                        </tr>
+                    </thead>
+                    <tbody id="borsaTableBody">
+                        <!-- Skeleton Loading -->
+                        @for (int i = 0; i < 10; i++)
+                        {
+                            <tr class="skeleton-row skeleton">
+                                <td colspan="9"></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div id="loadMoreContainer" class="text-center p-3" style="display:none;">
+                <button id="loadMoreBtn" class="btn btn-outline-primary">
+                    <i class="bi bi-arrow-down-circle"></i> Daha Fazla Yükle
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.0/signalr.min.js"></script>
+    <script>
+        let allHisseler = [];
+        let currentSkip = 0;
+        const pageSize = 20;
+        let hasMore = true;
+        let isLoading = false;
+        const priceCache = new Map();
+
+        // SignalR Connection
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/borsaHub")
+            .withAutomaticReconnect()
+            .build();
+
+        // Load initial data FAST
+        async function loadInitialData() {
+            const startTime = performance.now();
+            document.getElementById('connectionStatus').innerHTML = '<i class="bi bi-hourglass-split"></i> Yükleniyor...';
+            
+            try {
+                const bist = document.getElementById('bistFilter').value;
+                const response = await fetch(`/Borsa/GetHisseler?skip=0&take=${pageSize}&bist=${bist}`);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.message || 'Veri yüklenemedi');
+                }
+                
+                allHisseler = data.hisseler;
+                hasMore = data.hasMore;
+                
+                renderHisseler(data.hisseler, true);
+                populateSektorler(data.sektorler);
+                
+                const loadTime = (performance.now() - startTime).toFixed(0);
+                document.getElementById('loadTime').innerText = `⚡ ${loadTime}ms`;
+                document.getElementById('connectionStatus').innerHTML = '<i class="bi bi-check-circle"></i> Hazır';
+                document.getElementById('connectionStatus').className = 'badge bg-success fs-6';
+                
+                if (hasMore) {
+                    document.getElementById('loadMoreContainer').style.display = 'block';
+                }
+                
+                // Start SignalR after initial load
+                startSignalR();
+            } catch (error) {
+                console.error('Yükleme hatası:', error);
+                document.getElementById('connectionStatus').innerHTML = '<i class="bi bi-x-circle"></i> Hata: ' + error.message;
+                document.getElementById('connectionStatus').className = 'badge bg-danger fs-6';
+                
+                // Show error in table
+                const tbody = document.getElementById('borsaTableBody');
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger p-4">
+                    <i class="bi bi-exclamation-triangle"></i> Veri yüklenemedi: ${error.message}
+                    <br><button class="btn btn-sm btn-primary mt-2" onclick="loadInitialData()">Tekrar Dene</button>
+                </td></tr>`;
+            }
+        }
+
+        function renderHisseler(hisseler, clearFirst = false) {
+            const tbody = document.getElementById('borsaTableBody');
+            if (clearFirst) {
+                tbody.innerHTML = '';
+            }
+
+            hisseler.forEach(hisse => {
+                const row = createHisseRow(hisse);
+                tbody.appendChild(row);
+                priceCache.set(hisse.sembol, hisse.guncelFiyat.deger);
+            });
+
+            document.getElementById('lastUpdate').innerText = `Son Güncelleme: ${new Date().toLocaleTimeString('tr-TR')}`;
+        }
+
+        function createHisseRow(hisse) {
+            const tr = document.createElement('tr');
+            tr.className = 'fade-in';
+            tr.setAttribute('data-sembol', hisse.sembol);
+            tr.style.cursor = 'pointer';
+            tr.onclick = () => window.location.href = `/Borsa/Details/${hisse.sembol}`;
+            
+            const pozitif = hisse.degisim.deger >= 0;
+            const renk = pozitif ? 'success' : 'danger';
+            const icon = pozitif ? 'arrow-up' : 'arrow-down';
+            const isaret = pozitif ? '+' : '';
+
+            tr.innerHTML = `
+                <td><strong>${hisse.sembol}</strong></td>
+                <td>${hisse.ad}</td>
+                <td><span class="badge bg-secondary">${hisse.sektor}</span></td>
+                <td class="text-end fw-bold" data-fiyat>${hisse.guncelFiyat.deger.toFixed(2)} ₺</td>
+                <td class="text-end" data-degisim>
+                    <span class="badge bg-${renk}">
+                        <i class="bi bi-${icon}"></i> ${isaret}${hisse.degisim.deger.toFixed(2)}%
+                    </span>
+                </td>
+                <td class="text-end" data-hacim>${formatHacim(hisse.hacim.hacim)}</td>
+                <td class="text-end text-muted">${hisse.acilisFiyati.deger.toFixed(2)} ₺</td>
+                <td class="text-end text-success">${hisse.gunlukYuksek.deger.toFixed(2)} ₺</td>
+                <td class="text-end text-danger">${hisse.gunlukDusuk.deger.toFixed(2)} ₺</td>
+            `;
+
+            return tr;
+        }
+
+        function formatHacim(hacim) {
+            if (hacim >= 1_000_000_000) return (hacim / 1_000_000_000).toFixed(1) + 'B';
+            if (hacim >= 1_000_000) return (hacim / 1_000_000).toFixed(1) + 'M';
+            if (hacim >= 1_000) return (hacim / 1_000).toFixed(1) + 'K';
+            return hacim.toLocaleString();
+        }
+
+        function populateSektorler(sektorler) {
+            const select = document.getElementById('sektorFilter');
+            sektorler.forEach(sektor => {
+                const option = document.createElement('option');
+                option.value = sektor;
+                option.textContent = sektor;
+                select.appendChild(option);
+            });
+        }
+
+        async function loadMore() {
+            if (isLoading || !hasMore) return;
+            
+            isLoading = true;
+            currentSkip += pageSize;
+            
+            const sektor = document.getElementById('sektorFilter').value;
+            const siralama = document.getElementById('siralamaFilter').value;
+            
+            const response = await fetch(`/Borsa/GetHisseler?skip=${currentSkip}&take=${pageSize}&sektor=${sektor}&siralama=${siralama}`);
+            const data = await response.json();
+            
+            renderHisseler(data.hisseler, false);
+            hasMore = data.hasMore;
+            
+            if (!hasMore) {
+                document.getElementById('loadMoreContainer').style.display = 'none';
+            }
+            
+            isLoading = false;
+        }
+
+        function applyFilters() {
+            currentSkip = 0;
+            hasMore = true;
+            const bist = document.getElementById('bistFilter').value;
+            const sektor = document.getElementById('sektorFilter').value;
+            const siralama = document.getElementById('siralamaFilter').value;
+            
+            fetch(`/Borsa/GetHisseler?skip=0&take=${pageSize}&bist=${bist}&sektor=${sektor}&siralama=${siralama}`)
+                .then(r => r.json())
+                .then(data => {
+                    allHisseler = data.hisseler;
+                    hasMore = data.hasMore;
+                    renderHisseler(data.hisseler, true);
+                    document.getElementById('loadMoreContainer').style.display = hasMore ? 'block' : 'none';
+                })
+                .catch(error => {
+                    console.error('Filtreleme hatası:', error);
+                    alert('Filtreleme sırasında hata oluştu: ' + error.message);
+                });
+        }
+
+        function startSignalR() {
+            connection.on("ReceiveBorsaUpdate", function (hisseler) {
+                hisseler.forEach(hisse => {
+                    const row = document.querySelector(`tr[data-sembol="${hisse.sembol}"]`);
+                    if (!row) return;
+
+                    const oldPrice = priceCache.get(hisse.sembol) || 0;
+                    const newPrice = hisse.guncelFiyat.deger;
+
+                    // Flash animation
+                    if (newPrice > oldPrice) {
+                        row.classList.add('price-flash-up');
+                        setTimeout(() => row.classList.remove('price-flash-up'), 500);
+                    } else if (newPrice < oldPrice) {
+                        row.classList.add('price-flash-down');
+                        setTimeout(() => row.classList.remove('price-flash-down'), 500);
+                    }
+
+                    priceCache.set(hisse.sembol, newPrice);
+
+                    // Update cells
+                    const fiyatCell = row.querySelector('[data-fiyat]');
+                    if (fiyatCell) fiyatCell.innerText = newPrice.toFixed(2) + ' ₺';
+
+                    const degisimCell = row.querySelector('[data-degisim]');
+                    if (degisimCell) {
+                        const pozitif = hisse.degisim.deger >= 0;
+                        const renk = pozitif ? 'success' : 'danger';
+                        const icon = pozitif ? 'arrow-up' : 'arrow-down';
+                        const isaret = pozitif ? '+' : '';
+                        degisimCell.innerHTML = `<span class="badge bg-${renk}"><i class="bi bi-${icon}"></i> ${isaret}${hisse.degisim.deger.toFixed(2)}%</span>`;
+                    }
+                });
+
+                document.getElementById('lastUpdate').innerText = `Son Güncelleme: ${new Date().toLocaleTimeString('tr-TR')}`;
+            });
+
+            connection.start()
+                .then(() => {
+                    console.log('SignalR bağlandı');
+                    connection.invoke("JoinBorsaGroup");
+                })
+                .catch(err => console.error('SignalR hatası:', err));
+        }
+
+        // Event Listeners
+        document.getElementById('loadMoreBtn').addEventListener('click', loadMore);
+        document.getElementById('applyFilters').addEventListener('click', applyFilters);
+
+        // Load on page ready
+        loadInitialData();
+    </script>
+}
