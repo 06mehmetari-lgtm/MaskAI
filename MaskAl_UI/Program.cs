@@ -1,5 +1,6 @@
 using MaskAL.CloudPlatform;
 using MaskAL.Edge;
+using Microsoft.AspNetCore.Authentication;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -11,13 +12,28 @@ builder.Services.AddControllersWithViews(options =>
                      .Build();
     options.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(policy));
 });
-builder.Services.AddAuthentication("Cookies")
+    builder.Services.AddAuthentication("Cookies")
     .AddCookie("Cookies", options =>
     {
         options.LoginPath = "/Account/Login";
         options.LogoutPath = "/Account/Logout";
-        options.ExpireTimeSpan = TimeSpan.FromMinutes(10); // 10 dakika timeout
-        options.SlidingExpiration = true; // Her istekte yenilenir
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(5); // 5 minute inactivity timeout
+        options.SlidingExpiration = true; // Reset timer on activity
+        
+        // Single Session Enforcement
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var userPrincipal = context.Principal;
+            var sessionClaim = userPrincipal?.FindFirst("SessionId");
+            
+            // If user is logged in (has SessionId) but it doesn't match the current "valid" session ID
+            if (sessionClaim != null && sessionClaim.Value != MaskAl_UI.Services.UserSessionManager.AdminCurrentSessionId)
+            {
+                // This means a newer login has occurred elsewhere
+                context.RejectPrincipal(); // Invalidate this session
+                await context.HttpContext.SignOutAsync("Cookies");
+            }
+        };
     });
 // Market
 builder.Services.AddSingleton<MaskAL.Domain.Market.Infrastructure.MarketDataProviders.IMarketDataProvider, MaskAL.Domain.Market.Infrastructure.MarketDataProviders.BinanceDataProvider>();

@@ -1,62 +1,61 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+using MaskAl_UI.Services; // Ensure using is present if needed, though I used qualified name.
 
 namespace MaskAl_UI.Controllers;
 
+[AllowAnonymous]
 public class AccountController : Controller
 {
-    // Simple mock login since MaskAL.IdentityAuthority is separate service
-    // In real scenario, this would redirect to Identity Server
-    
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
-    public IActionResult Login(string returnUrl = "/Home/Index")
+    public IActionResult Login()
     {
-        ViewData["ReturnUrl"] = returnUrl;
         return View();
     }
 
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
-    public async Task<IActionResult> Login(string username, string password, string returnUrl = "/Home/Index")
+    public async Task<IActionResult> Login(string email, string password)
     {
-        Console.WriteLine($"[LOGIN] Attempt - User: {username}, ReturnUrl: {returnUrl}");
-        
-        if (username == "admin" && password == "12345")
+        // 1. Hardcoded Credentials Check
+        if (email == "admin@gmail.com" && password == "12345") 
         {
-            Console.WriteLine("[LOGIN] Credentials valid, creating claims...");
-            
+            // 2. Single Session Enforcement (Last Login Wins)
+            var sessionId = Guid.NewGuid().ToString();
+            Services.UserSessionManager.AdminCurrentSessionId = sessionId;
+
             var claims = new List<Claim>
             {
-                new Claim(ClaimTypes.Name, username),
-                new Claim(ClaimTypes.Role, "Administrator")
+                new Claim(ClaimTypes.Name, email),
+                new Claim(ClaimTypes.Email, email),
+                new Claim(ClaimTypes.Role, "Admin"),
+                new Claim("SessionId", sessionId) // Store SessionId in cookie
             };
 
-            var claimsIdentity = new ClaimsIdentity(claims, "Cookies");
-            var authProperties = new AuthenticationProperties 
-            { 
-                IsPersistent = false, // Session cookie - 10 dakika timeout
-                ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10)
+            var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+            var authProperties = new AuthenticationProperties
+            {
+                IsPersistent = true,
+                ExpiresUtc = DateTime.UtcNow.AddMinutes(5) // Backup absolute expiry
             };
 
-            await HttpContext.SignInAsync("Cookies", 
-                new ClaimsPrincipal(claimsIdentity), authProperties);
-            
-            Console.WriteLine($"[LOGIN] SignIn complete, redirecting to: {returnUrl}");
-            return LocalRedirect(returnUrl);
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme, 
+                new ClaimsPrincipal(claimsIdentity), 
+                authProperties);
+
+            return RedirectToAction("Index", "Home");
         }
-
-        Console.WriteLine("[LOGIN] Invalid credentials");
-        ViewBag.Error = "Geçersiz kullanıcı adı veya şifre";
-        ViewData["ReturnUrl"] = returnUrl;
+        
+        ViewBag.Error = "Hatalı E-Posta veya Şifre";
         return View();
     }
-
+    
     public async Task<IActionResult> Logout()
     {
-        await HttpContext.SignOutAsync("Cookies");
-        return RedirectToAction("Login", "Account");
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction("Login");
     }
 }
