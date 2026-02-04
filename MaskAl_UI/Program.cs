@@ -1,3 +1,4 @@
+using MaskAL.CloudPlatform;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -18,6 +19,9 @@ builder.Services.AddSingleton<MaskAL.Domain.Trading.Infrastructure.ExchangeAdapt
 builder.Services.AddSingleton<MaskAL.Domain.Trading.Domain.RiskChecks.Policies.IRiskPolicy, MaskAL.Domain.Trading.Domain.RiskChecks.Policies.MaxOrderSizePolicy>();
 builder.Services.AddSingleton<MaskAL.Domain.Trading.Domain.RiskChecks.Policies.IRiskPolicy, MaskAL.Domain.Trading.Domain.RiskChecks.Policies.BalancePolicy>();
 builder.Services.AddScoped<MaskAL.Domain.Trading.Application.PlaceOrder.PlaceOrderUseCase>();
+
+// CloudPlatform
+builder.Services.AddCloudPlatform(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Server=.;Database=MaskAL_Cloud;Trusted_Connection=True;TrustServerCertificate=True;");
 
 
 
@@ -43,5 +47,7 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
+app.MapHub<MaskAL.CloudPlatform.Infrastructure.Messaging.SystemStatusHub>("/systemStatus");
 
 app.Run();
