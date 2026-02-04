@@ -8,32 +8,72 @@
     <h1 class="display-4 fw-bold text-primary">
         <i class="bi bi-shield-check"></i> Governance Dashboard
     </h1>
-    <p class="lead">Architecture Decision Records, Standards & Best Practices</p>
+    <p class="lead">Real-time Architecture Decision Records, Standards & Project Structure</p>
 
     <!-- ADRs Section -->
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-primary text-white">
-            <h4 class="mb-0"><i class="bi bi-file-earmark-text"></i> Architecture Decision Records (ADR)</h4>
+            <h4 class="mb-0"><i class="bi bi-file-earmark-text"></i> Architecture Decision Records (Real-time)</h4>
+        </div>
+        <div class="card-body">
+            @if (Model.ADRs != null && Model.ADRs.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var adr in Model.ADRs)
+                            {
+                                <tr>
+                                    <td><span class="badge bg-secondary">@adr.Id</span></td>
+                                    <td>@adr.Title</td>
+                                    <td><span class="badge bg-success">@adr.Status</span></td>
+                                    <td>@adr.Date</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">No ADRs found in MaskAL.Governance/ArchitectureDecisionRecords</p>
+            }
+        </div>
+    </div>
+
+    <!-- Project Dependencies Section -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-info text-white">
+            <h4 class="mb-0"><i class="bi bi-diagram-2"></i> Project Dependencies (Real-time from .csproj)</h4>
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover">
+                <table class="table table-sm">
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>Title</th>
-                            <th>Status</th>
-                            <th>Date</th>
+                            <th>Project</th>
+                            <th>Dependencies</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var adr in Model.ADRs)
+                        @foreach (var proj in Model.ProjectReferences)
                         {
                             <tr>
-                                <td><span class="badge bg-secondary">@adr.Id</span></td>
-                                <td>@adr.Title</td>
-                                <td><span class="badge bg-success">@adr.Status</span></td>
-                                <td>@adr.Date</td>
+                                <td><strong>@proj.ProjectName</strong></td>
+                                <td>
+                                    @foreach (var dep in proj.Dependencies)
+                                    {
+                                        <span class="badge bg-secondary me-1">@dep</span>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -75,7 +115,7 @@
     <!-- Folder Structure Section -->
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-warning text-dark">
-            <h4 class="mb-0"><i class="bi bi-folder-fill"></i> Project Folder Structure</h4>
+            <h4 class="mb-0"><i class="bi bi-folder-fill"></i> Project Folder Structure (Real-time)</h4>
         </div>
         <div class="card-body">
             <div class="table-responsive">
