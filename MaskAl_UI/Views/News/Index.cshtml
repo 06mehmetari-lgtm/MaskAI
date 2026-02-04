@@ -1,0 +1,59 @@
+@using MaskAL.Domain.News.Domain.NewsAggregation.Entities
+@model IEnumerable<NewsArticle>
+
+@{
+    ViewData["Title"] = "Piyasa Haberleri";
+}
+
+<div class="container mt-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="display-5 fw-bold text-primary">Piyasa & Gündem</h1>
+            <p class="text-muted">Ekonomi, Borsa ve Jeopolitik Gelişmeler</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-primary">
+            <i class="bi bi-arrow-clockwise"></i> Yenile
+        </a>
+    </div>
+
+    @if (ViewBag.Error != null)
+    {
+        <div class="alert alert-warning" role="alert">
+            @ViewBag.Error
+        </div>
+    }
+
+    <div class="row">
+        @if (Model != null && Model.Any())
+        {
+            @foreach (var news in Model)
+            {
+                <div class="col-md-6 mb-4">
+                    <div class="card h-100 shadow-sm border-0">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <span class="badge bg-secondary">@news.Source</span>
+                                <small class="text-muted">@news.PublishedAt.ToString("g")</small>
+                            </div>
+                            <h5 class="card-title fw-bold text-dark mb-3">
+                                @news.Title
+                            </h5>
+                            <p class="card-text text-secondary">
+                                @news.Content
+                            </p>
+                        </div>
+                        <div class="card-footer bg-transparent border-0 text-end">
+                             <small class="text-muted">ID: @news.ExternalId</small>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+             <div class="col-12 text-center py-5">
+                <div class="text-muted">Henüz haber bulunmuyor veya servise erişilemiyor.</div>
+            </div>
+        }
+    </div>
+</div>
