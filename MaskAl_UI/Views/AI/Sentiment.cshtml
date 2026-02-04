@@ -1,0 +1,66 @@
+@using MaskAL.AI.Platform.SentimentAnalysis
+@model List<SentimentResult>
+
+@{
+    ViewData["Title"] = "AI Sentiment Analysis";
+}
+
+<div class="container mt-5">
+    <h1 class="display-5 fw-bold text-primary">
+        <i class="bi bi-robot"></i> Market AI Sentiment
+    </h1>
+    <p class="lead">Real-time AI-powered sentiment analysis of market news</p>
+
+    <div class="row mt-4">
+        @if (Model != null && Model.Any())
+        {
+            @foreach (var result in Model)
+            {
+                var badgeClass = result.Label switch
+                {
+                    "Bullish" => "bg-success",
+                    "Bearish" => "bg-danger",
+                    _ => "bg-secondary"
+                };
+
+                var iconClass = result.Label switch
+                {
+                    "Bullish" => "bi-arrow-up-circle-fill",
+                    "Bearish" => "bi-arrow-down-circle-fill",
+                    _ => "bi-dash-circle-fill"
+                };
+
+                <div class="col-md-6 mb-3">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <span class="badge @badgeClass">
+                                    <i class="@iconClass"></i> @result.Label
+                                </span>
+                                <small class="text-muted">Score: @result.Score.ToString("F2")</small>
+                            </div>
+                            <p class="card-text">@result.Text</p>
+                            <small class="text-muted">
+                                <i class="bi bi-clock"></i> @result.AnalyzedAt.ToLocalTime().ToString("HH:mm:ss")
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="col-12">
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i> No news available for analysis.
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="mt-4">
+        <a asp-controller="News" asp-action="Index" class="btn btn-outline-primary">
+            <i class="bi bi-newspaper"></i> View All News
+        </a>
+    </div>
+</div>

@@ -1,8 +1,24 @@
 using MaskAL.CloudPlatform;
+using MaskAL.Edge;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+// Add services to the container.
+builder.Services.AddControllersWithViews(options =>
+{
+    var policy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                     .RequireAuthenticatedUser()
+                     .Build();
+    options.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(policy));
+});
+builder.Services.AddAuthentication("Cookies")
+    .AddCookie("Cookies", options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.LogoutPath = "/Account/Logout";
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(10); // 10 dakika timeout
+        options.SlidingExpiration = true; // Her istekte yenilenir
+    });
 // Market
 builder.Services.AddSingleton<MaskAL.Domain.Market.Infrastructure.MarketDataProviders.IMarketDataProvider, MaskAL.Domain.Market.Infrastructure.MarketDataProviders.BinanceDataProvider>();
 
@@ -40,8 +56,13 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
-app.UseRouting();
+// 1. Authenticate (Cookie -> User)
+app.UseAuthentication();
 
+// 2. Edge / Gateway Layer (Enforces Auth & Perms) - MUST be after UseAuthentication
+app.UseEdgeMiddleware();
+
+app.UseRouting();
 app.UseAuthorization();
 
 app.MapControllerRoute(

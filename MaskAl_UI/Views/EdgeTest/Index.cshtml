@@ -1,0 +1,52 @@
+@{
+    ViewData["Title"] = "Edge Katmanı Testi";
+}
+
+<div class="container mt-5">
+    <h1>API Gateway & Edge Layer</h1>
+    <p class="lead">Bu sayfa API Gateway (Rate Limiting, Throttling, Auth) özelliklerini test eder.</p>
+    
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Rate Limiting</h5>
+                    <p>IP başına dakikada 10 istek limiti.</p>
+                    <button id="spamBtn" class="btn btn-warning">Spam İsteği Gönder (20x)</button>
+                    <div id="rateLimitResult" class="mt-2 text-muted"></div>
+                </div>
+            </div>
+        </div>
+         <div class="col-md-6">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Güvenlik & Auth</h5>
+                    <p>Sadece giriş yapmış kullanıcılar Dashboard'a erişebilir.</p>
+                    <a asp-controller="EdgeTest" asp-action="ProtectedDashboard" class="btn btn-success">Dashboard'a Git</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById("spamBtn").addEventListener("click", async () => {
+            const resultDiv = document.getElementById("rateLimitResult");
+            resultDiv.innerHTML = "İstekler gönderiliyor...";
+            
+            let success = 0;
+            let blocked = 0;
+
+            for(let i=0; i<20; i++) {
+                try {
+                    const res = await fetch('/EdgeTest/RateLimitTest');
+                    if(res.ok) success++;
+                    else if(res.status === 429) blocked++;
+                } catch(e) {}
+            }
+            
+            resultDiv.innerHTML = `<span class="text-success">${success} Başarılı</span>, <span class="text-danger">${blocked} Engellendi (429)</span>`;
+        });
+    </script>
+}

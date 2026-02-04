@@ -12,6 +12,8 @@
     <ProjectReference Include="..\MaskAL.Domain.News\MaskAL.Domain.News.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.Trading\MaskAL.Domain.Trading.csproj" />
     <ProjectReference Include="..\MaskAL.CloudPlatform\MaskAL.CloudPlatform.csproj" />
+    <ProjectReference Include="..\MaskAL.Edge\MaskAL.Edge.csproj" />
+    <ProjectReference Include="..\MaskAL.AI.Platform\MaskAL.AI.Platform.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,24 @@
+@{
+    ViewData["Title"] = "Güvenli Dashboard";
+}
+
+<div class="container mt-5">
+    <div class="alert alert-success">
+        <h4 class="alert-heading"><i class="bi bi-check-circle"></i> Erişim Başarılı!</h4>
+        <p>
+            Merhaba <strong>@User.Identity?.Name</strong>, bu sayfayı sadece yetkili kullanıcılar görebilir.
+            MaskAL.Edge katmanı kimlik doğrulamanızı başarıyla gerçekleştirdi.
+        </p>
+        <hr>
+        <p class="mb-0">
+            Rolleriniz: 
+            @foreach(var claim in User.Claims.Where(c => c.Type.Contains("role")))
+            {
+                <span class="badge bg-dark">@claim.Value</span>
+            }
+        </p>
+    </div>
+    
+    <a asp-controller="Account" asp-action="Logout" class="btn btn-danger">Çıkış Yap</a>
+    <a asp-controller="EdgeTest" asp-action="Index" class="btn btn-secondary">Geri Dön</a>
+</div>
