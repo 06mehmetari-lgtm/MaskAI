@@ -39,10 +39,8 @@ builder.Services.AddScoped<MaskAL.Domain.Trading.Application.PlaceOrder.PlaceOrd
 // CloudPlatform
 builder.Services.AddCloudPlatform(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Server=.;Database=MaskAL_Cloud;Trusted_Connection=True;TrustServerCertificate=True;");
 
-
-
-
-
+// AI Platform
+builder.Services.AddSingleton<MaskAL.AI.Platform.SentimentAnalysis.MarketSentimentAnalyzer>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
