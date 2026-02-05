@@ -11,6 +11,7 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private readonly ILogger<BinanceRestClient> _logger;
     private readonly SemaphoreSlim _rateLimiter;
     private const string BaseUrl = "https://api.binance.com/api/v3";
+    private const string FailoverUrl = "https://api1.binance.com/api/v3"; // Secondary Gateway
     private const int MaxRequestsPerMinute = 1200;
     private const int RetryCount = 3;
     private const int RetryDelayMs = 1000;
@@ -21,7 +22,7 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         _httpClient.BaseAddress = new Uri(BaseUrl);
         _httpClient.Timeout = TimeSpan.FromSeconds(10);
         _logger = logger;
-        _rateLimiter = new SemaphoreSlim(MaxRequestsPerMinute / 60, MaxRequestsPerMinute / 60); // ~20 req/sec
+        _rateLimiter = new SemaphoreSlim(10, 10); // Max 10 concurrent requests to Binance
     }
 
     public async Task<List<Ticker>> Get24hTickerAsync()
@@ -128,6 +129,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
 
     private async Task<string> GetWithRetryAsync(string endpoint)
     {
+        string currentBase = BaseUrl;
+        
         for (int attempt = 0; attempt < RetryCount; attempt++)
         {
             try
@@ -136,11 +139,15 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
                 
                 try
                 {
-                    var response = await _httpClient.GetAsync(endpoint);
+                    // Failover logic: Second attempt and onwards uses the failover gateway
+                    if (attempt > 0) currentBase = FailoverUrl;
+
+                    var requestUrl = currentBase + endpoint;
+                    var response = await _httpClient.GetAsync(requestUrl);
                     
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
-                        _logger.LogWarning("Rate limit hit, waiting...");
+                        _logger.LogWarning("Rate limit hit ({Base}), switching/waiting...", currentBase);
                         await Task.Delay(RetryDelayMs * (attempt + 1));
                         continue;
                     }
@@ -150,31 +157,21 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
                 }
                 finally
                 {
-                    // Release after 1 second to maintain rate limit
-                    _ = Task.Delay(1000).ContinueWith(_ => _rateLimiter.Release());
+                    _rateLimiter.Release();
                 }
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex)
             {
-                _logger.LogError(ex, "Binance API request failed (attempt {Attempt}/{Max})", attempt + 1, RetryCount);
+                _logger.LogError(ex, "API request failed at {Base} (attempt {Attempt}/{Max})", currentBase, attempt + 1, RetryCount);
                 
                 if (attempt == RetryCount - 1)
                     throw;
                     
                 await Task.Delay(RetryDelayMs * (attempt + 1));
             }
-            catch (TaskCanceledException ex)
-            {
-                _logger.LogWarning(ex, "Binance API timeout (attempt {Attempt}/{Max})", attempt + 1, RetryCount);
-                
-                if (attempt == RetryCount - 1)
-                    throw;
-                    
-                await Task.Delay(RetryDelayMs);
-            }
         }
 
-        throw new Exception("Failed to get data from Binance after retries");
+        throw new Exception("Failed to get data from multiple gateways after retries");
     }
 
     private Ticker MapToTicker(BinanceTickerResponse raw)

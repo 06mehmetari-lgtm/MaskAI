@@ -77,8 +77,10 @@ builder.Services.AddScoped<MaskAL.Domain.Borsa.Application.Services.IBorsaDataPr
 builder.Services.AddHttpClient<MaskAL.Domain.TradingBot.Interfaces.IBinanceRestClient, MaskAL.Domain.TradingBot.Services.BinanceRestClient>();
 
 // Trading Bot - Scanner Services
+builder.Services.AddSingleton<MaskAl_UI.Services.MarketCache>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.CoinAnalyzer>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();
+builder.Services.AddHostedService<MaskAl_UI.Services.CryptoAIService>();
 
 // Trading Bot - Paper Trading Services
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();
@@ -115,5 +117,6 @@ app.MapControllerRoute(
 
 app.MapHub<MaskAL.CloudPlatform.Infrastructure.Messaging.SystemStatusHub>("/systemStatus");
 app.MapHub<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaHub>("/borsaHub");
+app.MapHub<MaskAL.CloudPlatform.Infrastructure.Messaging.TradingHub>("/tradingHub");
 
 app.Run();

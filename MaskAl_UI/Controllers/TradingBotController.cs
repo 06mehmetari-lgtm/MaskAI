@@ -3,6 +3,7 @@ using MaskAL.Domain.TradingBot.Interfaces;
 using MaskAL.Domain.TradingBot.Analysis;
 using MaskAL.Domain.TradingBot.Services;
 using MaskAL.Domain.TradingBot.Models;
+using MaskAl_UI.Services;
 
 namespace MaskAl_UI.Controllers;
 
@@ -14,6 +15,7 @@ public class TradingBotController : Controller
     private readonly PositionService _positionService;
     private readonly OrderExecutor _orderExecutor;
     private readonly TradeHistoryService _tradeHistory;
+    private readonly MarketCache _marketCache;
 
     public TradingBotController(
         IBinanceRestClient binanceClient,
@@ -21,7 +23,8 @@ public class TradingBotController : Controller
         WalletService walletService,
         PositionService positionService,
         OrderExecutor orderExecutor,
-        TradeHistoryService tradeHistory)
+        TradeHistoryService tradeHistory,
+        MarketCache marketCache)
     {
         _binanceClient = binanceClient;
         _marketScanner = marketScanner;
@@ -29,6 +32,7 @@ public class TradingBotController : Controller
         _positionService = positionService;
         _orderExecutor = orderExecutor;
         _tradeHistory = tradeHistory;
+        _marketCache = marketCache;
     }
 
     /// <summary>
@@ -82,6 +86,8 @@ public class TradingBotController : Controller
         }
     }
 
+    public IActionResult LivePrices() => View();
+
     /// <summary>
     /// API: Tüm coinlerin listesi
     /// </summary>
@@ -92,15 +98,17 @@ public class TradingBotController : Controller
         {
             var tickers = await _binanceClient.Get24hTickerAsync();
             var usdtPairs = tickers
-                .Where(t => t.Symbol.EndsWith("USDT"))
+                .Where(t => t.Symbol.EndsWith("USDT") && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
                 .OrderByDescending(t => t.QuoteVolume)
-                .Take(50)
+                .Take(100)
                 .Select(t => new
                 {
                     symbol = t.Symbol,
                     price = t.LastPrice,
                     change = t.PriceChangePercent,
-                    volume = t.QuoteVolume
+                    volume = t.QuoteVolume,
+                    high = t.HighPrice,
+                    low = t.LowPrice
                 });
 
             return Json(new { success = true, data = usdtPairs });
@@ -112,38 +120,35 @@ public class TradingBotController : Controller
     }
 
     /// <summary>
-    /// API: Market tarama - En iyi coinleri bul
+    /// API: Market tarama - Bellekteki hazır AI sonuçlarını döndürür (Anlık)
     /// </summary>
     [HttpPost]
-    public async Task<IActionResult> ScanMarket([FromBody] ScanRequest request)
+    public IActionResult ScanMarket([FromBody] ScanRequest request)
     {
         try
         {
-            var results = await _marketScanner.ScanMarketAsync(
-                topN: request.TopN ?? 200,
-                minScore: request.MinScore ?? 60
-            );
-
+            var results = _marketCache.GetTopAiCoins();
+            
             return Json(new
             {
                 success = true,
-                scannedCount = request.TopN ?? 200,
+                scannedCount = 200,
                 foundCount = results.Count,
                 results = results.Select(r => new
                 {
                     symbol = r.Symbol,
-                    price = r.CurrentPrice,
+                    currentPrice = r.CurrentPrice,
                     change24h = r.Change24h,
                     volume24h = r.Volume24h,
+                    volatility24h = r.Volatility24h,
                     score = r.Score,
-                    trend = r.TrendDirection,
+                    rationale = r.Rationale,
+                    zScore = r.ZScore,
                     rsi = r.RSI,
                     macd = r.MACD > r.MACDSignal ? "BUY" : "SELL",
-                    adx = r.ADX,
-                    atr = r.ATR,
-                    bidAskRatio = r.BidAskRatio
+                    timestamp = DateTime.Now.ToString("HH:mm:ss")
                 }),
-                timestamp = DateTime.UtcNow
+                scanTime = _marketCache.LastAiScanTime.ToString("HH:mm:ss")
             });
         }
         catch (Exception ex)
