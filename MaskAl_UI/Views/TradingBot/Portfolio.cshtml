@@ -1,0 +1,232 @@
+@{
+    ViewData["Title"] = "Portfolio - Paper Trading";
+}
+
+<style>
+body { background: #0a0e27; color: #fff; font-family: 'Segoe UI', Arial; }
+.portfolio-container { max-width: 1600px; margin: 40px auto; padding: 20px; }
+.header { text-align: center; margin-bottom: 40px; }
+.header h1 { color: #00ff88; font-size: 42px; margin: 0; text-shadow: 0 0 30px #00ff88; }
+.wallet-panel { background: linear-gradient(135deg, #1a1f3a 0%, #2a2f4a 100%); border: 2px solid #00ff88; border-radius: 16px; padding: 30px; margin-bottom: 30px; }
+.wallet-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; }
+.stat-box { background: #1a1f3a; padding: 20px; border-radius: 12px; text-align: center; }
+.stat-label { color: #888; font-size: 14px; margin-bottom: 8px; }
+.stat-value { color: #00ff88; font-size: 28px; font-weight: bold; }
+.section { background: #1a1f3a; border: 1px solid #3a3f5a; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+.section h3 { color: #00ff88; margin-top: 0; }
+table { width: 100%; border-collapse: collapse; }
+th { padding: 12px; text-align: left; color: #00ff88; border-bottom: 2px solid #00ff88; }
+td { padding: 12px; border-bottom: 1px solid #2a2f4a; }
+tr:hover { background: #2a2f4a; }
+.btn { padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+.btn-buy { background: #00ff88; color: #000; }
+.btn-sell { background: #ff3b30; color: #fff; }
+.positive { color: #00ff88; }
+.negative { color: #ff3b30; }
+</style>
+
+<div class="portfolio-container">
+    <div class="header">
+        <h1>💰 PORTFOLIO</h1>
+        <p>Paper Trading - Gerçek Fiyatlar, Sanal Para</p>
+    </div>
+
+    <div class="wallet-panel">
+        <h3>Cüzdan</h3>
+        <div class="wallet-stats">
+            <div class="stat-box">
+                <div class="stat-label">Başlangıç</div>
+                <div id="initialBalance" class="stat-value">$0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Serbest Bakiye</div>
+                <div id="currentBalance" class="stat-value">$0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Toplam Değer</div>
+                <div id="totalValue" class="stat-value">$0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Kâr/Zarar</div>
+                <div id="totalPnL" class="stat-value">$0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>Açık Pozisyonlar</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Coin</th>
+                    <th>Miktar</th>
+                    <th>Giriş</th>
+                    <th>Anlık</th>
+                    <th>Kâr/Zarar</th>
+                    <th>Aksiyon</th>
+                </tr>
+            </thead>
+            <tbody id="positionsBody">
+                <tr><td colspan="6" style="text-align: center; color: #888;">Pozisyon yok</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h3>İşlem Geçmişi (Son 10)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Tarih</th>
+                    <th>Coin</th>
+                    <th>Giriş</th>
+                    <th>Çıkış</th>
+                    <th>Kâr/Zarar</th>
+                </tr>
+            </thead>
+            <tbody id="tradesBody">
+                <tr><td colspan="5" style="text-align: center; color: #888;">İşlem yok</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h3>İstatistikler</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+            <div>Toplam İşlem: <span id="totalTrades" class="positive">0</span></div>
+            <div>Kazanan: <span id="winningTrades" class="positive">0</span></div>
+            <div>Kazanma Oranı: <span id="winRate" class="positive">0%</span></div>
+            <div>Ortalama Kâr: <span id="avgPnL">$0</span></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>Test Trade</h3>
+        <div style="display: flex; gap: 10px; align-items: end;">
+            <div>
+                <label>Coin:</label><br>
+                <input id="tradeSymbol" type="text" value="BTCUSDT" style="padding: 8px; width: 120px;">
+            </div>
+            <div>
+                <label>Miktar:</label><br>
+                <input id="tradeQuantity" type="number" value="0.001" step="0.001" style="padding: 8px; width: 100px;">
+            </div>
+            <button class="btn btn-buy" onclick="executeTrade('BUY')">AL</button>
+            <button class="btn btn-sell" onclick="executeTrade('SELL')">SAT</button>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadPortfolio() {
+    try {
+        const response = await fetch('/TradingBot/GetPortfolio?userId=demo_user');
+        const data = await response.json();
+        
+        if (!data.success) {
+            console.error('Error:', data.error);
+            return;
+        }
+        
+        // Wallet
+        document.getElementById('initialBalance').innerText = '$' + data.wallet.initialBalance.toFixed(2);
+        document.getElementById('currentBalance').innerText = '$' + data.wallet.currentBalance.toFixed(2);
+        document.getElementById('totalValue').innerText = '$' + data.wallet.totalValue.toFixed(2);
+        
+        const pnlElem = document.getElementById('totalPnL');
+        const pnl = data.wallet.totalPnL;
+        pnlElem.innerText = (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toFixed(2) + ' (' + (pnl >= 0 ? '+' : '') + data.wallet.totalPnLPercent.toFixed(2) + '%)';
+        pnlElem.className = 'stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
+        
+        // Positions
+        const positionsBody = document.getElementById('positionsBody');
+        if (data.positions.length === 0) {
+            positionsBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #888;">Pozisyon yok</td></tr>';
+        } else {
+            positionsBody.innerHTML = data.positions.map(p => `
+                <tr>
+                    <td style="font-weight: bold;">${p.symbol}</td>
+                    <td>${p.quantity}</td>
+                    <td>$${p.entryPrice.toFixed(2)}</td>
+                    <td>$${p.currentPrice.toFixed(2)}</td>
+                    <td class="${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">
+                        ${p.unrealizedPnL >= 0 ? '+' : ''}$${p.unrealizedPnL.toFixed(2)} (${p.unrealizedPnLPercent.toFixed(2)}%)
+                    </td>
+                    <td><button class="btn btn-sell" onclick="closePosition('${p.symbol}', ${p.quantity})">Kapat</button></td>
+                </tr>
+            `).join('');
+        }
+        
+        // Trades
+        const tradesBody = document.getElementById('tradesBody');
+        if (data.recentTrades.length === 0) {
+            tradesBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #888;">İşlem yok</td></tr>';
+        } else {
+            tradesBody.innerHTML = data.recentTrades.slice(0, 10).map(t => `
+                <tr>
+                    <td>${new Date(t.closedAt).toLocaleString()}</td>
+                    <td>${t.symbol}</td>
+                    <td>$${t.entryPrice.toFixed(2)}</td>
+                    <td>$${t.exitPrice.toFixed(2)}</td>
+                    <td class="${t.realizedPnL >= 0 ? 'positive' : 'negative'}">
+                        ${t.realizedPnL >= 0 ? '+' : ''}$${t.realizedPnL.toFixed(2)}
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        // Stats
+        document.getElementById('totalTrades').innerText = data.stats.totalTrades;
+        document.getElementById('winningTrades').innerText = data.stats.winningTrades;
+        document.getElementById('winRate').innerText = data.stats.winRate.toFixed(1) + '%';
+        document.getElementById('avgPnL').innerText = '$' + data.stats.averagePnL.toFixed(2);
+        
+    } catch (error) {
+        console.error('Load error:', error);
+    }
+}
+
+async function executeTrade(side) {
+    const symbol = document.getElementById('tradeSymbol').value;
+    const quantity = parseFloat(document.getElementById('tradeQuantity').value);
+    
+    try {
+        const response = await fetch('/TradingBot/ExecuteTrade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: 'demo_user', symbol, side: side === 'BUY' ? 0 : 1, quantity })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(`✅ ${side} işlemi başarılı!\nFiyat: $${data.order.executedPrice.toFixed(2)}\nKomisyon: $${data.order.commission.toFixed(4)}`);
+            await loadPortfolio();
+        } else {
+            alert('❌ Hata: ' + (data.error || 'Bilinmeyen hata'));
+        }
+    } catch (error) {
+        alert('❌ İşlem hatası: ' + error.message);
+    }
+}
+
+async function closePosition(symbol, quantity) {
+    await executeTrade('SELL');
+}
+
+// Sayfa yüklendiğinde
+window.onload = async () => {
+    // Cüzdan oluştur
+    await fetch('/TradingBot/CreateWallet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: 'demo_user', initialBalance: 10000 })
+    });
+    
+    // Portfolio yükle
+    await loadPortfolio();
+    
+    // Her 5 saniyede bir güncelle
+    setInterval(loadPortfolio, 5000);
+};
+</script>

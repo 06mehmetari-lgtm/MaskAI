@@ -16,6 +16,7 @@
     <ProjectReference Include="..\MaskAL.AI.Platform\MaskAL.AI.Platform.csproj" />
     <ProjectReference Include="..\MaskAL.Governance\MaskAL.Governance.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.Borsa\MaskAL.Domain.Borsa.csproj" />
+    <ProjectReference Include="..\MaskAL.Domain.TradingBot\MaskAL.Domain.TradingBot.csproj" />
   </ItemGroup>
 
 </Project>

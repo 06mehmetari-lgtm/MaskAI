@@ -49,6 +49,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docker", "Docker", "{C0F4C1
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaskAL.Domain.Borsa", "MaskAL.Domain.Borsa\MaskAL.Domain.Borsa.csproj", "{7E26C328-28D7-4842-9B87-7516862A238F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaskAL.Domain.TradingBot", "MaskAL.Domain.TradingBot\MaskAL.Domain.TradingBot.csproj", "{27385AD3-B0B3-428C-AAF9-209ACDFD2E77}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -123,6 +125,10 @@ Global
 		{7E26C328-28D7-4842-9B87-7516862A238F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7E26C328-28D7-4842-9B87-7516862A238F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7E26C328-28D7-4842-9B87-7516862A238F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{27385AD3-B0B3-428C-AAF9-209ACDFD2E77}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{27385AD3-B0B3-428C-AAF9-209ACDFD2E77}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{27385AD3-B0B3-428C-AAF9-209ACDFD2E77}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{27385AD3-B0B3-428C-AAF9-209ACDFD2E77}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

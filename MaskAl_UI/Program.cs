@@ -73,6 +73,19 @@ builder.Services.AddScoped<MaskAL.Domain.Borsa.Application.Services.IBorsaDataPr
     return new MaskAL.Domain.Borsa.Infrastructure.DataProviders.CompositeBorsaProvider(new MaskAL.Domain.Borsa.Application.Services.IBorsaDataProvider[] { bigpara, yahoo }, logger);
 });
 
+// Trading Bot - Binance API Client
+builder.Services.AddHttpClient<MaskAL.Domain.TradingBot.Interfaces.IBinanceRestClient, MaskAL.Domain.TradingBot.Services.BinanceRestClient>();
+
+// Trading Bot - Scanner Services
+builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.CoinAnalyzer>();
+builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();
+
+// Trading Bot - Paper Trading Services
+builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();
+builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.PositionService>();
+builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradeHistoryService>();
+builder.Services.AddScoped<MaskAL.Domain.TradingBot.Services.OrderExecutor>();
+
 builder.Services.AddHostedService<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaUpdateService>();
 var app = builder.Build();
 
