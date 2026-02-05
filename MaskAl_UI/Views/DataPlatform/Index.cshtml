@@ -1,0 +1,58 @@
+@using MaskAL.DataPlatform.TimeSeriesDB.MarketTicks
+@model IEnumerable<PriceTick>
+
+@{
+    ViewData["Title"] = "Veri Platformu";
+}
+
+<div class="container mt-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="display-5 fw-bold text-info">Veri Platformu</h1>
+            <p class="text-muted">Geçmiş Veri Analizi ve Saklama</p>
+        </div>
+        
+        <form asp-action="Index" method="get" class="d-flex gap-2">
+            <input type="text" name="symbol" value="@ViewBag.SelectedSymbol" class="form-control" placeholder="Sembol (örn: BTCUSDT)" />
+            <button type="submit" class="btn btn-primary">Getir</button>
+        </form>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-0 text-secondary">Geçmiş İşlemler (@ViewBag.SelectedSymbol)</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Zaman</th>
+                        <th>Sembol</th>
+                        <th>Fiyat</th>
+                        <th>Hacim</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model != null && Model.Any())
+                    {
+                        @foreach (var tick in Model)
+                        {
+                            <tr>
+                                <td>@tick.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td class="fw-bold">@tick.Symbol</td>
+                                <td class="text-success">$@tick.Price.ToString("N2")</td>
+                                <td>@tick.Volume.ToString("N4")</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">Veri bulunamadı.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

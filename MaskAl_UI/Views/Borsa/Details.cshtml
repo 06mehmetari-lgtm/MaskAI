@@ -1,0 +1,182 @@
+@model MaskAL.Domain.Borsa.Domain.Entities.Hisse
+
+@{
+    ViewData["Title"] = $"{Model.Sembol} Detay";
+}
+
+<div class="container-fluid p-4">
+    <!-- Header Section -->
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-6">
+            <h1 class="display-4 fw-bold mb-0">@Model.Sembol</h1>
+            <p class="text-muted lead">@Model.Ad</p>
+        </div>
+        <div class="col-md-6 text-end">
+             <h2 class="display-4 fw-bold @(Model.Degisim.Deger >= 0 ? "text-success" : "text-danger")">
+                @Model.GuncelFiyat.ToString()
+            </h2>
+            <h4 class="@(Model.Degisim.Deger >= 0 ? "text-success" : "text-danger")">
+                <i class="fas @(Model.Degisim.Deger >= 0 ? "fa-arrow-up" : "fa-arrow-down")"></i>
+                %@Model.Degisim.ToString()
+            </h4>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Main Chart Section -->
+        <div class="col-lg-8 mb-4">
+            <div class="card bg-dark text-white shadow-sm h-100">
+                <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Fiyat Grafiği (1 Yıl)</h5>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-light active">Günlük</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="stockChart" style="min-height: 400px;">
+                        <div class="d-flex justify-content-center align-items-center h-100">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Yükleniyor...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Details Sidebar -->
+        <div class="col-lg-4 mb-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">Piyasa Verileri</div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <tbody>
+                            <tr>
+                                <td class="text-muted ps-4">Açılış</td>
+                                <td class="fw-bold text-end pe-4">@Model.AcilisFiyati</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted ps-4">Günlük En Yüksek</td>
+                                <td class="fw-bold text-end pe-4">@Model.GunlukYuksek</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted ps-4">Günlük En Düşük</td>
+                                <td class="fw-bold text-end pe-4">@Model.GunlukDusuk</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted ps-4">Hacim (Lot)</td>
+                                <td class="fw-bold text-end pe-4">@Model.Hacim.Hacim.ToString("N0")</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted ps-4">Son Güncelleme</td>
+                                <td class="fw-bold text-end pe-4">@Model.SonGuncelleme.ToString("HH:mm:ss")</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Action Buttons (Simulation) -->
+            <div class="d-grid gap-2">
+                <button class="btn btn-success btn-lg fw-bold text-uppercase py-3">
+                    <i class="fas fa-shopping-cart me-2"></i> AL (@Model.Sembol)
+                </button>
+                <button class="btn btn-danger btn-lg fw-bold text-uppercase py-3">
+                    <i class="fas fa-tag me-2"></i> SAT (@Model.Sembol)
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            loadChartData('@Model.Sembol');
+        });
+
+        function loadChartData(symbol) {
+            fetch(`/Borsa/GetHistory?sembol=${symbol}`)
+                .then(response => response.json())
+                .then(res => {
+                    if(res.success && res.data.length > 0) {
+                        renderChart(res.data);
+                    } else {
+                        document.getElementById('stockChart').innerHTML = '<div class="alert alert-warning m-4">Grafik verisi bulunamadı.</div>';
+                    }
+                })
+                .catch(err => {
+                    console.error(err);
+                    document.getElementById('stockChart').innerHTML = '<div class="alert alert-danger m-4">Grafik yüklenirken hata oluştu.</div>';
+                });
+        }
+
+        function renderChart(data) {
+            // Transform data for ApexCharts CandleStick or Area
+            // Bigpara returns basic OHLC. Let's use clean Area chart for trend
+            
+            const prices = data.map(d => ({
+                x: new Date(d.date).getTime(),
+                y: d.close
+            }));
+
+            var options = {
+                series: [{
+                    name: 'Kapanış Fiyatı',
+                    data: prices
+                }],
+                chart: {
+                    type: 'area',
+                    height: 400,
+                    toolbar: {
+                        show: false
+                    },
+                    animations: {
+                        enabled: true
+                    }
+                },
+                dataLabels: {
+                    enabled: false
+                },
+                stroke: {
+                    curve: 'smooth',
+                    width: 2
+                },
+                fill: {
+                    type: 'gradient',
+                    gradient: {
+                        shadeIntensity: 1,
+                        opacityFrom: 0.7,
+                        opacityTo: 0.9,
+                        stops: [0, 90, 100]
+                    }
+                },
+                xaxis: {
+                    type: 'datetime',
+                    tooltip: {
+                        enabled: false
+                    }
+                },
+                yaxis: {
+                    labels: {
+                        formatter: function (value) {
+                            return value.toFixed(2) + " ₺";
+                        }
+                    }
+                },
+                theme: {
+                    mode: 'dark', 
+                    palette: 'palette1'
+                },
+                grid: {
+                    borderColor: '#404040'
+                }
+            };
+
+            document.getElementById('stockChart').innerHTML = ''; // Clear spinner
+            var chart = new ApexCharts(document.querySelector("#stockChart"), options);
+            chart.render();
+        }
+    </script>
+}

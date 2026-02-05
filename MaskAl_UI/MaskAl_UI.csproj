@@ -7,8 +7,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MaskAL.DataPlatform\MaskAL.DataPlatform.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.Market\MaskAL.Domain.Market.csproj" />
     <ProjectReference Include="..\MaskAL.Domain.News\MaskAL.Domain.News.csproj" />
+    <ProjectReference Include="..\MaskAL.Domain.Trading\MaskAL.Domain.Trading.csproj" />
+    <ProjectReference Include="..\MaskAL.CloudPlatform\MaskAL.CloudPlatform.csproj" />
+    <ProjectReference Include="..\MaskAL.Edge\MaskAL.Edge.csproj" />
+    <ProjectReference Include="..\MaskAL.AI.Platform\MaskAL.AI.Platform.csproj" />
+    <ProjectReference Include="..\MaskAL.Governance\MaskAL.Governance.csproj" />
+    <ProjectReference Include="..\MaskAL.Domain.Borsa\MaskAL.Domain.Borsa.csproj" />
+    <ProjectReference Include="..\MaskAL.Domain.TradingBot\MaskAL.Domain.TradingBot.csproj" />
   </ItemGroup>
 
 </Project>
