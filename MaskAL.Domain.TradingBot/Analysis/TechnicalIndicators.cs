@@ -222,4 +222,137 @@ public static class TechnicalIndicators
 
         return totalVolume == 0 ? 0 : Math.Round(totalPriceVolume / totalVolume, 2);
     }
+
+    /// <summary>
+    /// Z-Score (Standart Sapma Bazlı Aykırılık Tespiti)
+    /// </summary>
+    public static decimal CalculateZScore(List<decimal> values)
+    {
+        if (values.Count < 20) return 0;
+        
+        var recentValue = values.Last();
+        var avg = values.TakeLast(20).Average();
+        var sumOfSquares = values.TakeLast(20).Select(v => (v - avg) * (v - avg)).Sum();
+        var stdDev = (decimal)Math.Sqrt((double)(sumOfSquares / 20));
+
+        if (stdDev == 0) return 0;
+        return Math.Round((recentValue - avg) / stdDev, 2);
+    }
+
+    /// <summary>
+    /// Lineer Regresyon Eğimi (Trend Yönü ve Gücü)
+    /// </summary>
+    public static decimal CalculateRegressionSlope(List<decimal> values)
+    {
+        if (values.Count < 10) return 0;
+        
+        var y = values.TakeLast(10).ToList();
+        int n = y.Count;
+        decimal sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+
+        for (int x = 0; x < n; x++)
+        {
+            sumX += x;
+            sumY += y[x];
+            sumXY += x * y[x];
+            sumX2 += x * x;
+        }
+
+        decimal denominator = (n * sumX2 - sumX * sumX);
+        if (denominator == 0) return 0;
+
+        return Math.Round((n * sumXY - sumX * sumY) / denominator, 4);
+    }
+
+    /// <summary>
+    /// Medyan Hesapla
+    /// </summary>
+    public static decimal CalculateMedian(List<decimal> values)
+    {
+        if (values.Count == 0) return 0;
+        var sorted = values.OrderBy(v => v).ToList();
+        int mid = sorted.Count / 2;
+        return sorted.Count % 2 != 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    /// <summary>
+    /// Median Absolute Deviation (MAD) - Standart sapmaya alternatif dayanıklı ölçüm
+    /// </summary>
+    public static decimal CalculateMAD(List<decimal> values)
+    {
+        if (values.Count == 0) return 0;
+        var median = CalculateMedian(values);
+        var deviations = values.Select(v => Math.Abs(v - median)).ToList();
+        return CalculateMedian(deviations);
+    }
+
+    /// <summary>
+    /// Robust Z-Score (Medyan ve MAD kullanarak aykırı değer tespiti)
+    /// </summary>
+    public static decimal CalculateRobustZScore(List<decimal> values)
+    {
+        if (values.Count < 10) return 0;
+        var recent = values.Last();
+        var median = CalculateMedian(values.TakeLast(20).ToList());
+        var mad = CalculateMAD(values.TakeLast(20).ToList());
+
+        if (mad == 0) return 0;
+        // 0.6745 sabiti Mad'ı standart sapma ölçeğine yaklaştırır
+        return Math.Round(0.6745m * (recent - median) / mad, 2);
+    }
+
+    /// <summary>
+    /// R² (Belirlenim Katsayısı) - Regresyonun veriye ne kadar iyi uyduğunu ölçer (0-1 arası)
+    /// </summary>
+    public static decimal CalculateR2(List<decimal> values)
+    {
+        if (values.Count < 10) return 0;
+        var y = values.TakeLast(10).ToList();
+        int n = y.Count;
+        
+        decimal sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+        for (int x = 0; x < n; x++)
+        {
+            sumX += x;
+            sumY += y[x];
+            sumXY += x * y[x];
+            sumX2 += x * x;
+        }
+
+        decimal denominator = (n * sumX2 - sumX * sumX);
+        if (denominator == 0) return 0;
+
+        decimal slope = (n * sumXY - sumX * sumY) / denominator;
+        decimal intercept = (sumY - slope * sumX) / n;
+
+        decimal ssRes = 0, ssTot = 0;
+        decimal yMean = y.Average();
+
+        for (int x = 0; x < n; x++)
+        {
+            decimal yPred = slope * x + intercept;
+            ssRes += (y[x] - yPred) * (y[x] - yPred);
+            ssTot += (y[x] - yMean) * (y[x] - yMean);
+        }
+
+        if (ssTot == 0) return 0;
+        return Math.Round(1 - (ssRes / ssTot), 4);
+    }
+
+    /// <summary>
+    /// Yüzdesel Volatilite (Standart Sapma / Ortalama * 100)
+    /// </summary>
+    public static decimal CalculateVolatilityPercent(List<decimal> prices, int period)
+    {
+        if (prices.Count < period) return 0;
+        
+        var recent = prices.TakeLast(period).ToList();
+        var avg = recent.Average();
+        if (avg == 0) return 0;
+
+        var sumOfSquares = recent.Select(v => (v - avg) * (v - avg)).Sum();
+        var stdDev = (decimal)Math.Sqrt((double)(sumOfSquares / period));
+
+        return Math.Round((stdDev / avg) * 100, 2);
+    }
 }

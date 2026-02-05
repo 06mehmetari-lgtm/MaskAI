@@ -1,232 +1,270 @@
 @{
-    ViewData["Title"] = "Portfolio - Paper Trading";
+    ViewData["Title"] = "Portfolio Manager";
 }
 
-<style>
-body { background: #0a0e27; color: #fff; font-family: 'Segoe UI', Arial; }
-.portfolio-container { max-width: 1600px; margin: 40px auto; padding: 20px; }
-.header { text-align: center; margin-bottom: 40px; }
-.header h1 { color: #00ff88; font-size: 42px; margin: 0; text-shadow: 0 0 30px #00ff88; }
-.wallet-panel { background: linear-gradient(135deg, #1a1f3a 0%, #2a2f4a 100%); border: 2px solid #00ff88; border-radius: 16px; padding: 30px; margin-bottom: 30px; }
-.wallet-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; }
-.stat-box { background: #1a1f3a; padding: 20px; border-radius: 12px; text-align: center; }
-.stat-label { color: #888; font-size: 14px; margin-bottom: 8px; }
-.stat-value { color: #00ff88; font-size: 28px; font-weight: bold; }
-.section { background: #1a1f3a; border: 1px solid #3a3f5a; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
-.section h3 { color: #00ff88; margin-top: 0; }
-table { width: 100%; border-collapse: collapse; }
-th { padding: 12px; text-align: left; color: #00ff88; border-bottom: 2px solid #00ff88; }
-td { padding: 12px; border-bottom: 1px solid #2a2f4a; }
-tr:hover { background: #2a2f4a; }
-.btn { padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
-.btn-buy { background: #00ff88; color: #000; }
-.btn-sell { background: #ff3b30; color: #fff; }
-.positive { color: #00ff88; }
-.negative { color: #ff3b30; }
-</style>
-
-<div class="portfolio-container">
-    <div class="header">
-        <h1>💰 PORTFOLIO</h1>
-        <p>Paper Trading - Gerçek Fiyatlar, Sanal Para</p>
-    </div>
-
-    <div class="wallet-panel">
-        <h3>Cüzdan</h3>
-        <div class="wallet-stats">
-            <div class="stat-box">
-                <div class="stat-label">Başlangıç</div>
-                <div id="initialBalance" class="stat-value">$0</div>
+<div class="content-header">
+    <div class="container-fluid">
+        <div class="row mb-2">
+            <div class="col-sm-6">
+                <h1 class="m-0 text-dark">
+                    <i class="fas fa-wallet text-success me-2"></i>Portfolio Dashboard
+                </h1>
             </div>
-            <div class="stat-box">
-                <div class="stat-label">Serbest Bakiye</div>
-                <div id="currentBalance" class="stat-value">$0</div>
+            <div class="col-sm-6">
+                <button class="btn btn-outline-primary float-end" onclick="loadPortfolio()">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
             </div>
-            <div class="stat-box">
-                <div class="stat-label">Toplam Değer</div>
-                <div id="totalValue" class="stat-value">$0</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-label">Kâr/Zarar</div>
-                <div id="totalPnL" class="stat-value">$0</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="section">
-        <h3>Açık Pozisyonlar</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Coin</th>
-                    <th>Miktar</th>
-                    <th>Giriş</th>
-                    <th>Anlık</th>
-                    <th>Kâr/Zarar</th>
-                    <th>Aksiyon</th>
-                </tr>
-            </thead>
-            <tbody id="positionsBody">
-                <tr><td colspan="6" style="text-align: center; color: #888;">Pozisyon yok</td></tr>
-            </tbody>
-        </table>
-    </div>
-
-    <div class="section">
-        <h3>İşlem Geçmişi (Son 10)</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Tarih</th>
-                    <th>Coin</th>
-                    <th>Giriş</th>
-                    <th>Çıkış</th>
-                    <th>Kâr/Zarar</th>
-                </tr>
-            </thead>
-            <tbody id="tradesBody">
-                <tr><td colspan="5" style="text-align: center; color: #888;">İşlem yok</td></tr>
-            </tbody>
-        </table>
-    </div>
-
-    <div class="section">
-        <h3>İstatistikler</h3>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
-            <div>Toplam İşlem: <span id="totalTrades" class="positive">0</span></div>
-            <div>Kazanan: <span id="winningTrades" class="positive">0</span></div>
-            <div>Kazanma Oranı: <span id="winRate" class="positive">0%</span></div>
-            <div>Ortalama Kâr: <span id="avgPnL">$0</span></div>
-        </div>
-    </div>
-
-    <div class="section">
-        <h3>Test Trade</h3>
-        <div style="display: flex; gap: 10px; align-items: end;">
-            <div>
-                <label>Coin:</label><br>
-                <input id="tradeSymbol" type="text" value="BTCUSDT" style="padding: 8px; width: 120px;">
-            </div>
-            <div>
-                <label>Miktar:</label><br>
-                <input id="tradeQuantity" type="number" value="0.001" step="0.001" style="padding: 8px; width: 100px;">
-            </div>
-            <button class="btn btn-buy" onclick="executeTrade('BUY')">AL</button>
-            <button class="btn btn-sell" onclick="executeTrade('SELL')">SAT</button>
         </div>
     </div>
 </div>
 
-<script>
-async function loadPortfolio() {
-    try {
-        const response = await fetch('/TradingBot/GetPortfolio?userId=demo_user');
-        const data = await response.json();
-        
-        if (!data.success) {
-            console.error('Error:', data.error);
-            return;
-        }
-        
-        // Wallet
-        document.getElementById('initialBalance').innerText = '$' + data.wallet.initialBalance.toFixed(2);
-        document.getElementById('currentBalance').innerText = '$' + data.wallet.currentBalance.toFixed(2);
-        document.getElementById('totalValue').innerText = '$' + data.wallet.totalValue.toFixed(2);
-        
-        const pnlElem = document.getElementById('totalPnL');
-        const pnl = data.wallet.totalPnL;
-        pnlElem.innerText = (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toFixed(2) + ' (' + (pnl >= 0 ? '+' : '') + data.wallet.totalPnLPercent.toFixed(2) + '%)';
-        pnlElem.className = 'stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
-        
-        // Positions
-        const positionsBody = document.getElementById('positionsBody');
-        if (data.positions.length === 0) {
-            positionsBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #888;">Pozisyon yok</td></tr>';
-        } else {
-            positionsBody.innerHTML = data.positions.map(p => `
-                <tr>
-                    <td style="font-weight: bold;">${p.symbol}</td>
-                    <td>${p.quantity}</td>
-                    <td>$${p.entryPrice.toFixed(2)}</td>
-                    <td>$${p.currentPrice.toFixed(2)}</td>
-                    <td class="${p.unrealizedPnL >= 0 ? 'positive' : 'negative'}">
-                        ${p.unrealizedPnL >= 0 ? '+' : ''}$${p.unrealizedPnL.toFixed(2)} (${p.unrealizedPnLPercent.toFixed(2)}%)
-                    </td>
-                    <td><button class="btn btn-sell" onclick="closePosition('${p.symbol}', ${p.quantity})">Kapat</button></td>
-                </tr>
-            `).join('');
-        }
-        
-        // Trades
-        const tradesBody = document.getElementById('tradesBody');
-        if (data.recentTrades.length === 0) {
-            tradesBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #888;">İşlem yok</td></tr>';
-        } else {
-            tradesBody.innerHTML = data.recentTrades.slice(0, 10).map(t => `
-                <tr>
-                    <td>${new Date(t.closedAt).toLocaleString()}</td>
-                    <td>${t.symbol}</td>
-                    <td>$${t.entryPrice.toFixed(2)}</td>
-                    <td>$${t.exitPrice.toFixed(2)}</td>
-                    <td class="${t.realizedPnL >= 0 ? 'positive' : 'negative'}">
-                        ${t.realizedPnL >= 0 ? '+' : ''}$${t.realizedPnL.toFixed(2)}
-                    </td>
-                </tr>
-            `).join('');
-        }
-        
-        // Stats
-        document.getElementById('totalTrades').innerText = data.stats.totalTrades;
-        document.getElementById('winningTrades').innerText = data.stats.winningTrades;
-        document.getElementById('winRate').innerText = data.stats.winRate.toFixed(1) + '%';
-        document.getElementById('avgPnL').innerText = '$' + data.stats.averagePnL.toFixed(2);
-        
-    } catch (error) {
-        console.error('Load error:', error);
-    }
-}
+<!-- Summary Cards -->
+<div class="row" id="walletSummary">
+    <!-- Total Value -->
+    <div class="col-lg-3 col-6">
+        <div class="small-box bg-info">
+            <div class="inner">
+                <h3 id="valTotal">$0.00</h3>
+                <p>Total Portfolio Value</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-coins"></i>
+            </div>
+        </div>
+    </div>
+    <!-- Available Balance -->
+    <div class="col-lg-3 col-6">
+        <div class="small-box bg-success">
+            <div class="inner">
+                <h3 id="valBalance">$0.00</h3>
+                <p>Available USD</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-money-bill-wave"></i>
+            </div>
+        </div>
+    </div>
+    <!-- Total PnL -->
+    <div class="col-lg-3 col-6">
+        <div class="small-box bg-warning">
+            <div class="inner">
+                <h3 id="valPnL">$0.00</h3>
+                <p>Total PnL</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-chart-line"></i>
+            </div>
+        </div>
+    </div>
+    <!-- Win Rate -->
+    <div class="col-lg-3 col-6">
+        <div class="small-box bg-danger">
+            <div class="inner">
+                <h3 id="valWinRate">0%</h3>
+                <p>Win Rate</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-trophy"></i>
+            </div>
+        </div>
+    </div>
+</div>
 
-async function executeTrade(side) {
-    const symbol = document.getElementById('tradeSymbol').value;
-    const quantity = parseFloat(document.getElementById('tradeQuantity').value);
+<div class="row">
+    <!-- Active Positions -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header border-0">
+                <h3 class="card-title">Open Positions</h3>
+                <div class="card-tools">
+                    <a href="#" class="btn btn-tool btn-sm">
+                        <i class="fas fa-download"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-striped table-valign-middle" id="positionsTable">
+                    <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Qty</th>
+                        <th>Entry Price</th>
+                        <th>Current Price</th>
+                        <th>PnL (Unrealized)</th>
+                        <th>Duration</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
     
-    try {
-        const response = await fetch('/TradingBot/ExecuteTrade', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: 'demo_user', symbol, side: side === 'BUY' ? 0 : 1, quantity })
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            alert(`✅ ${side} işlemi başarılı!\nFiyat: $${data.order.executedPrice.toFixed(2)}\nKomisyon: $${data.order.commission.toFixed(4)}`);
-            await loadPortfolio();
-        } else {
-            alert('❌ Hata: ' + (data.error || 'Bilinmeyen hata'));
+    <!-- PnL Chart -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header border-0">
+                <h3 class="card-title">Performance Stats</h3>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
+                    <p class="text-success text-xl">
+                        <i class="ion ion-ios-refresh-empty"></i>
+                    </p>
+                    <p class="d-flex flex-column text-end">
+                        <span class="fw-bold">
+                            <i class="ion ion-android-arrow-up text-success"></i> <span id="lblTotalTrades">0</span>
+                        </span>
+                        <span class="text-muted">TOTAL TRADES</span>
+                    </p>
+                </div>
+                <!-- More stats -->
+                <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
+                    <p class="text-warning text-xl">
+                        <i class="ion ion-ios-cart-outline"></i>
+                    </p>
+                    <p class="d-flex flex-column text-end">
+                        <span class="fw-bold">
+                            <i class="ion ion-android-arrow-up text-warning"></i> <span id="lblCommission">$0.00</span>
+                        </span>
+                        <span class="text-muted">COMMISSIONS PAID</span>
+                    </p>
+                </div>
+                 <div class="d-flex justify-content-between align-items-center mb-0">
+                    <p class="text-danger text-xl">
+                        <i class="ion ion-ios-people-outline"></i>
+                    </p>
+                    <p class="d-flex flex-column text-end">
+                        <span class="fw-bold">
+                            <span id="lblBestTrade" class="text-success">+$0.00</span>
+                        </span>
+                        <span class="text-muted">BEST TRADE</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                 <h3 class="card-title">Recent History</h3>
+            </div>
+            <div class="card-body p-0">
+                <ul class="products-list product-list-in-card ps-2 pe-2" id="recentHistoryList">
+                    <!-- History injected here -->
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', loadPortfolio);
+
+        function loadPortfolio() {
+            fetch('/TradingBot/GetPortfolio?userId=demo_user')
+                .then(r => r.json())
+                .then(data => {
+                    if(data.success) {
+                        renderWallet(data.wallet);
+                        renderStats(data.stats);
+                        renderPositions(data.positions);
+                        renderHistory(data.recentTrades);
+                    } else {
+                        console.error(data.error);
+                    }
+                });
         }
-    } catch (error) {
-        alert('❌ İşlem hatası: ' + error.message);
-    }
-}
 
-async function closePosition(symbol, quantity) {
-    await executeTrade('SELL');
-}
+        function renderWallet(wallet) {
+            document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
+            document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
+            
+            const pnl = wallet.totalPnL;
+            const pnlEl = document.getElementById('valPnL');
+            pnlEl.innerText = formatCurrency(pnl) + ` (${wallet.totalPnLPercent.toFixed(2)}%)`;
+            pnlEl.className = pnl >= 0 ? 'text-white' : 'text-white'; // Small box text is usually white
+            // We could change box color dynamically via parent class if we wanted
+        }
 
-// Sayfa yüklendiğinde
-window.onload = async () => {
-    // Cüzdan oluştur
-    await fetch('/TradingBot/CreateWallet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'demo_user', initialBalance: 10000 })
-    });
-    
-    // Portfolio yükle
-    await loadPortfolio();
-    
-    // Her 5 saniyede bir güncelle
-    setInterval(loadPortfolio, 5000);
-};
-</script>
+        function renderStats(stats) {
+            if(!stats) return;
+            document.getElementById('valWinRate').innerText = (stats.winRate * 100).toFixed(1) + '%';
+            document.getElementById('lblTotalTrades').innerText = stats.totalTrades;
+            document.getElementById('lblCommission').innerText = formatCurrency(stats.totalCommission);
+            document.getElementById('lblBestTrade').innerText = formatCurrency(stats.bestTrade);
+        }
+
+        function renderPositions(positions) {
+            const tbody = document.querySelector('#positionsTable tbody');
+            tbody.innerHTML = '';
+            
+            if(!positions || positions.length === 0) {
+                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No open positions. Use Scanner to find assets.</td></tr>';
+                 return;
+            }
+
+            positions.forEach(pos => {
+                const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+                const row = `
+                    <tr>
+                        <td><img src="https://s2.coinmarketcap.com/static/img/coins/64x64/1.png" alt="Coin" class="img-circle img-size-32 me-2"> ${pos.symbol}</td>
+                        <td>${pos.quantity}</td>
+                        <td>${pos.entryPrice}</td>
+                         <td>${pos.currentPrice}</td>
+                        <td class="${pnlClass}">
+                            <i class="fas ${pos.unrealizedPnL >= 0 ? 'fa-arrow-up' : 'fa-arrow-down'} me-1"></i>
+                            ${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)
+                        </td>
+                         <td>${pos.duration}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="closePosition('${pos.symbol}')">Close</button>
+                        </td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function renderHistory(history) {
+             const list = document.getElementById('recentHistoryList');
+             list.innerHTML = '';
+
+             if(!history || history.length === 0) return;
+
+             history.forEach(trade => {
+                 const pnlClass = trade.realizedPnL >= 0 ? 'text-success' : 'text-danger';
+                 const item = `
+                    <li class="item">
+                        <div class="product-img">
+                            <i class="fas fa-history text-muted fa-2x"></i>
+                        </div>
+                        <div class="product-info">
+                            <a href="javascript:void(0)" class="product-title">${trade.symbol}
+                                <span class="badge float-end ${pnlClass}">${formatCurrency(trade.realizedPnL)}</span>
+                            </a>
+                            <span class="product-description">
+                                ${trade.side} @@${trade.exitPrice} | ${trade.closedAt}
+                            </span>
+                        </div>
+                    </li>
+                 `;
+                 list.insertAdjacentHTML('beforeend', item);
+             });
+        }
+
+        function formatCurrency(val) {
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+        }
+
+        function closePosition(symbol) {
+            if(!confirm('Close position for ' + symbol + '?')) return;
+            // Implementation left for future (API needs to support it)
+            alert('Close functionality would call API here.');
+        }
+    </script>
+}

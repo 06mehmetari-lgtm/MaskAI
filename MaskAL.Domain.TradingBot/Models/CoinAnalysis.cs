@@ -26,23 +26,64 @@ public class CoinAnalysis
     
     // Volatilite İndikatörleri
     public decimal ATR { get; set; }
+    public decimal Volatility24h { get; set; }
+    public decimal Volatility7d { get; set; }
     public decimal BollingerUpper { get; set; }
     public decimal BollingerMiddle { get; set; }
     public decimal BollingerLower { get; set; }
+    
+    // İstatistiksel Modelleme
+    public decimal ZScore { get; set; }
+    public decimal RegressionSlope { get; set; }
+    public decimal R2 { get; set; } // R-Squared (Güvenilirlik Katsayısı)
+    public decimal ConfidenceScore { get; set; } // |Slope| * R2
+    public decimal ProbabilityRise { get; set; }
+    public decimal ProbabilityFall { get; set; }
     
     // Hacim İndikatörleri
     public decimal OBV { get; set; }
     public decimal VWAP { get; set; }
     
-    // Orderbook
-    public decimal BidAskRatio { get; set; }
-    public decimal Spread { get; set; }
+    // Finansal Detaylar
+    public string Rationale { get; set; } = string.Empty; // Bullish/Bearish nedenleri
+    public decimal BTC_Correlation { get; set; }
+    
+    // Multi-Layer Scoring
+    public decimal Score1m { get; set; }
+    public decimal Score5m { get; set; }
+    public decimal Score1h { get; set; }
+    public decimal Score4h { get; set; } // Institutional TF
+    public decimal BuyDepth { get; set; } // Top 20 bid volume
+    public decimal SellDepth { get; set; } // Top 20 ask volume
+    public decimal OrderbookImbalance { get; set; } // (Buy - Sell) / (Buy + Sell)
     
     // Skor
     public decimal Score { get; set; }
     public string TrendDirection { get; set; } = "NEUTRAL"; // UP, DOWN, NEUTRAL
     public bool IsPumpDetected { get; set; }
+    public bool IsDumpDetected { get; set; }
     public bool PassesFilters { get; set; }
+    
+    // YENİ: Akıllı Karar ve Fallback
+    public decimal StopLoss { get; set; }
+    public decimal TakeProfit { get; set; }
+    public bool IsFallbackSignal { get; set; }
+    public bool IsLowVolatilitySignal { get; set; }
+    
+    // YENİ: Risk Yönetimi ve Trailing
+    public decimal BreakEvenStop { get; set; }
+    public decimal TrailingStop { get; set; }
+    public List<decimal> ProfitLadder { get; set; } = new();
+    
+    // YENİ: Shadow Trading (Paper Mode)
+    public decimal ShadowEntryPrice { get; set; }
+    public decimal ShadowPnL { get; set; } // Virtual Profit/Loss
+    public bool IsShadowTradeActive { get; set; }
+    
+    // YENİ: Karar Gerekçeleri ve Denetim (Phase 15)
+    public int WhaleTransfers { get; set; } // On-Chain Whale activity placeholder
+    public decimal SentimentScore { get; set; } // Social Media Sentiment placeholder
+    public string AuditLog { get; set; } = string.Empty; // Structured JSON log of the decision process
     
     public DateTime AnalyzedAt { get; set; } = DateTime.UtcNow;
 }

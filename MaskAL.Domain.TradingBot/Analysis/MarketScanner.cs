@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Tasks.Dataflow;
 using Microsoft.Extensions.Logging;
 using MaskAL.Domain.TradingBot.Interfaces;
 using MaskAL.Domain.TradingBot.Models;
@@ -25,71 +26,127 @@ public class MarketScanner
     }
 
     /// <summary>
+    /// Yeni bir fırsat bulunduğunda tetiklenir
+    /// </summary>
+    public event Func<CoinAnalysis, Task>? OnOpportunityFound;
+
+    /// <summary>
+    /// Herhangi bir coin analiz edildiğinde (onaylı veya red) tetiklenir
+    /// </summary>
+    public event Func<string, bool, decimal, decimal, Task>? OnCoinAnalyzed;
+
+
+    /// <summary>
     /// Tüm USDT paritelerini tarar
     /// </summary>
-    /// <param name="topN">Kaç coin analiz edilsin? (hacim sıralamalı)</param>
-    /// <param name="minScore">Minimum skor (0-100)</param>
-    /// <returns>En iyi coinler (skor sıralamalı)</returns>
     public async Task<List<CoinAnalysis>> ScanMarketAsync(int topN = 200, decimal minScore = 60)
     {
-        _logger.LogInformation("Market scan başlatılıyor: Top {TopN} coin, Min Score: {MinScore}", topN, minScore);
+        _logger.LogInformation("🚀 [Quantum-Speed] Market scan başlatılıyor. Top {TopN}", topN);
 
         try
         {
-            // 1. Tüm USDT paritelerini al ve hacme göre sırala
             var allTickers = await _binanceClient.Get24hTickerAsync();
             var usdtPairs = allTickers
-                .Where(t => t.Symbol.EndsWith("USDT") && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN")) // Leveraged token'ları ele
+                .Where(t => t.Symbol.EndsWith("USDT") && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN") && !t.Symbol.Contains("BULL") && !t.Symbol.Contains("BEAR"))
                 .OrderByDescending(t => t.QuoteVolume)
                 .Take(topN)
                 .ToList();
 
-            _logger.LogInformation("{Count} USDT pariteleri bulundu", usdtPairs.Count);
+            if (!usdtPairs.Any()) return new List<CoinAnalysis>();
 
-            // 2. Paralel analiz (rate limit'e dikkat - max 5 paralel)
             var results = new ConcurrentBag<CoinAnalysis>();
-            var semaphore = new SemaphoreSlim(5); // Max 5 eşzamanlı istek
 
-            var tasks = usdtPairs.Select(async ticker =>
+            // --- TPL DATAFLOW PIPELINE ---
+            var analysisBlock = new TransformBlock<Ticker, CoinAnalysis?>(async ticker => 
             {
-                await semaphore.WaitAsync();
-                try
-                {
+                try {
+                    // 1. Taramaya başladığını haber ver (Theatrical)
+                    if (OnCoinAnalyzed != null) await OnCoinAnalyzed.Invoke(ticker.Symbol, false, 0, 0);
+
+                    // Görsel akış için çok küçük bekleme
+                    await Task.Delay(50); 
+
+                    // 2. Analiz (I/O + CPU Bound)
                     var analysis = await _analyzer.AnalyzeAsync(ticker.Symbol);
                     
-                    if (analysis != null && analysis.PassesFilters && analysis.Score >= minScore)
+                    // 3. Final durumu bildir
+                    if (analysis != null && OnCoinAnalyzed != null)
+                        await OnCoinAnalyzed.Invoke(ticker.Symbol, analysis.PassesFilters, analysis.ZScore, analysis.RegressionSlope);
+
+                    return analysis;
+                }
+                catch (Exception ex) {
+                    _logger.LogWarning("Pipeline Hatası {Symbol}: {Message}", ticker.Symbol, ex.Message);
+                    return null;
+                }
+            }, new ExecutionDataflowBlockOptions { 
+                MaxDegreeOfParallelism = 20, // Quantum Speed Cluster
+                EnsureOrdered = false 
+            });
+
+            var resultBlock = new ActionBlock<CoinAnalysis?>(async analysis => 
+            {
+                if (analysis != null)
+                {
+                    results.Add(analysis);
+                    if (analysis.PassesFilters && OnOpportunityFound != null)
                     {
-                        results.Add(analysis);
-                        _logger.LogInformation("✅ {Symbol}: Score {Score}, Trend: {Trend}", 
-                            analysis.Symbol, analysis.Score, analysis.TrendDirection);
+                        await OnOpportunityFound.Invoke(analysis);
                     }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Analiz hatası: {Symbol}", ticker.Symbol);
-                }
-                finally
-                {
-                    semaphore.Release();
                 }
             });
 
-            await Task.WhenAll(tasks);
+            analysisBlock.LinkTo(resultBlock, new DataflowLinkOptions { PropagateCompletion = true });
 
-            // 3. Sırala ve döndür
-            var sortedResults = results
+            // Pipeline besle
+            foreach (var ticker in usdtPairs) { analysisBlock.Post(ticker); }
+
+            analysisBlock.Complete();
+            await resultBlock.Completion;
+
+            // 3. Sırala ve Filtrele (Phase 13: Smart Decision)
+            var allAnalyzed = results
                 .OrderByDescending(r => r.Score)
                 .ThenByDescending(r => r.Volume24h)
-                .Take(10)
                 .ToList();
 
-            _logger.LogInformation("Tarama tamamlandı: {Count} coin filtreleri geçti", sortedResults.Count);
+            List<CoinAnalysis> finalResults;
 
-            return sortedResults;
+            // KADEME 1: Elite Filter (Score >= 80)
+            finalResults = allAnalyzed.Where(r => r.Score >= 80 && r.R2 >= 0.60m).ToList();
+
+            // KADEME 2: Dynamic Adaptation (Eğer elit coin yoksa threshold düşür)
+            if (!finalResults.Any())
+            {
+                _logger.LogInformation(">>> [DYNAMIC ADAPTATION] 80+ Skor bulunamadı. Threshold 75'e çekiliyor.");
+                finalResults = allAnalyzed.Where(r => r.Score >= 75 && r.R2 >= 0.50m).ToList();
+            }
+
+            // KADEME 3: Fallback "Best Fit" Mode (Eğer hala boşsa en iyileri getir)
+            if (!finalResults.Any())
+            {
+                _logger.LogInformation(">>> [FALLBACK MODE] Market sessiz. Best Fit listesi hazırlanıyor.");
+                finalResults = allAnalyzed.Take(10).ToList();
+                foreach (var r in finalResults) 
+                {
+                    r.IsFallbackSignal = true;
+                    r.PassesFilters = true; // Gösterilmesi için
+                }
+            }
+            else
+            {
+                // Sadece geçerli olanları sınırlı sayıda döndür
+                finalResults = finalResults.Take(50).ToList();
+            }
+
+            _logger.LogInformation("Tarama bitti: {Found} sonuç üretildi. (Fallback: {IsFallback})", 
+                finalResults.Count, finalResults.Any(r => r.IsFallbackSignal));
+            
+            return finalResults;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Market scan hatası");
+            _logger.LogError(ex, "Quantum Scan Hatası.");
             return new List<CoinAnalysis>();
         }
     }

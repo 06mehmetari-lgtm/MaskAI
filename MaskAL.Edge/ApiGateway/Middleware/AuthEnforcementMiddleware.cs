@@ -24,7 +24,10 @@ public class AuthEnforcementMiddleware
             path.StartsWith("/css") || 
             path.StartsWith("/js") || 
             path.StartsWith("/lib") ||
-            path.StartsWith("/favicon.ico"))
+            path.StartsWith("/favicon.ico") ||
+            path.StartsWith("/tradinghub") ||
+            path.StartsWith("/borsahub") ||
+            path.StartsWith("/systemstatus"))
         {
             await _next(context);
             return;
