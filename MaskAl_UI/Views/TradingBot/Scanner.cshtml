@@ -328,7 +328,11 @@
             });
 
             const bullish = filtered
-                .filter(o => (o.score || 0) >= 50 && currentBullishRatingTab.includes(o.institutionalRating || 'B'))
+                .filter(o => {
+                    const ratingArr = currentBullishRatingTab.split(',');
+                    const itemRating = o.institutionalRating || 'B';
+                    return (o.score || 0) >= 50 && ratingArr.includes(itemRating);
+                })
                 .sort((a, b) => {
                     const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
                     const rA = rank[a.institutionalRating] || 4;
@@ -338,7 +342,11 @@
                 });
 
             const bearish = filtered
-                .filter(o => (o.score || 0) < 50 && currentBearishRatingTab.includes(o.institutionalRating || 'B'))
+                .filter(o => {
+                    const ratingArr = currentBearishRatingTab.split(',');
+                    const itemRating = o.institutionalRating || 'B';
+                    return (o.score || 0) < 50 && ratingArr.includes(itemRating);
+                })
                 .sort((a, b) => {
                     const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
                     const rA = rank[a.institutionalRating] || 4;
