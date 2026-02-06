@@ -55,6 +55,49 @@
         .table-container::-webkit-scrollbar { width: 4px; height: 4px; }
         .table-container::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
 
+        /* High-Tech Accordion Enhancements */
+        .section-container { transition: filter 0.3s, transform 0.3s; margin-bottom: 1rem; }
+        .section-container:not(.section-collapsed) { 
+            filter: drop-shadow(0 0 15px rgba(0, 255, 157, 0.1)); 
+            transform: translateY(-2px);
+        }
+        #section-bearish:not(.section-collapsed) { 
+            filter: drop-shadow(0 0 15px rgba(255, 77, 77, 0.1)); 
+        }
+
+        .collapsible-header { 
+            cursor: pointer; 
+            transition: all 0.3s; 
+            background: rgba(255,255,255,0.02);
+            border-bottom: 1px solid transparent;
+        }
+        .section-container:not(.section-collapsed) .collapsible-header {
+            background: rgba(255,255,255,0.05);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .collapsible-header:hover { background: rgba(255,255,255,0.08) !important; }
+        
+        .collapse-icon { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); color: var(--text-muted); }
+        .section-collapsed .collapse-icon { transform: rotate(-90deg); opacity: 0.5; }
+        
+        .card-body-wrapper { 
+            overflow: hidden; 
+            transition: max-height 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s; 
+            max-height: 5000px; 
+            opacity: 1;
+        }
+        .section-collapsed .card-body-wrapper { 
+            max-height: 0; 
+            opacity: 0; 
+            pointer-events: none;
+        }
+
+        /* Glassmorphism Refinement */
+        .scanner-card { 
+            backdrop-filter: blur(10px); 
+            background: rgba(13, 17, 23, 0.8) !important; 
+        }
+
         @@keyframes flash-green { 0% { background: rgba(0,255,157,0.2); } 100% { background: transparent; } }
         @@keyframes flash-red { 0% { background: rgba(255,77,77,0.2); } 100% { background: transparent; } }
     </style>
@@ -78,15 +121,23 @@
 </div>
 
 <!-- CANLI TARAMA KONSOLU -->
-<div class="row px-2 mb-3">
+<div class="row px-2 mb-3 section-container section-collapsed" id="section-console">
     <div class="col-md-12">
-        <div class="scanner-card p-3 shadow-lg" style="background: rgba(13, 17, 23, 0.9); border: 1px solid var(--border-color);">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <h6 class="text-white small mb-0 fw-bold text-uppercase"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
-                <span class="badge badge-success px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+        <div class="scanner-card shadow-lg" style="background: rgba(13, 17, 23, 0.9); border: 1px solid var(--border-color);">
+            <div class="collapsible-header d-flex justify-content-between align-items-center p-3" onclick="toggleMainSection('console')">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-terminal text-success me-2"></i>
+                    <h6 class="text-white small mb-0 fw-bold text-uppercase">Kuantum Veri Hattı</h6>
+                    <span class="badge badge-success ms-3 px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+                </div>
+                <i class="fas fa-chevron-down collapse-icon"></i>
             </div>
-            <div id="scanConsole" style="height: 120px; overflow-y: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 8px;">
-                <div id="consolePlaceholder" class="text-muted italic">Yapay Zeka Robotu Bağlantısı Bekleniyor...</div>
+            <div class="card-body-wrapper">
+                <div class="p-3 pt-0">
+                    <div id="scanConsole" style="height: 120px; overflow-y: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 8px;">
+                        <div id="consolePlaceholder" class="text-muted italic">Yapay Zeka Robotu Bağlantısı Bekleniyor...</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -106,31 +157,40 @@
     </div>
 </div>
 
-<div class="row px-2">
+<div class="row px-2 section-container" id="section-bullish">
     <!-- BULLISH TABLE (Gainers) - FULL WIDTH -->
     <div class="col-12">
         <div class="card scanner-card mb-4">
-            <div class="card-header bg-transparent border-0 pb-0">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bullish')">
                 <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
                     <div class="d-flex align-items-center gap-3">
-                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0"><i class="fas fa-chart-line text-success me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
+                        <i class="fas fa-chart-line text-success me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">Yükselecek Potansiyel Kriptolar</h3>
                         <span class="badge badge-success" id="bullishCountBadge">TOPLAM: 0</span>
                     </div>
-                    <button class="btn btn-xs btn-outline-warning" onclick="toggleBullishExpand()" id="bullishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
                 </div>
-                <!-- LEVEL 1: MODE TABS -->
-                <ul class="nav nav-pills bg-dark px-2 py-1 mx-3 mb-2 border border-secondary rounded" id="bullishModeTabs" style="width: fit-content;">
-                    <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
-                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
-                </ul>
-                <!-- LEVEL 2: RATING TABS -->
-                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
-                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
-                </ul>
             </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <div class="d-flex gap-2">
+                             <!-- LEVEL 1: MODE TABS -->
+                            <ul class="nav nav-pills bg-dark px-2 py-1 mb-0 border border-secondary rounded" id="bullishModeTabs" style="width: fit-content;">
+                                <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                                <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                            </ul>
+                            <!-- LEVEL 2: RATING TABS -->
+                            <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
+                                <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
+                            </ul>
+                        </div>
+                        <button class="btn btn-xs btn-outline-warning" onclick="toggleBullishExpand(event)" id="bullishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
             <div class="card-body p-0">
                 <div class="table-container">
                     <div class="table-responsive">
@@ -155,33 +215,45 @@
                     </div>
                 </div>
             </div>
+            </div>
         </div>
     </div>
+</div>
 
+<div class="row px-2 section-container section-collapsed" id="section-bearish">
     <!-- BEARISH TABLE (Losers) - FULL WIDTH -->
     <div class="col-12">
         <div class="card scanner-card mb-4">
-            <div class="card-header bg-transparent border-0 pb-0">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bearish')">
                 <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
                     <div class="d-flex align-items-center gap-3">
-                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0"><i class="fas fa-chart-area text-danger me-2"></i>Düşecek Potansiyel Kriptolar</h3>
+                        <i class="fas fa-chart-area text-danger me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">Düşecek Potansiyel Kriptolar</h3>
                         <span class="badge badge-danger" id="bearishCountBadge">TOPLAM: 0</span>
                     </div>
-                    <button class="btn btn-xs btn-outline-warning" onclick="toggleBearishExpand()" id="bearishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
                 </div>
-                <!-- LEVEL 1: MODE TABS -->
-                <ul class="nav nav-pills bg-dark px-2 py-1 mx-3 mb-2 border border-secondary rounded" id="bearishModeTabs" style="width: fit-content;">
-                    <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
-                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
-                </ul>
-                <!-- LEVEL 2: RATING TABS -->
-                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
-                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
-                </ul>
             </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <div class="d-flex gap-2">
+                             <!-- LEVEL 1: MODE TABS -->
+                            <ul class="nav nav-pills bg-dark px-2 py-1 mb-0 border border-secondary rounded" id="bearishModeTabs" style="width: fit-content;">
+                                <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                                <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                            </ul>
+                            <!-- LEVEL 2: RATING TABS -->
+                            <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
+                                <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
+                            </ul>
+                        </div>
+                        <button class="btn btn-xs btn-outline-warning" onclick="toggleBearishExpand(event)" id="bearishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
             <div class="card-body p-0">
                 <div class="table-container">
                     <div class="table-responsive">
@@ -677,14 +749,41 @@
             }).join(' ');
         }
 
-        function toggleBullishExpand() {
+        function toggleBullishExpand(e) {
+            if (e) e.stopPropagation();
             bullishExpanded = !bullishExpanded;
             renderTables(true);
         }
 
-        function toggleBearishExpand() {
+        function toggleBearishExpand(e) {
+            if (e) e.stopPropagation();
             bearishExpanded = !bearishExpanded;
             renderTables(true);
+        }
+
+        function toggleMainSection(sectionId) {
+            const containers = document.querySelectorAll('.section-container');
+            const target = document.getElementById('section-' + sectionId);
+
+            if (!target) return;
+
+            containers.forEach(container => {
+                if (container.id === 'section-' + sectionId) {
+                    container.classList.remove('section-collapsed');
+                } else {
+                    container.classList.add('section-collapsed');
+                }
+            });
+            
+            // Interaction Feedback
+            if (sectionId !== 'console') {
+                 window.scrollTo({
+                    top: target.offsetTop - 100,
+                    behavior: 'smooth'
+                });
+            }
+            
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 600);
         }
     </script>
 }
