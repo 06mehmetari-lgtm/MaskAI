@@ -41,18 +41,26 @@ public class MarketScanner
     /// </summary>
     public async Task<List<CoinAnalysis>> ScanMarketAsync(int topN = 200, decimal minScore = 60)
     {
-        _logger.LogInformation("🚀 [Quantum-Speed] Market scan başlatılıyor. Top {TopN}", topN);
+        _logger.LogInformation("🚀 [Quantum-Speed] Market scan başlatılıyor.");
 
         try
         {
             var allTickers = await _binanceClient.Get24hTickerAsync();
+            var quotes = new[] { "USDT", "FDUSD", "USDC", "TUSD", "BNB", "BTC", "ETH", "TRY", "EUR" };
             var usdtPairs = allTickers
-                .Where(t => t.Symbol.EndsWith("USDT") && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN") && !t.Symbol.Contains("BULL") && !t.Symbol.Contains("BEAR"))
+                .Where(t => quotes.Any(q => t.Symbol.EndsWith(q)) && 
+                           !t.Symbol.Contains("UP") && 
+                           !t.Symbol.Contains("DOWN") && 
+                           !t.Symbol.Contains("BULL") && 
+                           !t.Symbol.Contains("BEAR"))
                 .OrderByDescending(t => t.QuoteVolume)
-                .Take(topN)
                 .ToList();
 
             if (!usdtPairs.Any()) return new List<CoinAnalysis>();
+
+            // Broadcast total count for progress tracking
+            if (OnCoinAnalyzed != null) 
+                await OnCoinAnalyzed.Invoke("__TOTAL__", true, (decimal)usdtPairs.Count, 0);
 
             var results = new ConcurrentBag<CoinAnalysis>();
 
@@ -89,7 +97,9 @@ public class MarketScanner
                 if (analysis != null)
                 {
                     results.Add(analysis);
-                    if (analysis.PassesFilters && OnOpportunityFound != null)
+                    
+                    // YENİ: Filtre beklemeden anlık yayını her durum için tetikle
+                    if (OnOpportunityFound != null)
                     {
                         await OnOpportunityFound.Invoke(analysis);
                     }
@@ -135,8 +145,8 @@ public class MarketScanner
             }
             else
             {
-                // Sadece geçerli olanları sınırlı sayıda döndür
-                finalResults = finalResults.Take(50).ToList();
+                // Tüm bulunanları döndür
+                finalResults = finalResults.ToList();
             }
 
             _logger.LogInformation("Tarama bitti: {Found} sonuç üretildi. (Fallback: {IsFallback})", 

@@ -48,72 +48,73 @@ public class CryptoAIService : BackgroundService
                 {
                     var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
                     
+                    // Önceki taramanın kalıcı sayılarını al (Sıfırlama yerine devam et)
+                    int bullishCount = _marketCache.GlobalBullishCount;
+                    int bearishCount = _marketCache.GlobalBearishCount;
+                    int currentScanned = 0;
+                    int totalToScan = 0;
+
+                    // YENİ: Anlık Fırsat Yayını
+                    scanner.OnOpportunityFound += async (opp) =>
+                    {
+                        if (opp.Score >= 50) bullishCount++; else bearishCount++;
+
+                        await _hubContext.Clients.All.SendAsync("ReceiveAIOpportunity", new {
+                            symbol = opp.Symbol,
+                            currentPrice = opp.CurrentPrice,
+                            change24h = opp.Change24h,
+                            volume24h = opp.Volume24h,
+                            score = opp.Score,
+                            rationale = opp.Rationale,
+                            stopLoss = Math.Round(opp.StopLoss, 8),
+                            takeProfit = Math.Round(opp.TakeProfit, 8),
+                            breakEven = Math.Round(opp.BreakEvenStop, 8),
+                            trailingStop = Math.Round(opp.TrailingStop, 8),
+                            profitLadder = opp.ProfitLadder.Select(p => Math.Round(p, 8)).ToList(),
+                            isFallback = opp.IsFallbackSignal,
+                            isLowVol = opp.IsLowVolatilitySignal,
+                            score4h = opp.Score4h,
+                            shadowEntry = Math.Round(opp.ShadowEntryPrice, 8),
+                            shadowPnL = Math.Round(opp.ShadowPnL, 2),
+                            isShadowActive = opp.IsShadowTradeActive,
+                            whaleTransfers = opp.WhaleTransfers,
+                            sentiment = Math.Round(opp.SentimentScore, 2),
+                            auditLog = opp.AuditLog,
+                            zScore = opp.ZScore,
+                            rsi = opp.RSI,
+                            timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
+                            bullishTotal = bullishCount,
+                            bearishTotal = bearishCount,
+                            progress = totalToScan > 0 ? $"({currentScanned}/{totalToScan})" : ""
+                        }, stoppingToken);
+
+                        if (opp.Score >= 75)
+                        {
+                            await LogSignalToFile(opp);
+                        }
+                    };
+
                     // YENİ: Her coin tarandığında (Hızlı akış için)
                     scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
                     {
+                        currentScanned++;
                         await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
                             symbol = symbol,
                             isApproved = isApproved,
                             zScore = zScore,
                             regSlope = regSlope,
-                            time = DateTime.Now.ToString("HH:mm:ss.fff")
+                            time = DateTime.Now.ToString("HH:mm:ss.fff"),
+                            scanned = currentScanned,
+                            total = totalToScan
                         }, stoppingToken);
                     };
 
-                    var results = await scanner.ScanMarketAsync(200);
+                    // Toplam sayıyı önceden kestirmeye çalış (Veya ScanMarket içinde set et)
+                    var results = await scanner.ScanMarketAsync(2000); 
 
                     if (results != null && results.Any())
                     {
-                        _marketCache.UpdateAiCoins(results);
-
-                        foreach (var opp in results)
-                        {
-                            // Delta Kontrolü: Gereksiz yayınları engelle
-                            bool shouldBroadcast = true;
-                            if (_lastStates.TryGetValue(opp.Symbol, out var last))
-                            {
-                                decimal priceDiff = Math.Abs(opp.CurrentPrice - last.Price) / (last.Price > 0 ? last.Price : 1);
-                                decimal scoreDiff = Math.Abs(opp.Score - last.Score);
-                                if (priceDiff < 0.0001m && scoreDiff < 1.0m) shouldBroadcast = false;
-                            }
-
-                            if (shouldBroadcast)
-                            {
-                                await _hubContext.Clients.All.SendAsync("ReceiveAIOpportunity", new {
-                                    symbol = opp.Symbol,
-                                    currentPrice = opp.CurrentPrice,
-                                    change24h = opp.Change24h,
-                                    volume24h = opp.Volume24h,
-                                    score = opp.Score,
-                                    rationale = opp.Rationale,
-                                    stopLoss = Math.Round(opp.StopLoss, 8),
-                                    takeProfit = Math.Round(opp.TakeProfit, 8),
-                                    breakEven = Math.Round(opp.BreakEvenStop, 8),
-                                    trailingStop = Math.Round(opp.TrailingStop, 8),
-                                    profitLadder = opp.ProfitLadder.Select(p => Math.Round(p, 8)).ToList(),
-                                    isFallback = opp.IsFallbackSignal,
-                                    isLowVol = opp.IsLowVolatilitySignal,
-                                    score4h = opp.Score4h,
-                                    shadowEntry = Math.Round(opp.ShadowEntryPrice, 8),
-                                    shadowPnL = Math.Round(opp.ShadowPnL, 2),
-                                    isShadowActive = opp.IsShadowTradeActive,
-                                    whaleTransfers = opp.WhaleTransfers,
-                                    sentiment = Math.Round(opp.SentimentScore, 2),
-                                    auditLog = opp.AuditLog,
-                                    zScore = opp.ZScore,
-                                    rsi = opp.RSI,
-                                    timestamp = DateTime.Now.ToString("HH:mm:ss.fff")
-                                }, stoppingToken);
-
-                                _lastStates[opp.Symbol] = (opp.CurrentPrice, opp.Score);
-
-                                // YENİ: Yerel Dosya Loglama (Kullanıcı Talebi)
-                                if (opp.Score >= 75)
-                                {
-                                    await LogSignalToFile(opp);
-                                }
-                            }
-                        }
+                        _marketCache.UpdateAiCoins(results, bullishCount, bearishCount);
                     }
 
                     // SİSTEM LOGU: Tarama Bitti
@@ -121,21 +122,11 @@ public class CryptoAIService : BackgroundService
                         symbol = "SYSTEM",
                         isApproved = true,
                         time = DateTime.Now.ToString("HH:mm:ss"),
-                        message = ">>> SCAN COMPLETED. [DELTA SYNC ACTIVE] <<<"
+                        message = ">>> SCAN COMPLETED. [CONTINUOUS MONITORING ACTIVE] <<<"
                     }, stoppingToken);
 
-                    // 1 Dakika Bekle (Heartbeat ile)
-                    for (int i = 0; i < 6; i++)
-                    {
-                        if (stoppingToken.IsCancellationRequested) break;
-                        await Task.Delay(10000, stoppingToken);
-                        await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
-                            symbol = "SYSTEM",
-                            isApproved = true,
-                            time = DateTime.Now.ToString("HH:mm:ss"),
-                            message = "HEARTBEAT: Cluster Node Online"
-                        }, stoppingToken);
-                    }
+                    // Kısa Bekleme (Continuous feel) - 5 saniye
+                    await Task.Delay(5000, stoppingToken);
                 }
             }
             catch (Exception ex)

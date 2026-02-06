@@ -8,6 +8,9 @@
         .reason-tag { font-size: 0.75rem; background: rgba(240, 185, 11, 0.1); color: #f0b90b; padding: 2px 6px; border-radius: 3px; display: inline-block; margin: 2px; }
         .price-pulse-up { animation: flash-green 0.5s; color: #0ecb81 !important; }
         .price-pulse-down { animation: flash-red 0.5s; color: #f6465d !important; }
+        .table-container { max-height: 500px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #495057 #212529; position: relative; }
+        .table-container::-webkit-scrollbar { width: 6px; }
+        .table-container::-webkit-scrollbar-thumb { background: #495057; border-radius: 10px; }
         @@keyframes flash-green { 0% { background: rgba(14,203,129,0.2); } 100% { background: transparent; } }
         @@keyframes flash-red { 0% { background: rgba(246,70,93,0.2); } 100% { background: transparent; } }
     </style>
@@ -45,19 +48,37 @@
     </div>
 </div>
 
+<!-- MARKET TABS -->
+<div class="row px-2 mb-3">
+    <div class="col-md-12">
+        <ul class="nav nav-pills bg-dark p-1 border border-secondary rounded" id="marketTabs" style="width: fit-content;">
+            <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-market="ALL">ALL</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="USDT">USDT</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="TRY">TRY</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="FDUSD">FDUSD</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="BTC">BTC</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="ETH">ETH</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="BNB">BNB</a></li>
+        </ul>
+    </div>
+</div>
+
 <div class="row px-2">
     <!-- BULLISH TABLE (Gainers) -->
     <div class="col-xl-6">
         <div class="card scanner-card card-success card-outline">
-            <div class="card-header bg-transparent">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <h3 class="card-title text-success fw-bold"><i class="fas fa-chart-line me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
+                <span class="badge bg-success" id="bullishCountBadge">Toplam: 0</span>
             </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-custom mb-0" id="bullishTable">
+                <div class="table-container">
+                    <div class="table-responsive">
+                        <table class="table table-custom mb-0" id="bullishTable">
                         <thead>
                             <tr>
                                 <th>Coin</th>
+                                <th>Market</th>
                                 <th>Fiyat</th>
                                 <th>AI Skor (4-Layer)</th>
                                 <th>MTF (1m|5m|1h|4h)</th>
@@ -67,9 +88,10 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="7" class="text-center py-5">Analiz ediliyor...</td></tr>
+                            <tr><td colspan="8" class="text-center py-5">Analiz ediliyor...</td></tr>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -78,15 +100,18 @@
     <!-- BEARISH TABLE (Losers) -->
     <div class="col-xl-6">
         <div class="card scanner-card card-danger card-outline">
-            <div class="card-header bg-transparent">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <h3 class="card-title text-danger fw-bold"><i class="fas fa-chart-area me-2"></i>Düşecek Potansiyel Kriptolar</h3>
+                <span class="badge bg-danger" id="bearishCountBadge">Toplam: 0</span>
             </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-custom mb-0" id="bearishTable">
+                <div class="table-container">
+                    <div class="table-responsive">
+                        <table class="table table-custom mb-0" id="bearishTable">
                         <thead>
                             <tr>
                                 <th>Coin</th>
+                                <th>Market</th>
                                 <th>Fiyat</th>
                                 <th>AI Skor (4-Layer)</th>
                                 <th>MTF (1m|5m|1h|4h)</th>
@@ -96,9 +121,10 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="7" class="text-center py-5">Analiz ediliyor...</td></tr>
+                            <tr><td colspan="8" class="text-center py-5">Analiz ediliyor...</td></tr>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -108,8 +134,10 @@
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
+        let currentMarketTab = "ALL";
         let opportunities = [];
         let priceSocket;
+        let renderTimeout;
 
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
@@ -117,6 +145,17 @@
             .build();
 
         connection.on("ReceiveAIOpportunity", (data) => {
+            if (data.bullishTotal !== undefined) {
+                const bCount = document.getElementById('bullishCountBadge');
+                const dCount = document.getElementById('bearishCountBadge');
+                
+                // Animasyonlu güncelleme (opsiyonel)
+                bCount.innerText = `Toplam: ${data.bullishTotal}`;
+                dCount.innerText = `Toplam: ${data.bearishTotal}`;
+            }
+            if (data.progress) {
+                document.getElementById('consoleStatus').innerText = `SCANNING ${data.progress}`;
+            }
             addOrUpdateOpportunity(data);
         });
 
@@ -126,21 +165,33 @@
             if (placeholder) { placeholder.remove(); }
 
             let log = '';
+            if (data.symbol === "__TOTAL__") {
+                // Özel event: Toplam coin sayısı
+                window.currentTotalToScan = data.zScore; // zScore alanını total için kullandım
+                document.getElementById('consoleStatus').innerText = `SCANNING (0/${window.currentTotalToScan})`;
+                return;
+            }
+
             if (data.symbol === "SYSTEM") {
                 log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary">[${data.time}] ${data.message}</div>`;
+                if (data.message.includes("SCAN STARTED")) {
+                    // Sayacı sıfırlama (Kalıcı kalsın)
+                }
             } else {
                 const status = data.isApproved ? '<span class="text-success fw-bold">APPROVED ✓</span>' : '<span class="text-muted">Analyzing...</span>';
-                const textColor = data.isApproved ? 'text-white' : 'text-secondary';
+                const progressInfo = window.currentTotalToScan ? `<span class="text-white-50 ms-2">[${data.scanned}/${window.currentTotalToScan}]</span>` : '';
                 
-                // NEW: Show institutional 4h metric in console stream
-                const metrics = data.score4h ? ` <span class="text-info small">[4h: ${data.score4h.toFixed(0)}%]</span>` : '';
+                log = `<div class="text-secondary">[${data.time}] ⚡ Scanning <b class="text-warning">${data.symbol}</b> ... ${status} ${progressInfo}</div>`;
                 
-                log = `<div class="${textColor}">[${data.time}] ⚡ Scanning <b class="text-warning">${data.symbol}</b>${metrics} ... ${status}</div>`;
+                if (window.currentTotalToScan) {
+                    document.getElementById('consoleStatus').innerText = `SCANNING (${data.scanned}/${window.currentTotalToScan})`;
+                }
             }
             
             consoleEl.insertAdjacentHTML('beforeend', log);
             
-            if (consoleEl.children.length > 150) {
+            // Limit logs for performance
+            if (consoleEl.children.length > 50) {
                 consoleEl.removeChild(consoleEl.firstChild);
             }
             
@@ -192,27 +243,39 @@
         function addOrUpdateOpportunity(item) {
             const idx = opportunities.findIndex(o => o.symbol === item.symbol);
             if (idx > -1) {
-                const oldPrice = opportunities[idx].currentPrice;
-                opportunities[idx] = { ...item };
-                opportunities[idx].currentPrice = oldPrice;
+                // Update properties but KEEP the currentPrice if it's already being tracked by WebSocket
+                // Unless the new item has a more recent price
+                const existing = opportunities[idx];
+                opportunities[idx] = { ...existing, ...item };
             } else {
                 opportunities.push(item);
             }
-            renderTables();
+            
+            // Throttled render for high-frequency SignalR updates
+            if (!renderTimeout) {
+                renderTimeout = setTimeout(() => {
+                    renderTables();
+                    renderTimeout = null;
+                }, 200); // Max 5 renders per second
+            }
         }
 
         function renderTables() {
             const term = document.getElementById('cryptoSearch').value.toUpperCase();
             
-            const bullish = opportunities
-                .filter(o => o.score >= 50 && (term === "" || o.symbol.includes(term)))
-                .sort((a, b) => b.score - a.score)
-                .slice(0, 15);
+            const filtered = opportunities.filter(o => {
+                const matchesSearch = term === "" || o.symbol.includes(term);
+                const matchesTab = currentMarketTab === "ALL" || o.symbol.endsWith(currentMarketTab);
+                return matchesSearch && matchesTab;
+            });
 
-            const bearish = opportunities
-                .filter(o => o.score < 50 && (term === "" || o.symbol.includes(term)))
-                .sort((a, b) => a.score - b.score)
-                .slice(0, 15);
+            const bullish = filtered
+                .filter(o => o.score >= 50)
+                .sort((a, b) => b.score - a.score);
+
+            const bearish = filtered
+                .filter(o => o.score < 50)
+                .sort((a, b) => a.score - b.score);
 
             renderToTbody(document.querySelector('#bullishTable tbody'), bullish);
             renderToTbody(document.querySelector('#bearishTable tbody'), bearish);
@@ -221,7 +284,12 @@
         function renderToTbody(tbody, items) {
             let html = '';
             items.forEach(item => {
-                const sym = item.symbol.replace('USDT', '');
+                // Determine quote currency and clean symbol
+                let quote = "";
+                const quotes = ["USDT", "TRY", "FDUSD", "BTC", "ETH", "BNB", "USDC", "TUSD", "EUR"];
+                for (const q of quotes) { if (item.symbol.endsWith(q)) { quote = q; break; } }
+                
+                const sym = quote ? item.symbol.substring(0, item.symbol.length - quote.length) : item.symbol;
                 let priceClass = item.currentPrice > item.prevPrice ? 'price-pulse-up' : (item.currentPrice < item.prevPrice ? 'price-pulse-down' : '');
                 
                 let scoreColor = item.score >= 80 ? 'bg-success' : (item.score >= 60 ? 'bg-info' : (item.score >= 40 ? 'bg-warning' : 'bg-danger'));
@@ -251,7 +319,8 @@
                 html += `
                     <tr>
                         <td class="fw-bold text-warning">${sym}</td>
-                        <td class="${priceClass}">$${formatPrice(item.currentPrice)}</td>
+                        <td class="text-muted small">${quote || 'Unknown'}</td>
+                        <td class="${priceClass}">${formatPrice(item.currentPrice, quote)}</td>
                         <td>
                              <span class="badge ${scoreColor}">${item.score.toFixed(0)}%</span>
                              <div class="progress mt-1" style="height:2px; width:40px;"><div class="progress-bar ${scoreColor}" style="width:${item.score}%"></div></div>
@@ -268,11 +337,37 @@
                     </tr>
                 `;
             });
-            if (html === '') html = '<tr><td colspan="7" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
+            if (html === '') html = '<tr><td colspan="8" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
             tbody.innerHTML = html;
         }
 
-        function formatPrice(p) { return p >= 1 ? p.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}) : p.toLocaleString(undefined, {minimumFractionDigits:6, maximumFractionDigits:6}); }
+        function formatPrice(p, quote) { 
+            if (p === 0) return "0.00";
+            
+            let symbol = "";
+            if (quote === "TRY") symbol = "₺";
+            else if (quote === "USDT" || quote === "USDC" || quote === "FDUSD" || quote === "TUSD") symbol = "$";
+            else if (quote === "EUR") symbol = "€";
+            else symbol = quote + " ";
+
+            let formatted = "";
+            if (p < 0.0001) formatted = p.toFixed(8);
+            else if (p < 1) formatted = p.toFixed(6);
+            else formatted = p.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); 
+            
+            return symbol + formatted;
+        }
+
+        // Tab click handling
+        document.querySelectorAll('#marketTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#marketTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentMarketTab = link.dataset.market;
+                renderTables();
+            });
+        });
         function formatCompact(n) { return Intl.NumberFormat('en', { notation: 'compact' }).format(n); }
         document.getElementById('cryptoSearch').addEventListener('input', renderTables);
     </script>

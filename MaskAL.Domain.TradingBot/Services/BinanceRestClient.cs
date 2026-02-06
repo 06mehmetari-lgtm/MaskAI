@@ -43,7 +43,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     {
         var json = await GetWithRetryAsync($"/ticker/price?symbol={symbol.ToUpper()}");
         var data = JsonSerializer.Deserialize<JsonElement>(json);
-        return data.GetProperty("price").GetDecimal();
+        var priceStr = data.GetProperty("price").GetString();
+        return decimal.Parse(priceStr ?? "0");
     }
 
     public async Task<List<Kline>> GetKlinesAsync(string symbol, string interval, int limit = 100)
@@ -119,8 +120,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         {
             Symbol = symbol.ToUpper(),
             Id = t.id,
-            Price = t.price,
-            Quantity = t.qty,
+            Price = decimal.Parse(t.price ?? "0"),
+            Quantity = decimal.Parse(t.qty ?? "0"),
             Time = t.time,
             IsBuyerMaker = t.isBuyerMaker,
             IsBestMatch = t.isBestMatch
@@ -179,13 +180,13 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         return new Ticker
         {
             Symbol = raw.symbol,
-            LastPrice = raw.lastPrice,
-            PriceChange = raw.priceChange,
-            PriceChangePercent = raw.priceChangePercent,
-            HighPrice = raw.highPrice,
-            LowPrice = raw.lowPrice,
-            Volume = raw.volume,
-            QuoteVolume = raw.quoteVolume,
+            LastPrice = decimal.Parse(raw.lastPrice ?? "0"),
+            PriceChange = decimal.Parse(raw.priceChange ?? "0"),
+            PriceChangePercent = decimal.Parse(raw.priceChangePercent ?? "0"),
+            HighPrice = decimal.Parse(raw.highPrice ?? "0"),
+            LowPrice = decimal.Parse(raw.lowPrice ?? "0"),
+            Volume = decimal.Parse(raw.volume ?? "0"),
+            QuoteVolume = decimal.Parse(raw.quoteVolume ?? "0"),
             OpenTime = raw.openTime,
             CloseTime = raw.closeTime,
             Count = raw.count
@@ -196,13 +197,13 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private class BinanceTickerResponse
     {
         public string symbol { get; set; } = "";
-        public decimal priceChange { get; set; }
-        public decimal priceChangePercent { get; set; }
-        public decimal lastPrice { get; set; }
-        public decimal highPrice { get; set; }
-        public decimal lowPrice { get; set; }
-        public decimal volume { get; set; }
-        public decimal quoteVolume { get; set; }
+        public string priceChange { get; set; } = "0";
+        public string priceChangePercent { get; set; } = "0";
+        public string lastPrice { get; set; } = "0";
+        public string highPrice { get; set; } = "0";
+        public string lowPrice { get; set; } = "0";
+        public string volume { get; set; } = "0";
+        public string quoteVolume { get; set; } = "0";
         public long openTime { get; set; }
         public long closeTime { get; set; }
         public int count { get; set; }
@@ -211,8 +212,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private class BinanceTradeResponse
     {
         public long id { get; set; }
-        public decimal price { get; set; }
-        public decimal qty { get; set; }
+        public string price { get; set; } = "0";
+        public string qty { get; set; } = "0";
         public long time { get; set; }
         public bool isBuyerMaker { get; set; }
         public bool isBestMatch { get; set; }
