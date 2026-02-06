@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using MaskAL.Domain.TradingBot.Models;
 
@@ -44,7 +45,7 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         var json = await GetWithRetryAsync($"/ticker/price?symbol={symbol.ToUpper()}");
         var data = JsonSerializer.Deserialize<JsonElement>(json);
         var priceStr = data.GetProperty("price").GetString();
-        return decimal.Parse(priceStr ?? "0");
+        return decimal.Parse(priceStr ?? "0", CultureInfo.InvariantCulture);
     }
 
     public async Task<List<Kline>> GetKlinesAsync(string symbol, string interval, int limit = 100)
@@ -62,16 +63,16 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
                 Symbol = symbol.ToUpper(),
                 Interval = interval,
                 OpenTime = item[0].GetInt64(),
-                Open = decimal.Parse(item[1].GetString() ?? "0"),
-                High = decimal.Parse(item[2].GetString() ?? "0"),
-                Low = decimal.Parse(item[3].GetString() ?? "0"),
-                Close = decimal.Parse(item[4].GetString() ?? "0"),
-                Volume = decimal.Parse(item[5].GetString() ?? "0"),
+                Open = decimal.Parse(item[1].GetString() ?? "0", CultureInfo.InvariantCulture),
+                High = decimal.Parse(item[2].GetString() ?? "0", CultureInfo.InvariantCulture),
+                Low = decimal.Parse(item[3].GetString() ?? "0", CultureInfo.InvariantCulture),
+                Close = decimal.Parse(item[4].GetString() ?? "0", CultureInfo.InvariantCulture),
+                Volume = decimal.Parse(item[5].GetString() ?? "0", CultureInfo.InvariantCulture),
                 CloseTime = item[6].GetInt64(),
-                QuoteAssetVolume = decimal.Parse(item[7].GetString() ?? "0"),
+                QuoteAssetVolume = decimal.Parse(item[7].GetString() ?? "0", CultureInfo.InvariantCulture),
                 NumberOfTrades = item[8].GetInt32(),
-                TakerBuyBaseAssetVolume = decimal.Parse(item[9].GetString() ?? "0"),
-                TakerBuyQuoteAssetVolume = decimal.Parse(item[10].GetString() ?? "0"),
+                TakerBuyBaseAssetVolume = decimal.Parse(item[9].GetString() ?? "0", CultureInfo.InvariantCulture),
+                TakerBuyQuoteAssetVolume = decimal.Parse(item[10].GetString() ?? "0", CultureInfo.InvariantCulture),
                 IsClosed = true
             });
         }
@@ -94,8 +95,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         {
             orderBook.Bids.Add(new OrderBookEntry
             {
-                Price = decimal.Parse(bid[0].GetString() ?? "0"),
-                Quantity = decimal.Parse(bid[1].GetString() ?? "0")
+                Price = decimal.Parse(bid[0].GetString() ?? "0", CultureInfo.InvariantCulture),
+                Quantity = decimal.Parse(bid[1].GetString() ?? "0", CultureInfo.InvariantCulture)
             });
         }
 
@@ -103,8 +104,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         {
             orderBook.Asks.Add(new OrderBookEntry
             {
-                Price = decimal.Parse(ask[0].GetString() ?? "0"),
-                Quantity = decimal.Parse(ask[1].GetString() ?? "0")
+                Price = decimal.Parse(ask[0].GetString() ?? "0", CultureInfo.InvariantCulture),
+                Quantity = decimal.Parse(ask[1].GetString() ?? "0", CultureInfo.InvariantCulture)
             });
         }
 
@@ -120,8 +121,8 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         {
             Symbol = symbol.ToUpper(),
             Id = t.id,
-            Price = decimal.Parse(t.price ?? "0"),
-            Quantity = decimal.Parse(t.qty ?? "0"),
+            Price = decimal.Parse(t.price ?? "0", CultureInfo.InvariantCulture),
+            Quantity = decimal.Parse(t.qty ?? "0", CultureInfo.InvariantCulture),
             Time = t.time,
             IsBuyerMaker = t.isBuyerMaker,
             IsBestMatch = t.isBestMatch
@@ -180,13 +181,13 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         return new Ticker
         {
             Symbol = raw.symbol,
-            LastPrice = decimal.Parse(raw.lastPrice ?? "0"),
-            PriceChange = decimal.Parse(raw.priceChange ?? "0"),
-            PriceChangePercent = decimal.Parse(raw.priceChangePercent ?? "0"),
-            HighPrice = decimal.Parse(raw.highPrice ?? "0"),
-            LowPrice = decimal.Parse(raw.lowPrice ?? "0"),
-            Volume = decimal.Parse(raw.volume ?? "0"),
-            QuoteVolume = decimal.Parse(raw.quoteVolume ?? "0"),
+            LastPrice = decimal.Parse(raw.lastPrice ?? "0", CultureInfo.InvariantCulture),
+            PriceChange = decimal.Parse(raw.priceChange ?? "0", CultureInfo.InvariantCulture),
+            PriceChangePercent = decimal.Parse(raw.priceChangePercent ?? "0", CultureInfo.InvariantCulture),
+            HighPrice = decimal.Parse(raw.highPrice ?? "0", CultureInfo.InvariantCulture),
+            LowPrice = decimal.Parse(raw.lowPrice ?? "0", CultureInfo.InvariantCulture),
+            Volume = decimal.Parse(raw.volume ?? "0", CultureInfo.InvariantCulture),
+            QuoteVolume = decimal.Parse(raw.quoteVolume ?? "0", CultureInfo.InvariantCulture),
             OpenTime = raw.openTime,
             CloseTime = raw.closeTime,
             Count = raw.count

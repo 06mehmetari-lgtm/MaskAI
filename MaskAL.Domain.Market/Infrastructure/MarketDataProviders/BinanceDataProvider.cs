@@ -33,8 +33,8 @@ public class BinanceDataProvider : IMarketDataProvider
                 var priceEvent = new AssetPrice
                 {
                     Symbol = symbolProp.GetString()!,
-                    Price = decimal.Parse(root.GetProperty("c").GetString()!),
-                    Volume = decimal.Parse(root.GetProperty("v").GetString()!),
+                    Price = decimal.Parse(root.GetProperty("c").GetString()!, System.Globalization.CultureInfo.InvariantCulture),
+                    Volume = decimal.Parse(root.GetProperty("v").GetString()!, System.Globalization.CultureInfo.InvariantCulture),
                     Exchange = ProviderName // ExchangeName değil Exchange
                 };
 

@@ -14,7 +14,6 @@ public class CryptoAIService : BackgroundService
     private readonly ILogger<CryptoAIService> _logger;
     private readonly MarketCache _marketCache;
     private readonly IHubContext<TradingHub> _hubContext;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (decimal Price, decimal Score)> _lastStates = new();
 
     public CryptoAIService(
         IServiceProvider serviceProvider,
@@ -48,13 +47,11 @@ public class CryptoAIService : BackgroundService
                 {
                     var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
                     
-                    // Önceki taramanın kalıcı sayılarını al (Sıfırlama yerine devam et)
                     int bullishCount = _marketCache.GlobalBullishCount;
                     int bearishCount = _marketCache.GlobalBearishCount;
                     int currentScanned = 0;
                     int totalToScan = 0;
 
-                    // YENİ: Anlık Fırsat Yayını
                     scanner.OnOpportunityFound += async (opp) =>
                     {
                         if (opp.Score >= 50) bullishCount++; else bearishCount++;
@@ -81,7 +78,20 @@ public class CryptoAIService : BackgroundService
                             sentiment = Math.Round(opp.SentimentScore, 2),
                             auditLog = opp.AuditLog,
                             zScore = opp.ZScore,
-                            rsi = opp.RSI,
+                            r2 = opp.R2,
+                            ev = Math.Round(opp.ExpectedValue, 4),
+                            kelly = Math.Round(opp.KellyFraction, 4),
+                            quantity = Math.Round(opp.RecommendedQuantity, 4),
+                            execType = opp.ExecutionType,
+                            nATR = Math.Round(opp.nATR, 2),
+                            divScore = Math.Round(opp.DivergenceScore, 2),
+                            dw = opp.DurbinWatson,
+                            institutionalRating = opp.InstitutionalRating,
+                            detectedPatterns = opp.DetectedPatterns,
+                            isAboveCloud = opp.IsAboveCloud,
+                            pivot = Math.Round(opp.PivotPoint, 8),
+                            s1 = Math.Round(opp.Support1, 8),
+                            r1 = Math.Round(opp.Resistance1, 8),
                             timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
                             bullishTotal = bullishCount,
                             bearishTotal = bearishCount,
@@ -94,7 +104,6 @@ public class CryptoAIService : BackgroundService
                         }
                     };
 
-                    // YENİ: Her coin tarandığında (Hızlı akış için)
                     scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
                     {
                         currentScanned++;
@@ -109,7 +118,6 @@ public class CryptoAIService : BackgroundService
                         }, stoppingToken);
                     };
 
-                    // Toplam sayıyı önceden kestirmeye çalış (Veya ScanMarket içinde set et)
                     var results = await scanner.ScanMarketAsync(2000); 
 
                     if (results != null && results.Any())
@@ -117,7 +125,6 @@ public class CryptoAIService : BackgroundService
                         _marketCache.UpdateAiCoins(results, bullishCount, bearishCount);
                     }
 
-                    // SİSTEM LOGU: Tarama Bitti
                     await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
                         symbol = "SYSTEM",
                         isApproved = true,
@@ -125,7 +132,6 @@ public class CryptoAIService : BackgroundService
                         message = ">>> SCAN COMPLETED. [CONTINUOUS MONITORING ACTIVE] <<<"
                     }, stoppingToken);
 
-                    // Kısa Bekleme (Continuous feel) - 5 saniye
                     await Task.Delay(5000, stoppingToken);
                 }
             }

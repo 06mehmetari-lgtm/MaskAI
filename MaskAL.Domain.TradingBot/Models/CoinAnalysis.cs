@@ -26,6 +26,7 @@ public class CoinAnalysis
     
     // Volatilite İndikatörleri
     public decimal ATR { get; set; }
+    public decimal nATR { get; set; } // Normalized ATR (%)
     public decimal Volatility24h { get; set; }
     public decimal Volatility7d { get; set; }
     public decimal BollingerUpper { get; set; }
@@ -39,6 +40,26 @@ public class CoinAnalysis
     public decimal ConfidenceScore { get; set; } // |Slope| * R2
     public decimal ProbabilityRise { get; set; }
     public decimal ProbabilityFall { get; set; }
+    public decimal ExpectedValue { get; set; } // EV = (Pwin * AvgWin) - (Plose * AvgLoss)
+    public decimal KellyFraction { get; set; } // f*
+    public decimal OptimalF { get; set; } // Adjusted Kelly
+    public decimal DurbinWatson { get; set; } // Autocorrelation test
+    public decimal DivergenceScore { get; set; } // RSI/Price divergence
+    
+    // Ichimoku Cloud
+    public decimal IchimokuTenkan { get; set; }
+    public decimal IchimokuKijun { get; set; }
+    public decimal IchimokuSenkouA { get; set; }
+    public decimal IchimokuSenkouB { get; set; }
+    public bool IsAboveCloud { get; set; }
+
+    // Candlestick Patterns
+    public List<string> DetectedPatterns { get; set; } = new();
+
+    // Pivot Points
+    public decimal PivotPoint { get; set; }
+    public decimal Support1 { get; set; }
+    public decimal Resistance1 { get; set; }
     
     // Hacim İndikatörleri
     public decimal OBV { get; set; }
@@ -56,10 +77,13 @@ public class CoinAnalysis
     public decimal BuyDepth { get; set; } // Top 20 bid volume
     public decimal SellDepth { get; set; } // Top 20 ask volume
     public decimal OrderbookImbalance { get; set; } // (Buy - Sell) / (Buy + Sell)
+    public decimal RecommendedQuantity { get; set; } // Volatility Adjusted Sizing
+    public string ExecutionType { get; set; } = "LIMIT"; // LIMIT (Maker) or MARKET (Taker)
     
     // Skor
     public decimal Score { get; set; }
     public string TrendDirection { get; set; } = "NEUTRAL"; // UP, DOWN, NEUTRAL
+    public string InstitutionalRating { get; set; } = "B"; // AAA, AA, A, B, C
     public bool IsPumpDetected { get; set; }
     public bool IsDumpDetected { get; set; }
     public bool PassesFilters { get; set; }
