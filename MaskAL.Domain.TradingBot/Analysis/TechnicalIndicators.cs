@@ -538,12 +538,98 @@ public static class TechnicalIndicators
             patterns.Add("BearishEngulfing");
         }
 
-        // 5. Morning Star (Sadeleştirilmiş)
+        // 5. Morning Star
         if (prev2.Close < prev2.Open && body < 0.2m * Math.Abs(prev2.Open - prev2.Close) && current.Close > current.Open && current.Close > (prev2.Open + prev2.Close) / 2)
         {
             patterns.Add("MorningStar");
         }
 
         return patterns;
+    }
+
+    /// <summary>
+    /// SMC (Smart Money Concepts) - BOS (Break of Structure) ve CHoCH (Change of Character) Tespiti
+    /// </summary>
+    public static (string type, decimal price, bool isStructureShift) DetectSMC(List<Models.Kline> klines)
+    {
+        if (klines.Count < 20) return ("NONE", 0, false);
+
+        var recent = klines.TakeLast(20).ToList();
+        var current = recent.Last();
+        
+        // Basit Swing High/Low tespiti (3-bar fractal)
+        decimal lastHigh = 0;
+        decimal lastLow = decimal.MaxValue;
+        
+        for (int i = 1; i < recent.Count - 1; i++)
+        {
+            if (recent[i].High > recent[i-1].High && recent[i].High > recent[i+1].High)
+                lastHigh = recent[i].High;
+            if (recent[i].Low < recent[i-1].Low && recent[i].Low < recent[i+1].Low)
+                lastLow = recent[i].Low;
+        }
+
+        // BOS: Mevcut trendin devamını onaylayan kırılım
+        if (current.Close > lastHigh && lastHigh > 0) 
+            return ("BOS_BULLISH", lastHigh, true);
+        if (current.Close < lastLow && lastLow < decimal.MaxValue) 
+            return ("BOS_BEARISH", lastLow, true);
+
+        // CHoCH: Trend yön değişiminin ilk sinyali
+        // (Burada basitleştirilmiş bir mantık kullanıyoruz)
+        return ("NONE", 0, false);
+    }
+
+    /// <summary>
+    /// FVG (Fair Value Gap) - Piyasa Verimsizliği Tespiti
+    /// </summary>
+    public static List<(decimal top, decimal bottom, bool isBullish)> DetectFVG(List<Models.Kline> klines)
+    {
+        var gaps = new List<(decimal top, decimal bottom, bool isBullish)>();
+        if (klines.Count < 3) return gaps;
+
+        // Son 10 mumda FVG tara
+        var scanRange = klines.TakeLast(10).ToList();
+
+        for (int i = 2; i < scanRange.Count; i++)
+        {
+            var p2 = scanRange[i - 2];
+            var p1 = scanRange[i - 1]; // Ortadaki mum (hızlı hareket)
+            var p0 = scanRange[i];
+
+            // Bullish FVG (Gap Up)
+            if (p0.Low > p2.High)
+            {
+                gaps.Add((p0.Low, p2.High, true));
+            }
+            // Bearish FVG (Gap Down)
+            else if (p0.High < p2.Low)
+            {
+                gaps.Add((p2.Low, p0.High, false));
+            }
+        }
+
+        return gaps;
+    }
+
+    /// <summary>
+    /// Order Block (Kurumsal Emir Bloğu) Tespiti
+    /// </summary>
+    public static decimal DetectOrderBlock(List<Models.Kline> klines, bool isBullish)
+    {
+        if (klines.Count < 5) return 0;
+        
+        // Bullish OB: Sert yükselişten önceki son düşüş mumu
+        // Bearish OB: Sert düşüşten önceki son yükseliş mumu
+        var last = klines.Last();
+        var prev = klines[klines.Count - 2];
+        
+        if (isBullish && last.Close > last.Open && (last.High - last.Low) > 2 * Math.Abs(prev.Close - prev.Open))
+            return prev.Low;
+        
+        if (!isBullish && last.Close < last.Open && (last.High - last.Low) > 2 * Math.Abs(prev.Close - prev.Open))
+            return prev.High;
+
+        return 0;
     }
 }

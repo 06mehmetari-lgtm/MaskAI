@@ -19,6 +19,11 @@ public class Order
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ExecutedAt { get; set; }
     public string? ErrorMessage { get; set; }
+
+    // ULTRA BOT EKLEMELERİ
+    public string Rationale { get; set; } = string.Empty; // Emrin verilme gerekçesi
+    public bool IsLadderOrder { get; set; }               // Kademeli giriş emri mi?
+    public int LadderStage { get; set; }                  // Kademe numarası (1, 2, 3)
 }
 
 public enum OrderType

@@ -16,6 +16,7 @@ public class TradingBotController : Controller
     private readonly OrderExecutor _orderExecutor;
     private readonly TradeHistoryService _tradeHistory;
     private readonly MarketCache _marketCache;
+    private readonly ILogger<TradingBotController> _logger;
 
     public TradingBotController(
         IBinanceRestClient binanceClient,
@@ -24,7 +25,8 @@ public class TradingBotController : Controller
         PositionService positionService,
         OrderExecutor orderExecutor,
         TradeHistoryService tradeHistory,
-        MarketCache marketCache)
+        MarketCache marketCache,
+        ILogger<TradingBotController> logger)
     {
         _binanceClient = binanceClient;
         _marketScanner = marketScanner;
@@ -33,6 +35,7 @@ public class TradingBotController : Controller
         _orderExecutor = orderExecutor;
         _tradeHistory = tradeHistory;
         _marketCache = marketCache;
+        _logger = logger;
     }
 
     /// <summary>
@@ -235,6 +238,29 @@ public class TradingBotController : Controller
     }
 
     /// <summary>
+    /// API: Otonom İşlem (Kademeli Giriş)
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AutoTrade([FromBody] TradeRequest request)
+    {
+        try
+        {
+            var userId = request.UserId ?? "demo_user";
+            var analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => c.Symbol == request.Symbol);
+            
+            if (analysis == null) return Json(new { success = false, error = "Sinyal artık geçerli değil." });
+
+            await _orderExecutor.ExecuteLadderedOrderAsync(userId, analysis);
+            
+            return Json(new { success = true, message = "Kademeli emirler (Ladder) başarıyla iletildi." });
+        }
+        catch (Exception ex)
+        {
+            return Json(new { success = false, error = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// API: Portfolio bilgilerini al
     /// </summary>
     [HttpGet]
@@ -248,8 +274,13 @@ public class TradingBotController : Controller
                 wallet = _walletService.CreateWallet(userId);
             }
 
-            // Pozisyon fiyatlarını güncelle
+            // Pozisyon fiyatlarını güncelle + Risk & Ladder Kontrolü (Simüle Arkaplan Görevi)
             await _positionService.UpdateAllPositionPricesAsync(userId);
+            await _orderExecutor.ProcessPendingLadderOrdersAsync();
+            await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) => {
+                _logger.LogInformation("Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
+                _orderExecutor.ExecuteMarketOrderAsync(userId, pos.Symbol, OrderSide.SELL, pos.Quantity).Wait();
+            });
 
             var positions = _positionService.GetOpenPositions(userId);
             var recentTrades = _tradeHistory.GetRecentTrades(userId, 20);
@@ -282,7 +313,23 @@ public class TradingBotController : Controller
                     unrealizedPnLPercent = p.UnrealizedPnLPercent,
                     investedAmount = p.InvestedAmount,
                     currentValue = p.CurrentValue,
-                    duration = p.Duration.ToString(@"hh\:mm\:ss")
+                    duration = p.Duration.ToString(@"hh\:mm\:ss"),
+                    rationale = p.Rationale,
+                    sl = p.StopLoss,
+                    tp = p.TakeProfit,
+                    r2 = p.R2
+                }),
+                orders = _orderExecutor.GetOrders(userId).Select(o => new {
+                    id = o.Id,
+                    symbol = o.Symbol,
+                    side = o.Side.ToString(),
+                    type = o.Type.ToString(),
+                    price = o.LimitPrice ?? o.ExecutedPrice,
+                    qty = o.Quantity,
+                    status = o.Status.ToString(),
+                    rationale = o.Rationale,
+                    isLadder = o.IsLadderOrder,
+                    stage = o.LadderStage
                 }),
                 recentTrades = recentTrades.Select(t => new
                 {

@@ -550,13 +550,33 @@
                              <div class="badge badge-dark border border-secondary">${item.execType || 'WAIT'}</div>
                         </td>
                         <td>
-                            <a href="/TradingBot/Portfolio?symbol=${item.symbol}" class="btn btn-xs btn-outline-warning">Trade</a>
+                            <button onclick="automateTrade(event, '${item.symbol}')" class="btn btn-xs btn-outline-success">Quantum Execute</button>
                         </td>
                     </tr>
                 `;
             });
             if (html === '') html = '<tr><td colspan="9" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
             tbody.innerHTML = html;
+        }
+
+        function automateTrade(event, symbol) {
+            event.stopPropagation(); // Modalın açılmasını engelle
+            if(!confirm(symbol + ' için 3-stage Kademeli Giriş (Ladder) başlatılsın mı?')) return;
+            
+            fetch('/TradingBot/AutoTrade', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: symbol })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    alert('Kuantum Başlatıldı: ' + symbol + '. Kademeli emirler cüzdanınıza iletildi.');
+                    window.location.href = '/TradingBot/Portfolio';
+                } else {
+                    alert('Hata: ' + data.error);
+                }
+            });
         }
 
         function formatPrice(p, quote) { 
