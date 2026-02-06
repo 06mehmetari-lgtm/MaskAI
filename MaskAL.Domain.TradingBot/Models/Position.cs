@@ -25,7 +25,9 @@ public class Position
     public bool TrailingStopEnabled { get; set; }         // İz süren stop aktif mi?
     public decimal LastPeakPrice { get; set; }            // Trailing stop takibi için görülen en yüksek fiyat
     public double R2 { get; set; }                        // İşlemin güven skoru (Scanner'dan gelir)
-    
+    /// <summary>MANUAL = kullanıcı butonu, BOT_DISCOVERED = Scanner A/AA/AAA otomatik alım</summary>
+    public string TriggerSource { get; set; } = "MANUAL";
+
     /// <summary>
     /// Pozisyon süresini hesapla
     /// </summary>

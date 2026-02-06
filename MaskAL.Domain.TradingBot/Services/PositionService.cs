@@ -22,9 +22,9 @@ public class PositionService
     }
 
     /// <summary>
-    /// Yeni pozisyon aç (Rationale ve SL/TP ile)
+    /// Yeni pozisyon aç (Rationale ve SL/TP ile). triggerSource: MANUAL | BOT_DISCOVERED
     /// </summary>
-    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp)
+    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp, string triggerSource = "MANUAL")
     {
         var position = new Position
         {
@@ -41,7 +41,8 @@ public class PositionService
             TakeProfit = tp,
             LastPeakPrice = entryPrice,
             TrailingStopEnabled = true,
-            Status = PositionStatus.OPEN
+            Status = PositionStatus.OPEN,
+            TriggerSource = triggerSource ?? "MANUAL"
         };
 
         _positions[position.Id] = position;
