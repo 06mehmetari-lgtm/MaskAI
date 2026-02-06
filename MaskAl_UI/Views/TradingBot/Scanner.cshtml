@@ -15,6 +15,9 @@
         .table-container { max-height: 500px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #495057 #212529; position: relative; }
         .table-container::-webkit-scrollbar { width: 6px; }
         .table-container::-webkit-scrollbar-thumb { background: #495057; border-radius: 10px; }
+        .nav-tabs .nav-link { color: #888; border: none; padding: 10px 20px; font-weight: 500; transition: 0.3s; }
+        .nav-tabs .nav-link.active { background: rgba(0,255,157,0.05); color: #00ff9d !important; border-bottom: 2px solid #00ff9d !important; }
+        .nav-tabs .nav-link:hover { color: #fff; }
         @@keyframes flash-green { 0% { background: rgba(14,203,129,0.2); } 100% { background: transparent; } }
         @@keyframes flash-red { 0% { background: rgba(246,70,93,0.2); } 100% { background: transparent; } }
         @@keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
@@ -71,9 +74,17 @@
     <!-- BULLISH TABLE (Gainers) -->
     <div class="col-xl-6">
         <div class="card scanner-card card-success card-outline">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
-                <h3 class="card-title text-success fw-bold"><i class="fas fa-chart-line me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
-                <span class="badge bg-success" id="bullishCountBadge">Toplam: 0</span>
+            <div class="card-header bg-transparent border-0 pb-0">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h3 class="card-title text-success fw-bold small text-uppercase"><i class="fas fa-chart-line me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
+                    <span class="badge bg-success" id="bullishCountBadge">Toplam: 0</span>
+                </div>
+                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
+                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="A">RELIABLE (A)</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPECULATIVE (B/C)</a></li>
+                </ul>
             </div>
             <div class="card-body p-0">
                 <div class="table-container">
@@ -105,9 +116,17 @@
     <!-- BEARISH TABLE (Losers) -->
     <div class="col-xl-6">
         <div class="card scanner-card card-danger card-outline">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
-                <h3 class="card-title text-danger fw-bold"><i class="fas fa-chart-area me-2"></i>Düşecek Potansiyel Kriptolar</h3>
-                <span class="badge bg-danger" id="bearishCountBadge">Toplam: 0</span>
+            <div class="card-header bg-transparent border-0 pb-0">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h3 class="card-title text-danger fw-bold small text-uppercase"><i class="fas fa-chart-area me-2"></i>Düşecek Potansiyel Kriptolar</h3>
+                    <span class="badge bg-danger" id="bearishCountBadge">Toplam: 0</span>
+                </div>
+                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
+                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="A">RELIABLE (A)</a></li>
+                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPECULATIVE (B/C)</a></li>
+                </ul>
             </div>
             <div class="card-body p-0">
                 <div class="table-container">
@@ -163,6 +182,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
         let currentMarketTab = "ALL";
+        let currentBullishRatingTab = "AAA,AA,A,B,C";
+        let currentBearishRatingTab = "AAA,AA,A,B,C";
         let opportunities = [];
         let priceSocket;
         let renderTimeout;
@@ -307,12 +328,24 @@
             });
 
             const bullish = filtered
-                .filter(o => (o.score || 0) >= 50)
-                .sort((a, b) => (b.score || 0) - (a.score || 0));
+                .filter(o => (o.score || 0) >= 50 && currentBullishRatingTab.includes(o.institutionalRating || 'B'))
+                .sort((a, b) => {
+                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                    const rA = rank[a.institutionalRating] || 4;
+                    const rB = rank[b.institutionalRating] || 4;
+                    if (rA !== rB) return rA - rB;
+                    return (b.score || 0) - (a.score || 0);
+                });
 
             const bearish = filtered
-                .filter(o => (o.score || 0) < 50)
-                .sort((a, b) => (a.score || 0) - (b.score || 0));
+                .filter(o => (o.score || 0) < 50 && currentBearishRatingTab.includes(o.institutionalRating || 'B'))
+                .sort((a, b) => {
+                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                    const rA = rank[a.institutionalRating] || 4;
+                    const rB = rank[b.institutionalRating] || 4;
+                    if (rA !== rB) return rA - rB;
+                    return (a.score || 0) - (b.score || 0);
+                });
 
             renderToTbody(document.querySelector('#bullishTable tbody'), bullish);
             renderToTbody(document.querySelector('#bearishTable tbody'), bearish);
@@ -400,6 +433,26 @@
                 document.querySelectorAll('#marketTabs .nav-link').forEach(l => l.classList.remove('active'));
                 link.classList.add('active');
                 currentMarketTab = link.dataset.market;
+                renderTables();
+            });
+        });
+
+        document.querySelectorAll('#bullishRatingTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bullishRatingTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBullishRatingTab = link.dataset.rating;
+                renderTables();
+            });
+        });
+
+        document.querySelectorAll('#bearishRatingTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bearishRatingTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBearishRatingTab = link.dataset.rating;
                 renderTables();
             });
         });
