@@ -37,9 +37,9 @@ public class OrderExecutor
     }
 
     /// <summary>
-    /// Market order - Anında gerçekleşir. triggerSource: MANUAL | BOT_DISCOVERED (sadece BUY'da kullanılır)
+    /// Market order - Anında gerçekleşir. triggerSource: BUY'da kaynak; closeReason: SELL'de kapanış nedeni (STOP_LOSS, TAKE_PROFIT, MANUAL).
     /// </summary>
-    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity, string? triggerSource = null)
+    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity, string? triggerSource = null, string? closeReason = null)
     {
         var order = new Order
         {
@@ -103,7 +103,7 @@ public class OrderExecutor
                     return order;
                 }
                 
-                // Trade kaydı oluştur
+                // Trade kaydı oluştur (closeReason: STOP_LOSS, TAKE_PROFIT veya MANUAL)
                 var trade = new TradeRecord
                 {
                     UserId = userId,
@@ -116,10 +116,9 @@ public class OrderExecutor
                     OpenedAt = position.OpenedAt,
                     ClosedAt = DateTime.UtcNow,
                     Duration = DateTime.UtcNow - position.OpenedAt,
-                    CloseReason = "MANUAL"
+                    CloseReason = closeReason ?? "MANUAL"
                 };
-                
-                // PnL hesapla
+                // PnL: gelir - maliyet - satış komisyonu (matematiksel tutarlı)
                 var revenue = quantity * executedPrice;
                 var cost = quantity * position.EntryPrice;
                 trade.RealizedPnL = revenue - cost - commission;
@@ -201,10 +200,19 @@ public class OrderExecutor
     {
         // Kademe 1: Market (%40 miktar)
         decimal qty1 = analysis.RecommendedQuantity * 0.4m;
-        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource);
+        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource, null);
         order1.Rationale = analysis.Rationale;
         if (order1.Status != OrderStatus.FILLED)
             return null;
+
+        // Pozisyona SL/TP ata (0 ise erken TP tetiklenmesin; analizden gelen değerler kullanılır)
+        var pos = _positionService.GetPositionBySymbol(userId, analysis.Symbol);
+        if (pos != null && analysis.StopLoss > 0 && analysis.TakeProfit > 0)
+        {
+            pos.StopLoss = analysis.StopLoss;
+            pos.TakeProfit = analysis.TakeProfit;
+            _logger.LogInformation("Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}", analysis.Symbol, pos.StopLoss, pos.TakeProfit);
+        }
 
         // Kademe 2: OTE Mid (%30 miktar - Limit)
         decimal price2 = analysis.CurrentPrice * 0.995m; // %0.5 geri çekilme

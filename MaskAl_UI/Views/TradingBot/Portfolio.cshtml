@@ -154,6 +154,7 @@
                 <div class="card-label">Toplam Kar/Zarar</div>
                 <div class="card-value" id="valPnL">$0.00</div>
                 <div id="valPnLPercent" class="small fw-bold">0.00%</div>
+                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (tablo ile uyumlu)</div>
             </div>
         </div>
         <div class="col-md-3">
@@ -260,11 +261,31 @@
 
         <!-- Sağ kolon: Anlık değer + Veri hattı -->
         <div class="col-lg-4">
-            <!-- Açık pozisyonlar - Anlık coin değeri (canlı güncellenir) -->
+            <!-- ANLIK PAZAR LİSTESİ – Aldığınız ürünlerin anlık fiyatı (saliselik güncellenir) -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-line text-success me-2"></i>ELİMDEKİ COİNLER – ANLIK DEĞER</h5>
-                <div id="livePositionsSummary" class="px-2">
-                    <div class="text-center text-muted py-4 small">Açık pozisyon yok. Alım yapıldığında burada anlık değer görünecek.</div>
+                <h5 class="mb-2 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-coins text-warning me-2"></i>ANLIK PAZAR LİSTESİ</h5>
+                <p class="small text-muted px-2 mb-2">Pozisyonlarınızın anlık fiyatı ve değeri; veriler 2 saniyede bir güncellenir.</p>
+                <div class="table-responsive">
+                    <table class="table table-quantum table-sm mb-0" id="liveMarketTable">
+                        <thead>
+                            <tr>
+                                <th>SEMBOL</th>
+                                <th>ANLIK FİYAT</th>
+                                <th>DEĞER (USDT)</th>
+                                <th>KAR/ZARAR %</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liveMarketBody">
+                            <tr><td colspan="4" class="text-center text-muted py-4 small">Pozisyon yok. Alım yapıldığında anlık fiyat burada görünecek.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Kısa özet (içerik yazıları siyah) -->
+            <div class="glass-table-container mb-4">
+                <h5 class="mb-2 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-line text-success me-2"></i>ELİMDEKİ COİNLER – ÖZET</h5>
+                <div id="livePositionsSummary" class="px-2 text-black" style="color: #000000 !important;">
+                    <div class="text-center py-4 small" style="color: #000000 !important;">Açık pozisyon yok.</div>
                 </div>
             </div>
             <!-- CANLI VERİ HATTI (MONITOR) -->
@@ -463,7 +484,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             loadPortfolio();
-            setInterval(loadPortfolio, 3000);
+            setInterval(loadPortfolio, 2000);
             document.querySelectorAll('#positionTabs .nav-link').forEach(link => {
                 link.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -482,12 +503,13 @@
                     if(data.success) {
                         console.log(">>> QUANTUM SYNC RECEIVED:", data); 
                         portfolioData = data;
-                        renderWallet(data.wallet);
+                        renderWallet(data.wallet, data.positions);
                         renderStats(data.stats);
                         updatePositionTabCounts(data.positions);
                         renderPositions(data.positions);
                         renderPendingOrders(data.orders);
                         renderLivePositionsSummary(data.positions);
+                        renderLiveMarketTable(data.positions);
                         renderRecentTrades(data.recentTrades);
                         document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
                         updateModalIfOpen();
@@ -495,20 +517,42 @@
                 });
         }
 
+        function renderLiveMarketTable(positions) {
+            const tbody = document.getElementById('liveMarketBody');
+            if (!tbody) return;
+            if (!positions || positions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4 small">Pozisyon yok. Alım yapıldığında anlık fiyat burada görünecek.</td></tr>';
+                return;
+            }
+            let html = '';
+            positions.forEach(p => {
+                const pnlClass = p.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const pct = (p.unrealizedPnLPercent >= 0 ? '+' : '') + p.unrealizedPnLPercent.toFixed(2) + '%';
+                html += `<tr>
+                    <td class="fw-bold">${p.symbol}</td>
+                    <td>${formatCurrencyNoSymbol(p.currentPrice)}</td>
+                    <td>${formatCurrency(p.currentValue)}</td>
+                    <td class="${pnlClass}">${pct}</td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
         function renderLivePositionsSummary(positions) {
             const el = document.getElementById('livePositionsSummary');
             if (!el) return;
+            el.style.color = '#000000';
             if (!positions || positions.length === 0) {
-                el.innerHTML = '<div class="text-center text-muted py-4 small">Açık pozisyon yok. Bot alım yaptığında burada anlık değer görünecek.</div>';
+                el.innerHTML = '<div class="text-center py-4 small" style="color: #000000 !important;">Açık pozisyon yok. Bot alım yaptığında burada anlık değer görünecek.</div>';
                 return;
             }
             let html = '';
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small">
-                    <span class="fw-bold">${p.symbol}</span>
-                    <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
-                    <span>${formatCurrency(p.currentValue)}</span>
+                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small" style="color: #000000 !important;">
+                    <span class="fw-bold" style="color: #000000 !important;">${p.symbol}</span>
+                    <span style="color: #000000 !important;">${formatCurrencyNoSymbol(p.currentPrice)}</span>
+                    <span style="color: #000000 !important;">${formatCurrency(p.currentValue)}</span>
                     <span class="${pnlClass} fw-bold">${p.unrealizedPnLPercent >= 0 ? '+' : ''}${p.unrealizedPnLPercent.toFixed(1)}%</span>
                 </div>`;
             });
@@ -648,20 +692,27 @@
             if (elScanner) elScanner.textContent = scanner;
         }
 
-        function renderWallet(wallet) {
+        function renderWallet(wallet, positions) {
             document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
             document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
             document.getElementById('valLocked').innerText = formatCurrency(wallet.lockedBalance);
-            
-            const pnl = wallet.totalPnL;
+            // Toplam Kar/Zarar: Açık pozisyonlardaki gerçekleşmemiş K/Z toplamı (tablodaki verilerle uyumlu)
+            let pnl = wallet.totalPnL;
+            let pnlPercent = wallet.totalPnLPercent;
+            if (positions && positions.length > 0) {
+                const totalUnrealized = positions.reduce((s, p) => s + (p.unrealizedPnL || 0), 0);
+                const totalInvested = positions.reduce((s, p) => s + (p.investedAmount || 0), 0);
+                pnl = totalUnrealized;
+                pnlPercent = totalInvested > 0 ? (totalUnrealized / totalInvested) * 100 : 0;
+            }
             const pnlEl = document.getElementById('valPnL');
             const pnlPercEl = document.getElementById('valPnLPercent');
-            
             pnlEl.innerText = formatCurrency(pnl);
             pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
-            
-            pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + wallet.totalPnLPercent.toFixed(2) + '%';
+            pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
             pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
+            const subEl = document.getElementById('valPnLSub');
+            if (subEl) subEl.style.display = (positions && positions.length > 0) ? 'block' : 'none';
         }
 
         function renderStats(stats) {

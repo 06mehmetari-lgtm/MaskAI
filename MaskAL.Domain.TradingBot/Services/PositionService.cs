@@ -63,15 +63,15 @@ public class PositionService
                 var price = await _binanceClient.GetPriceAsync(pos.Symbol);
                 UpdatePositionPrice(pos.Id, price);
 
-                // 1. Stop Loss Kontrolü
-                if (price <= pos.StopLoss)
+                // 1. Stop Loss Kontrolü (sadece SL tanımlıysa – 0 ise atlama, erken kapanmayı önler)
+                if (pos.StopLoss > 0 && price <= pos.StopLoss)
                 {
                     onTrigger(pos, "STOP_LOSS");
                     continue;
                 }
 
-                // 2. Take Profit Kontrolü
-                if (price >= pos.TakeProfit)
+                // 2. Take Profit Kontrolü (sadece TP tanımlıysa – 0 ise atlama)
+                if (pos.TakeProfit > 0 && price >= pos.TakeProfit)
                 {
                     onTrigger(pos, "TAKE_PROFIT");
                     continue;
