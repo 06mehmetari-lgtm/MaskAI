@@ -43,20 +43,20 @@
             transform: translateY(-5px);
         }
 
-        .card-label { color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; }
-        .card-value { font-size: 1.8rem; font-weight: 800; margin: 0.5rem 0; font-family: 'JetBrains Mono', monospace; }
+        .card-label { color: #000000 !important; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+        .card-value { font-size: 1.8rem; font-weight: 800; margin: 0.5rem 0; font-family: 'JetBrains Mono', monospace; color: #000000 !important; }
 
         /* Position Table Glassmorphism */
         .glass-table-container {
-            background: var(--glass-bg);
-            border: 1px solid rgba(255,255,255,0.05);
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(0,0,0,0.1);
             border-radius: 12px;
             padding: 1rem;
         }
 
-        .table-quantum { color: var(--text-main); margin-bottom: 0; }
-        .table-quantum th { border-top: none; color: var(--text-muted); font-weight: 500; font-size: 0.8rem; text-transform: uppercase; padding: 1.2rem; }
-        .table-quantum td { border-top: 1px solid rgba(255,255,255,0.05); vertical-align: middle; padding: 1.2rem; }
+        .table-quantum { color: #000000 !important; margin-bottom: 0; }
+        .table-quantum th { border-top: none; color: #000000 !important; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; padding: 1.2rem; }
+        .table-quantum td { border-top: 1px solid rgba(0,0,0,0.1); vertical-align: middle; padding: 1.2rem; color: #000000 !important; }
         
         .symbol-badge {
             background: rgba(255,255,255,0.05);
@@ -108,16 +108,16 @@
     <div class="container-fluid">
         <div class="d-flex justify-content-between align-items-center">
             <div>
-                <h4 class="mb-0 opacity-50">QUANTUM EXECUTION ENGINE</h4>
-                <h1 class="fw-black mb-0">PORTFOLIO COMMAND CENTER</h1>
+                <h4 class="mb-0 opacity-50" style="color: #000000 !important;">QUANTUM EXECUTION ENGINE</h4>
+                <h1 class="fw-black mb-0" style="color: #000000 !important;">PORTFOLIO COMMAND CENTER</h1>
             </div>
             <div class="text-end">
-                <div class="card-label">Sistem Durumu</div>
+                <div class="card-label" style="color: #000000 !important;">Sistem Durumu</div>
                 <div class="d-flex align-items-center justify-content-end">
                     <span class="pulse-dot me-2"></span>
-                    <span class="glow-text-green fw-bold">OTONOM AKTİF</span>
+                    <span class="fw-bold" style="color: #000000 !important;">OTONOM AKTİF</span>
                 </div>
-                <div class="small text-muted" style="font-size: 0.7rem;">Son Senkronizasyon: <span id="lastSyncTime" class="text-white">--:--:--</span></div>
+                <div class="small" style="font-size: 0.7rem; color: #000000 !important;">Son Senkronizasyon: <span id="lastSyncTime" style="color: #000000 !important;">--:--:--</span></div>
             </div>
         </div>
     </div>
@@ -161,10 +161,10 @@
     <div class="row g-4">
         <!-- Active Positions -->
         <div class="col-lg-8">
-            <div class="glass-table-container">
+            <div class="glass-table-container mb-4">
                 <div class="d-flex justify-content-between align-items-center mb-4 px-3">
-                    <h5 class="mb-0 fw-bold"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
-                    <button class="btn btn-sm btn-outline-light border-0" onclick="loadPortfolio()">
+                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
+                    <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
                         <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
                     </button>
                 </div>
@@ -187,12 +187,47 @@
                     </table>
                 </div>
             </div>
+
+            <!-- RAMAK KALA (NEAR-MISS) TRACKER -->
+            <div class="glass-table-container">
+                <div class="d-flex justify-content-between align-items-center mb-4 px-3">
+                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-eye me-2"></i>RAMAK KALA (NEAR-MISS SETUPS)</h5>
+                    <span class="badge bg-info text-dark" id="nearMissCount">TOPLAM: 0</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-quantum" id="nearMissTable">
+                        <thead>
+                            <tr style="color: #000000 !important;">
+                                <th>VARLIK</th>
+                                <th>AI SKORU</th>
+                                <th>GEREKÇE</th>
+                                <th>EKSELİK (GAP)</th>
+                                <th>İVMELENME</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="5" class="text-center text-muted py-4">Veri hattından sinyal bekleniyor...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
 
-        <!-- Order Sidebar -->
+        <!-- Order Sidebar & Live Monitor -->
         <div class="col-lg-4">
-            <div class="glass-table-container h-100">
-                <h5 class="mb-4 fw-bold px-2"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER</h5>
+            <!-- CANLI VERİ HATTI (MONITOR) -->
+            <div class="quantum-card mb-4 p-0 border-dark" style="background: rgba(0,0,0,0.4);">
+                <div class="bg-success text-black p-2 d-flex justify-content-between align-items-center" style="border-radius: 16px 16px 0 0;">
+                    <span class="small fw-bold text-black"><i class="fas fa-microchip me-1"></i>KUANTUM VERİ HATTI</span>
+                    <span class="badge bg-black text-success fw-bold" style="font-size: 0.6rem;" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+                </div>
+                <div id="scanConsole" style="height: 200px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: #000;">
+                    <div class="text-muted italic small">Sinyal hattı senkronizasyonu bekleniyor...</div>
+                </div>
+            </div>
+
+            <div class="glass-table-container">
+                <h5 class="mb-4 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER</h5>
                 <div id="pendingOrdersList" class="px-2">
                     <!-- JS Injected -->
                 </div>
@@ -262,13 +297,31 @@
 </div>
 
 @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
         let currentSymbol = null;
         let portfolioData = null;
+        let nearMissSetups = [];
+
+        // SignalR Connection
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/tradingHub")
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("ReceiveAIOpportunity", (data) => {
+            handleNearMiss(data);
+        });
+
+        connection.on("ReceiveScanProgress", (data) => {
+            updateLiveMonitor(data);
+        });
+
+        connection.start().catch(err => console.error("SignalR Connection Error: ", err));
 
         document.addEventListener('DOMContentLoaded', () => {
             loadPortfolio();
-            setInterval(loadPortfolio, 3000); // 3 saniyede bir güncelle (High-Tech feel)
+            setInterval(loadPortfolio, 3000); 
         });
 
         function loadPortfolio() {
@@ -276,7 +329,7 @@
                 .then(r => r.json())
                 .then(data => {
                     if(data.success) {
-                        console.log(">>> QUANTUM SYNC RECEIVED:", data); // Veri geldiğini konsoldan görün
+                        console.log(">>> QUANTUM SYNC RECEIVED:", data); 
                         portfolioData = data;
                         renderWallet(data.wallet);
                         renderStats(data.stats);
@@ -286,6 +339,77 @@
                         document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
                     }
                 });
+        }
+
+        function handleNearMiss(opp) {
+            // RAMAK KALA: 40-49% arası skorlar alım eşiğine çok yakın
+            if (opp.score >= 40 && opp.score < 50) {
+                const idx = nearMissSetups.findIndex(o => o.symbol === opp.symbol);
+                if (idx > -1) {
+                    nearMissSetups[idx] = opp;
+                } else {
+                    nearMissSetups.push(opp);
+                }
+                renderNearMissTable();
+            } else if (opp.score >= 50) {
+                // Eğer artık onaylanmış bir fırsatsa listeden çıkar
+                nearMissSetups = nearMissSetups.filter(o => o.symbol !== opp.symbol);
+                renderNearMissTable();
+            }
+        }
+
+        function renderNearMissTable() {
+            const tbody = document.querySelector('#nearMissTable tbody');
+            const countEl = document.getElementById('nearMissCount');
+            
+            // Score'a göre sırala (En yakından uzağa)
+            nearMissSetups.sort((a, b) => b.score - a.score);
+            
+            countEl.innerText = `TOPLAM: ${nearMissSetups.length}`;
+            
+            if (nearMissSetups.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Veri hattından sinyal bekleniyor...</td></tr>';
+                return;
+            }
+
+            let html = '';
+            nearMissSetups.forEach(opp => {
+                const gap = (50 - opp.score).toFixed(1);
+                html += `
+                    <tr>
+                        <td class="fw-bold text-info">${opp.symbol}</td>
+                        <td><span class="badge bg-dark border border-info text-info">${opp.score.toFixed(1)}%</span></td>
+                        <td class="small opacity-75">${opp.rationale}</td>
+                        <td class="text-warning">-%${gap} Puan</td>
+                        <td><i class="fas fa-arrow-trend-up text-success ms-2"></i></td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function updateLiveMonitor(data) {
+            const consoleEl = document.getElementById('scanConsole');
+            if (!consoleEl) return;
+
+            let log = '';
+            const timestamp = new Date().toLocaleTimeString();
+
+            if (data.symbol === "SYSTEM") {
+                log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary" style="background: rgba(255,193,7,0.05);">[${timestamp}] ${data.message}</div>`;
+            } else {
+                const status = data.isApproved ? '<span class="text-success fw-bold">ONAYLANDI ✓</span>' : '<span class="text-muted">Analiz Filtresinde...</span>';
+                log = `<div class="text-secondary"><span class="text-muted">[${timestamp}]</span> ⚡ <b class="text-info">${data.symbol}</b> taranıyor... ${status}</div>`;
+            }
+
+            consoleEl.insertAdjacentHTML('beforeend', log);
+            
+            // Limit logs for performance
+            if (consoleEl.children.length > 30) {
+                consoleEl.removeChild(consoleEl.firstChild);
+            }
+            
+            consoleEl.scrollTop = consoleEl.scrollHeight;
         }
 
         function renderWallet(wallet) {
@@ -361,7 +485,7 @@
                                 <div class="fw-bold">${order.symbol} ${isLadder}</div>
                                 <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
                             </div>
-                            <div class="text-warning small fw-bold">PEKLEYEN</div>
+                            <div class="text-warning small fw-bold">BEKLEYEN</div>
                         </div>
                     </div>
                 `;
@@ -410,7 +534,6 @@
 
         function closePositionCurrent() {
             if(!confirm(currentSymbol + ' pozisyonu anındaki fiyattan tasfiye edilecek. Onaylıyor musunuz?')) return;
-            // Bu kısım controller'da bir ExecuteTrade(SELL) çağrısı yapması lazım
             alert('İşlem Gönderildi: ' + currentSymbol + ' kapatılıyor.');
         }
     </script>
