@@ -85,8 +85,8 @@ public class OrderExecutor
                     return order;
                 }
                 
-                // Pozisyon aç
-                _positionService.OpenPosition(userId, symbol, quantity, executedPrice);
+                // Pozisyon aç (Ultra Signature)
+                _positionService.OpenPosition(userId, symbol, quantity, executedPrice, order.Rationale, 0, 0); // SL/TP will be set by caller or ladder logic
                 
                 // Bakiyeden düş
                 _walletService.UpdateBalance(userId, -totalCost);
@@ -191,6 +191,89 @@ public class OrderExecutor
         
         var avgPrice = totalCost / quantity;
         return Math.Abs(avgPrice - marketPrice);
+    }
+
+    /// <summary>
+    /// Kademeli Giriş (Laddered Entry) - 3 Aşamalı OTE Girişi
+    /// </summary>
+    public async Task ExecuteLadderedOrderAsync(string userId, CoinAnalysis analysis)
+    {
+        // Kademe 1: Market (%40 miktar)
+        decimal qty1 = analysis.RecommendedQuantity * 0.4m;
+        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1);
+        order1.Rationale = analysis.Rationale;
+        
+        // Kademe 2: OTE Mid (%30 miktar - Limit)
+        decimal price2 = analysis.CurrentPrice * 0.995m; // %0.5 geri çekilme
+        var order2 = new Order {
+            Id = _nextOrderId++,
+            UserId = userId,
+            Symbol = analysis.Symbol,
+            Type = OrderType.LIMIT,
+            Side = OrderSide.BUY,
+            Quantity = analysis.RecommendedQuantity * 0.3m,
+            LimitPrice = price2,
+            IsLadderOrder = true,
+            LadderStage = 2,
+            Rationale = "OTE Mid-Point Entry",
+            Status = OrderStatus.PENDING
+        };
+        _orders[order2.Id] = order2;
+
+        // Kademe 3: OTE Deep (%30 miktar - Limit)
+        decimal price3 = analysis.CurrentPrice * 0.985m; // %1.5 geri çekilme
+        var order3 = new Order {
+            Id = _nextOrderId++,
+            UserId = userId,
+            Symbol = analysis.Symbol,
+            Type = OrderType.LIMIT,
+            Side = OrderSide.BUY,
+            Quantity = analysis.RecommendedQuantity * 0.3m,
+            LimitPrice = price3,
+            IsLadderOrder = true,
+            LadderStage = 3,
+            Rationale = "OTE Deep-Point Entry",
+            Status = OrderStatus.PENDING
+        };
+        _orders[order3.Id] = order3;
+
+        _logger.LogInformation("Laddered Entry initialized for {Symbol}: 3 stages placed.", analysis.Symbol);
+    }
+
+    /// <summary>
+    /// Bekleyen limit emirlerini gerçekleşen fiyatlara göre simüle et
+    /// </summary>
+    public async Task ProcessPendingLadderOrdersAsync()
+    {
+        var pendingOrders = _orders.Values.Where(o => o.Status == OrderStatus.PENDING && o.Type == OrderType.LIMIT).ToList();
+        foreach (var order in pendingOrders)
+        {
+            try {
+                var currentPrice = await _binanceClient.GetPriceAsync(order.Symbol);
+                if ((order.Side == OrderSide.BUY && currentPrice <= order.LimitPrice) ||
+                    (order.Side == OrderSide.SELL && currentPrice >= order.LimitPrice))
+                {
+                    // Emri gerçekleştir
+                    order.Status = OrderStatus.FILLED;
+                    order.ExecutedPrice = currentPrice;
+                    order.ExecutedAt = DateTime.UtcNow;
+                    
+                    // Pozisyonu güncelle veya yeni ekle
+                    var pos = _positionService.GetPositionBySymbol(order.UserId, order.Symbol);
+                    if (pos != null) {
+                        // Ortalama maliyet hesapla (Mevcut logic basitleştirilmiş)
+                        decimal totalQty = pos.Quantity + order.Quantity;
+                        pos.EntryPrice = ((pos.Quantity * pos.EntryPrice) + (order.Quantity * currentPrice)) / totalQty;
+                        pos.Quantity = totalQty;
+                        _logger.LogInformation("Ladder filled for {Symbol} Stage {Stage}. New Avg Price: ${Price}", order.Symbol, order.LadderStage, pos.EntryPrice);
+                    } else {
+                        _positionService.OpenPosition(order.UserId, order.Symbol, order.Quantity, currentPrice, order.Rationale, 0, 0);
+                    }
+                }
+            } catch (Exception ex) {
+                _logger.LogError(ex, "Error processing limit order {OrderId}", order.Id);
+            }
+        }
     }
 
     /// <summary>

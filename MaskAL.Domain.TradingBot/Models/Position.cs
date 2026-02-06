@@ -17,6 +17,14 @@ public class Position
     public decimal CurrentValue { get; set; }    // Anlık değer (USDT)
     public DateTime OpenedAt { get; set; } = DateTime.UtcNow;
     public PositionStatus Status { get; set; } = PositionStatus.OPEN;
+
+    // ULTRA BOT EKLEMELERİ
+    public string Rationale { get; set; } = string.Empty; // Robotun bu işlemi açma gerekçesi (SMC/Formasyon)
+    public decimal StopLoss { get; set; }                 // Dinamik Zarar Durdur
+    public decimal TakeProfit { get; set; }               // Dinamik Kâr Al
+    public bool TrailingStopEnabled { get; set; }         // İz süren stop aktif mi?
+    public decimal LastPeakPrice { get; set; }            // Trailing stop takibi için görülen en yüksek fiyat
+    public double R2 { get; set; }                        // İşlemin güven skoru (Scanner'dan gelir)
     
     /// <summary>
     /// Pozisyon süresini hesapla

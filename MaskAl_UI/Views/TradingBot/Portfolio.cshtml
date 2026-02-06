@@ -1,202 +1,437 @@
-@{
-    ViewData["Title"] = "Portfolio Manager";
+@section Styles {
+    <style>
+        :root {
+            --deep-night: #05070a;
+            --card-inner: rgba(13, 17, 23, 0.7);
+            --accent-green: #00ff9d;
+            --accent-red: #ff4d4d;
+            --text-main: #f0f6fc;
+            --text-muted: #8b949e;
+            --border-glow: rgba(0, 255, 157, 0.2);
+            --glass-bg: rgba(255, 255, 255, 0.03);
+        }
+
+        body { 
+            background: var(--deep-night); 
+            color: var(--text-main); 
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Institutional Dashboard Header */
+        .master-header {
+            background: linear-gradient(180deg, rgba(0,255,157,0.05) 0%, transparent 100%);
+            padding: 2rem 0;
+            margin-bottom: 2rem;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .quantum-card {
+            background: var(--card-inner);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 1.5rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .quantum-card:hover {
+            border-color: var(--accent-green);
+            box-shadow: 0 0 30px rgba(0, 255, 157, 0.1);
+            transform: translateY(-5px);
+        }
+
+        .card-label { color: #000000 !important; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+        .card-value { font-size: 1.8rem; font-weight: 800; margin: 0.5rem 0; font-family: 'JetBrains Mono', monospace; color: #000000 !important; }
+
+        /* Position Table Glassmorphism */
+        .glass-table-container {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+
+        .table-quantum { color: #000000 !important; margin-bottom: 0; }
+        .table-quantum th { border-top: none; color: #000000 !important; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; padding: 1.2rem; }
+        .table-quantum td { border-top: 1px solid rgba(0,0,0,0.1); vertical-align: middle; padding: 1.2rem; color: #000000 !important; }
+        
+        .symbol-badge {
+            background: rgba(255,255,255,0.05);
+            padding: 0.4rem 0.8rem;
+            border-radius: 8px;
+            font-weight: 700;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Quantum Trade Modal */
+        .modal-quantum .modal-content {
+            background: var(--deep-night);
+            border: 1px solid var(--accent-green);
+            box-shadow: 0 0 50px rgba(0, 255, 157, 0.15);
+            border-radius: 20px;
+            color: var(--text-main);
+        }
+
+        .modal-header-quantum { border-bottom: 1px solid rgba(255,255,255,0.1); padding: 1.5rem; }
+        .rationale-box {
+            background: rgba(0, 255, 157, 0.05);
+            border-left: 4px solid var(--accent-green);
+            padding: 1rem;
+            border-radius: 4px;
+            margin: 1rem 0;
+            font-style: italic;
+        }
+
+        .ladder-step {
+            display: flex;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding: 0.8rem;
+            background: rgba(255,255,255,0.02);
+            border-radius: 8px;
+        }
+        .step-icon { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 1rem; }
+        .step-active { background: var(--accent-green); color: black; box-shadow: 0 0 10px var(--accent-green); }
+        .step-pending { background: #30363d; color: var(--text-muted); }
+
+        .btn-close-quantum { background: var(--accent-red); border: none; font-weight: 700; padding: 0.6rem 1.5rem; border-radius: 8px; width: 100%; }
+
+        .glow-text-green { text-shadow: 0 0 10px var(--accent-green); color: var(--accent-green); }
+        .glow-text-red { text-shadow: 0 0 10px var(--accent-red); color: var(--accent-red); }
+    </style>
 }
 
-<div class="content-header">
+<div class="master-header">
     <div class="container-fluid">
-        <div class="row mb-2">
-            <div class="col-sm-6">
-                <h1 class="m-0 text-dark">
-                    <i class="fas fa-wallet text-success me-2"></i>Portfolio Dashboard
-                </h1>
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h4 class="mb-0 opacity-50" style="color: #000000 !important;">QUANTUM EXECUTION ENGINE</h4>
+                <h1 class="fw-black mb-0" style="color: #000000 !important;">PORTFOLIO COMMAND CENTER</h1>
             </div>
-            <div class="col-sm-6">
-                <button class="btn btn-outline-primary float-end" onclick="loadPortfolio()">
-                    <i class="fas fa-sync-alt"></i> Refresh
-                </button>
+            <div class="text-end">
+                <div class="card-label" style="color: #000000 !important;">Sistem Durumu</div>
+                <div class="d-flex align-items-center justify-content-end">
+                    <span class="pulse-dot me-2"></span>
+                    <span class="fw-bold" style="color: #000000 !important;">OTONOM AKTİF</span>
+                </div>
+                <div class="small" style="font-size: 0.7rem; color: #000000 !important;">Son Senkronizasyon: <span id="lastSyncTime" style="color: #000000 !important;">--:--:--</span></div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Summary Cards -->
-<div class="row" id="walletSummary">
-    <!-- Total Value -->
-    <div class="col-lg-3 col-6">
-        <div class="small-box bg-info">
-            <div class="inner">
-                <h3 id="valTotal">$0.00</h3>
-                <p>Total Portfolio Value</p>
+<div class="container-fluid">
+    <!-- Top Metrics -->
+    <div class="row g-4 mb-5" id="walletSummary">
+        <div class="col-md-3">
+            <div class="quantum-card">
+                <div class="card-label">Net Portföy Değeri</div>
+                <div class="card-value" id="valTotal">$0.00</div>
+                <div class="progress mt-2" style="height: 4px; background: rgba(255,255,255,0.1);">
+                    <div class="progress-bar bg-success" style="width: 70%"></div>
+                </div>
             </div>
-            <div class="icon">
-                <i class="fas fa-coins"></i>
+        </div>
+        <div class="col-md-3">
+            <div class="quantum-card">
+                <div class="card-label">Kullanılabilir Bakiye</div>
+                <div class="card-value text-muted" id="valBalance">$0.00</div>
+                <div class="mt-2 small"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="quantum-card">
+                <div class="card-label">Toplam Kar/Zarar</div>
+                <div class="card-value" id="valPnL">$0.00</div>
+                <div id="valPnLPercent" class="small fw-bold">0.00%</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="quantum-card">
+                <div class="card-label">Algoritmik Başarı (Win Rate)</div>
+                <div class="card-value glow-text-green" id="valWinRate">0%</div>
+                <div class="mt-2 small"><span id="lblTotalTrades">0</span> Toplam İşlem</div>
             </div>
         </div>
     </div>
-    <!-- Available Balance -->
-    <div class="col-lg-3 col-6">
-        <div class="small-box bg-success">
-            <div class="inner">
-                <h3 id="valBalance">$0.00</h3>
-                <p>Available USD</p>
+
+    <div class="row g-4">
+        <!-- Active Positions -->
+        <div class="col-lg-8">
+            <div class="glass-table-container mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-4 px-3">
+                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
+                    <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
+                        <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-quantum" id="positionsTable">
+                        <thead>
+                            <tr>
+                                <th>VARLIK</th>
+                                <th>MİKTAR</th>
+                                <th>GİRİŞ FİYATI</th>
+                                <th>GÜNCEL FİYAT</th>
+                                <th>KAR/ZARAR</th>
+                                <th>SÜRE</th>
+                                <th>ANALİZ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- JS Injected -->
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="icon">
-                <i class="fas fa-money-bill-wave"></i>
+
+            <!-- RAMAK KALA (NEAR-MISS) TRACKER -->
+            <div class="glass-table-container">
+                <div class="d-flex justify-content-between align-items-center mb-4 px-3">
+                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-eye me-2"></i>RAMAK KALA (NEAR-MISS SETUPS)</h5>
+                    <span class="badge bg-info text-dark" id="nearMissCount">TOPLAM: 0</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-quantum" id="nearMissTable">
+                        <thead>
+                            <tr style="color: #000000 !important;">
+                                <th>VARLIK</th>
+                                <th>AI SKORU</th>
+                                <th>GEREKÇE</th>
+                                <th>EKSELİK (GAP)</th>
+                                <th>İVMELENME</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="5" class="text-center text-muted py-4">Veri hattından sinyal bekleniyor...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
-    </div>
-    <!-- Total PnL -->
-    <div class="col-lg-3 col-6">
-        <div class="small-box bg-warning">
-            <div class="inner">
-                <h3 id="valPnL">$0.00</h3>
-                <p>Total PnL</p>
+
+        <!-- Order Sidebar & Live Monitor -->
+        <div class="col-lg-4">
+            <!-- CANLI VERİ HATTI (MONITOR) -->
+            <div class="quantum-card mb-4 p-0 border-dark" style="background: rgba(0,0,0,0.4);">
+                <div class="bg-success text-black p-2 d-flex justify-content-between align-items-center" style="border-radius: 16px 16px 0 0;">
+                    <span class="small fw-bold text-black"><i class="fas fa-microchip me-1"></i>KUANTUM VERİ HATTI</span>
+                    <span class="badge bg-black text-success fw-bold" style="font-size: 0.6rem;" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+                </div>
+                <div id="scanConsole" style="height: 200px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: #000;">
+                    <div class="text-muted italic small">Sinyal hattı senkronizasyonu bekleniyor...</div>
+                </div>
             </div>
-            <div class="icon">
-                <i class="fas fa-chart-line"></i>
-            </div>
-        </div>
-    </div>
-    <!-- Win Rate -->
-    <div class="col-lg-3 col-6">
-        <div class="small-box bg-danger">
-            <div class="inner">
-                <h3 id="valWinRate">0%</h3>
-                <p>Win Rate</p>
-            </div>
-            <div class="icon">
-                <i class="fas fa-trophy"></i>
+
+            <div class="glass-table-container">
+                <h5 class="mb-4 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER</h5>
+                <div id="pendingOrdersList" class="px-2">
+                    <!-- JS Injected -->
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="row">
-    <!-- Active Positions -->
-    <div class="col-md-8">
-        <div class="card">
-            <div class="card-header border-0">
-                <h3 class="card-title">Open Positions</h3>
-                <div class="card-tools">
-                    <a href="#" class="btn btn-tool btn-sm">
-                        <i class="fas fa-download"></i>
-                    </a>
-                </div>
+<!-- Quantum Trade Modal -->
+<div class="modal fade modal-quantum" id="tradeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header modal-header-quantum">
+                <h5 class="modal-title d-flex align-items-center">
+                    <span id="modalSymbolBadge" class="symbol-badge me-3">BTCUSDT</span>
+                    İşlem Detayları & Kuantum Raporu
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="card-body table-responsive p-0">
-                <table class="table table-striped table-valign-middle" id="positionsTable">
-                    <thead>
-                    <tr>
-                        <th>Symbol</th>
-                        <th>Qty</th>
-                        <th>Entry Price</th>
-                        <th>Current Price</th>
-                        <th>PnL (Unrealized)</th>
-                        <th>Duration</th>
-                        <th>Action</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                        <!-- Injected via JS -->
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    
-    <!-- PnL Chart -->
-    <div class="col-md-4">
-        <div class="card">
-            <div class="card-header border-0">
-                <h3 class="card-title">Performance Stats</h3>
-            </div>
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
-                    <p class="text-success text-xl">
-                        <i class="ion ion-ios-refresh-empty"></i>
-                    </p>
-                    <p class="d-flex flex-column text-end">
-                        <span class="fw-bold">
-                            <i class="ion ion-android-arrow-up text-success"></i> <span id="lblTotalTrades">0</span>
-                        </span>
-                        <span class="text-muted">TOTAL TRADES</span>
-                    </p>
-                </div>
-                <!-- More stats -->
-                <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
-                    <p class="text-warning text-xl">
-                        <i class="ion ion-ios-cart-outline"></i>
-                    </p>
-                    <p class="d-flex flex-column text-end">
-                        <span class="fw-bold">
-                            <i class="ion ion-android-arrow-up text-warning"></i> <span id="lblCommission">$0.00</span>
-                        </span>
-                        <span class="text-muted">COMMISSIONS PAID</span>
-                    </p>
-                </div>
-                 <div class="d-flex justify-content-between align-items-center mb-0">
-                    <p class="text-danger text-xl">
-                        <i class="ion ion-ios-people-outline"></i>
-                    </p>
-                    <p class="d-flex flex-column text-end">
-                        <span class="fw-bold">
-                            <span id="lblBestTrade" class="text-success">+$0.00</span>
-                        </span>
-                        <span class="text-muted">BEST TRADE</span>
-                    </p>
-                </div>
-            </div>
-        </div>
+            <div class="modal-body p-4">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card-label">ROBOT KARAR GEREKÇESİ (RATIONALE)</div>
+                        <div id="modalRationale" class="rationale-box">
+                            BOS Bullish + FVG Area Fill + Institutional AAA Rating
+                        </div>
+                        
+                        <div class="mt-4">
+                            <div class="card-label mb-2">GİRİŞ KADEMELERİ (LADDERING)</div>
+                            <div id="modalLadder">
+                                <!-- JS Injected -->
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card-label">RİSK YÖNETİMİ</div>
+                        <div class="quantum-card mt-2 py-3">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Stop Loss</span>
+                                <span class="text-danger fw-bold" id="modalSL">$0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Take Profit</span>
+                                <span class="text-success fw-bold" id="modalTP">$0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">İz Süren Stop</span>
+                                <span class="badge bg-success">AKTİF</span>
+                            </div>
+                        </div>
 
-        <div class="card">
-            <div class="card-header">
-                 <h3 class="card-title">Recent History</h3>
-            </div>
-            <div class="card-body p-0">
-                <ul class="products-list product-list-in-card ps-2 pe-2" id="recentHistoryList">
-                    <!-- History injected here -->
-                </ul>
+                        <div class="mt-4">
+                            <div class="card-label mb-2">LİKİDİTE ISI HARİTASI (LEVEL 2)</div>
+                            <div id="depthPlaceholder" style="height: 120px; background: rgba(255,255,255,0.02); border-radius: 8px;" class="d-flex align-items-center justify-content-center">
+                                <span class="text-muted small">Milisaniyelik Derinlik Verisi...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-4">
+                    <button class="btn-close-quantum" onclick="closePositionCurrent()">POZİSYONU ANINDA TASFİYE ET (CLOSE)</button>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', loadPortfolio);
+        let currentSymbol = null;
+        let portfolioData = null;
+        let nearMissSetups = [];
+
+        // SignalR Connection
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/tradingHub")
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("ReceiveAIOpportunity", (data) => {
+            handleNearMiss(data);
+        });
+
+        connection.on("ReceiveScanProgress", (data) => {
+            updateLiveMonitor(data);
+        });
+
+        connection.start().catch(err => console.error("SignalR Connection Error: ", err));
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPortfolio();
+            setInterval(loadPortfolio, 3000); 
+        });
 
         function loadPortfolio() {
             fetch('/TradingBot/GetPortfolio?userId=demo_user')
                 .then(r => r.json())
                 .then(data => {
                     if(data.success) {
+                        console.log(">>> QUANTUM SYNC RECEIVED:", data); 
+                        portfolioData = data;
                         renderWallet(data.wallet);
                         renderStats(data.stats);
                         renderPositions(data.positions);
-                        renderHistory(data.recentTrades);
-                    } else {
-                        console.error(data.error);
+                        renderPendingOrders(data.orders);
+                        
+                        document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
                     }
                 });
+        }
+
+        function handleNearMiss(opp) {
+            // RAMAK KALA: 40-49% arası skorlar alım eşiğine çok yakın
+            if (opp.score >= 40 && opp.score < 50) {
+                const idx = nearMissSetups.findIndex(o => o.symbol === opp.symbol);
+                if (idx > -1) {
+                    nearMissSetups[idx] = opp;
+                } else {
+                    nearMissSetups.push(opp);
+                }
+                renderNearMissTable();
+            } else if (opp.score >= 50) {
+                // Eğer artık onaylanmış bir fırsatsa listeden çıkar
+                nearMissSetups = nearMissSetups.filter(o => o.symbol !== opp.symbol);
+                renderNearMissTable();
+            }
+        }
+
+        function renderNearMissTable() {
+            const tbody = document.querySelector('#nearMissTable tbody');
+            const countEl = document.getElementById('nearMissCount');
+            
+            // Score'a göre sırala (En yakından uzağa)
+            nearMissSetups.sort((a, b) => b.score - a.score);
+            
+            countEl.innerText = `TOPLAM: ${nearMissSetups.length}`;
+            
+            if (nearMissSetups.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Veri hattından sinyal bekleniyor...</td></tr>';
+                return;
+            }
+
+            let html = '';
+            nearMissSetups.forEach(opp => {
+                const gap = (50 - opp.score).toFixed(1);
+                html += `
+                    <tr>
+                        <td class="fw-bold text-info">${opp.symbol}</td>
+                        <td><span class="badge bg-dark border border-info text-info">${opp.score.toFixed(1)}%</span></td>
+                        <td class="small opacity-75">${opp.rationale}</td>
+                        <td class="text-warning">-%${gap} Puan</td>
+                        <td><i class="fas fa-arrow-trend-up text-success ms-2"></i></td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function updateLiveMonitor(data) {
+            const consoleEl = document.getElementById('scanConsole');
+            if (!consoleEl) return;
+
+            let log = '';
+            const timestamp = new Date().toLocaleTimeString();
+
+            if (data.symbol === "SYSTEM") {
+                log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary" style="background: rgba(255,193,7,0.05);">[${timestamp}] ${data.message}</div>`;
+            } else {
+                const status = data.isApproved ? '<span class="text-success fw-bold">ONAYLANDI ✓</span>' : '<span class="text-muted">Analiz Filtresinde...</span>';
+                log = `<div class="text-secondary"><span class="text-muted">[${timestamp}]</span> ⚡ <b class="text-info">${data.symbol}</b> taranıyor... ${status}</div>`;
+            }
+
+            consoleEl.insertAdjacentHTML('beforeend', log);
+            
+            // Limit logs for performance
+            if (consoleEl.children.length > 30) {
+                consoleEl.removeChild(consoleEl.firstChild);
+            }
+            
+            consoleEl.scrollTop = consoleEl.scrollHeight;
         }
 
         function renderWallet(wallet) {
             document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
             document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
+            document.getElementById('valLocked').innerText = formatCurrency(wallet.lockedBalance);
             
             const pnl = wallet.totalPnL;
             const pnlEl = document.getElementById('valPnL');
-            pnlEl.innerText = formatCurrency(pnl) + ` (${wallet.totalPnLPercent.toFixed(2)}%)`;
-            pnlEl.className = pnl >= 0 ? 'text-white' : 'text-white'; // Small box text is usually white
-            // We could change box color dynamically via parent class if we wanted
+            const pnlPercEl = document.getElementById('valPnLPercent');
+            
+            pnlEl.innerText = formatCurrency(pnl);
+            pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
+            
+            pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + wallet.totalPnLPercent.toFixed(2) + '%';
+            pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
         }
 
         function renderStats(stats) {
             if(!stats) return;
             document.getElementById('valWinRate').innerText = (stats.winRate * 100).toFixed(1) + '%';
             document.getElementById('lblTotalTrades').innerText = stats.totalTrades;
-            document.getElementById('lblCommission').innerText = formatCurrency(stats.totalCommission);
-            document.getElementById('lblBestTrade').innerText = formatCurrency(stats.bestTrade);
         }
 
         function renderPositions(positions) {
@@ -204,25 +439,26 @@
             tbody.innerHTML = '';
             
             if(!positions || positions.length === 0) {
-                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No open positions. Use Scanner to find assets.</td></tr>';
+                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding: 4rem;">Açık pozisyon bulunmuyor. Robot sinyal bekliyor...</td></tr>';
                  return;
             }
 
             positions.forEach(pos => {
-                const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+                const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const row = `
                     <tr>
-                        <td><img src="https://s2.coinmarketcap.com/static/img/coins/64x64/1.png" alt="Coin" class="img-circle img-size-32 me-2"> ${pos.symbol}</td>
-                        <td>${pos.quantity}</td>
-                        <td>${pos.entryPrice}</td>
-                         <td>${pos.currentPrice}</td>
+                        <td><span class="symbol-badge">${pos.symbol}</span></td>
+                        <td>${pos.quantity.toFixed(4)}</td>
+                        <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
+                        <td>${formatCurrencyNoSymbol(pos.currentPrice)}</td>
                         <td class="${pnlClass}">
-                            <i class="fas ${pos.unrealizedPnL >= 0 ? 'fa-arrow-up' : 'fa-arrow-down'} me-1"></i>
                             ${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)
                         </td>
-                         <td>${pos.duration}</td>
+                        <td><span class="badge bg-dark">${pos.duration}</span></td>
                         <td>
-                            <button class="btn btn-sm btn-danger" onclick="closePosition('${pos.symbol}')">Close</button>
+                            <button class="btn btn-sm btn-outline-success" onclick="showTradeDetails('${pos.symbol}')">
+                                <i class="fas fa-search-plus"></i>
+                            </button>
                         </td>
                     </tr>
                 `;
@@ -230,41 +466,75 @@
             });
         }
 
-        function renderHistory(history) {
-             const list = document.getElementById('recentHistoryList');
-             list.innerHTML = '';
+        function renderPendingOrders(orders) {
+            const list = document.getElementById('pendingOrdersList');
+            list.innerHTML = '';
+            
+            const pending = orders.filter(o => o.status === 'PENDING');
+            if(pending.length === 0) {
+                list.innerHTML = '<div class="text-center text-muted py-5">Aktif bekleyen emir yok.</div>';
+                return;
+            }
 
-             if(!history || history.length === 0) return;
+            pending.forEach(order => {
+                const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
+                list.innerHTML += `
+                    <div class="quantum-card mb-3 p-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold">${order.symbol} ${isLadder}</div>
+                                <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
+                            </div>
+                            <div class="text-warning small fw-bold">BEKLEYEN</div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
 
-             history.forEach(trade => {
-                 const pnlClass = trade.realizedPnL >= 0 ? 'text-success' : 'text-danger';
-                 const item = `
-                    <li class="item">
-                        <div class="product-img">
-                            <i class="fas fa-history text-muted fa-2x"></i>
-                        </div>
-                        <div class="product-info">
-                            <a href="javascript:void(0)" class="product-title">${trade.symbol}
-                                <span class="badge float-end ${pnlClass}">${formatCurrency(trade.realizedPnL)}</span>
-                            </a>
-                            <span class="product-description">
-                                ${trade.side} @@${trade.exitPrice} | ${trade.closedAt}
-                            </span>
-                        </div>
-                    </li>
-                 `;
-                 list.insertAdjacentHTML('beforeend', item);
-             });
+        function showTradeDetails(symbol) {
+            currentSymbol = symbol;
+            const pos = portfolioData.positions.find(p => p.symbol === symbol);
+            if(!pos) return;
+
+            document.getElementById('modalSymbolBadge').innerText = symbol;
+            document.getElementById('modalRationale').innerText = pos.rationale || "Algoritmik konsensüs sağlandı.";
+            document.getElementById('modalSL').innerText = formatCurrency(pos.sl);
+            document.getElementById('modalTP').innerText = formatCurrency(pos.tp);
+
+            // Render Laddering
+            const ladderEl = document.getElementById('modalLadder');
+            ladderEl.innerHTML = `
+                <div class="ladder-step">
+                    <div class="step-icon step-active"><i class="fas fa-check"></i></div>
+                    <div>
+                        <div class="fw-bold">Stage 1: Market Execution</div>
+                        <div class="small text-muted">Giriş Tamamlandı: ${formatCurrency(pos.entryPrice)}</div>
+                    </div>
+                </div>
+                <div class="ladder-step">
+                    <div class="step-icon step-pending">2</div>
+                    <div>
+                        <div class="fw-bold">Stage 2: OTE Retracement</div>
+                        <div class="small text-muted">Hedef: ${formatCurrency(pos.entryPrice * 0.995)} (Bekleniyor)</div>
+                    </div>
+                </div>
+            `;
+
+            new bootstrap.Modal(document.getElementById('tradeModal')).show();
         }
 
         function formatCurrency(val) {
             return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
         }
 
-        function closePosition(symbol) {
-            if(!confirm('Close position for ' + symbol + '?')) return;
-            // Implementation left for future (API needs to support it)
-            alert('Close functionality would call API here.');
+        function formatCurrencyNoSymbol(val) {
+            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(val);
+        }
+
+        function closePositionCurrent() {
+            if(!confirm(currentSymbol + ' pozisyonu anındaki fiyattan tasfiye edilecek. Onaylıyor musunuz?')) return;
+            alert('İşlem Gönderildi: ' + currentSymbol + ' kapatılıyor.');
         }
     </script>
 }

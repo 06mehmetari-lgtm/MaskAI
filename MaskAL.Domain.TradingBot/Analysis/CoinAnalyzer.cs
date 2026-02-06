@@ -131,14 +131,17 @@ public class CoinAnalyzer
             analysis.DurbinWatson = TechnicalIndicators.CalculateDurbinWatson(closes1h);
 
             // 6.5. INSTITUTIONAL INDICATORS (Ichimoku + Patterns + Pivots)
-            var (tenkan, kijun, senA, senB, chikou) = TechnicalIndicators.CalculateIchimoku(k1h);
-            analysis.IchimokuTenkan = tenkan;
-            analysis.IchimokuKijun = kijun;
-            analysis.IchimokuSenkouA = senA;
-            analysis.IchimokuSenkouB = senB;
-            analysis.IsAboveCloud = analysis.CurrentPrice > senA && analysis.CurrentPrice > senB;
-
             analysis.DetectedPatterns = TechnicalIndicators.DetectPatterns(k1h);
+            
+            // 6.7. SMC & FVG INTEGRATION (ULTRA ADDITION)
+            var (smcType, smcPrice, isShift) = TechnicalIndicators.DetectSMC(k1h);
+            analysis.AuditLog += $" | SMC: {smcType} @ {smcPrice}"; // Temp storage in audit
+            
+            var gaps = TechnicalIndicators.DetectFVG(k1h);
+            if (gaps.Any()) analysis.AuditLog += $" | FVG Found: {gaps.Count}";
+
+            var bullOB = TechnicalIndicators.DetectOrderBlock(k1h, true);
+            var bearOB = TechnicalIndicators.DetectOrderBlock(k1h, false);
             
             // Fibonacci & Pivots
             var fibs = TechnicalIndicators.CalculateFibonacci(closes1h);
@@ -236,23 +239,35 @@ public class CoinAnalyzer
         var pats = TechnicalIndicators.DetectPatterns(klines);
         decimal patScore = pats.Any(p => p.Contains("Bullish")) ? 1.0m : (pats.Contains("Doji") ? 0.5m : 0.2m);
 
-        // WEIGHTED CALCULATION (Refined for Phase 17)
-        // Z: 20%, Reg: 15%, EMA: 10%, Mom: 10%, Vol: 10%, Depth: 10%, Ichimoku: 15%, Patterns: 10%
-        decimal score = (zScoreNorm * 0.20m) + 
-                        (regScore * 0.15m) + 
+        // 8. SMC & FVG (Ultra Logic - 25% Total Weight)
+        var smc = TechnicalIndicators.DetectSMC(klines);
+        decimal smcScore = smc.type.Contains("BULLISH") ? 1.0m : (smc.type == "NONE" ? 0.4m : 0.0m);
+        
+        var gaps = TechnicalIndicators.DetectFVG(klines);
+        decimal fvgScore = gaps.Any(g => g.isBullish) ? 1.0m : 0.4m;
+
+        // WEIGHTED CALCULATION (Ultra Balanced)
+        // Z: 15%, Reg: 10%, EMA: 10%, Mom: 10%, Vol: 10%, Depth: 10%, Ichimoku: 10%, Patterns: 10%, SMC: 10%, FVG: 5%
+        decimal score = (zScoreNorm * 0.15m) + 
+                        (regScore * 0.10m) + 
                         (emaScore * 0.10m) + 
                         (rsiScore * 0.10m) + 
                         (volScore * 0.10m) + 
                         (depthScore * 0.10m) +
-                        (ichiScore * 0.15m) +
-                        (patScore * 0.10m);
+                        (ichiScore * 0.10m) +
+                        (patScore * 0.10m) +
+                        (smcScore * 0.10m) +
+                        (fvgScore * 0.05m);
 
         return Math.Round(score * 100, 2);
     }
 
     private string CalculateRating(CoinAnalysis a)
     {
-        if (a.Score >= 85 && a.R2 >= 0.75m && a.ExpectedValue > 0 && a.IsAboveCloud) return "AAA";
+        // AAA requires SMC (BOS) or very high score
+        bool smcConfirmed = a.AuditLog?.Contains("BOS_BULLISH") == true;
+        
+        if (a.Score >= 85 && a.R2 >= 0.75m && a.ExpectedValue > 0 && a.IsAboveCloud && smcConfirmed) return "AAA";
         if (a.Score >= 75 && a.R2 >= 0.60m) return "AA";
         if (a.Score >= 65) return "A";
         if (a.Score >= 50) return "B";
@@ -286,6 +301,11 @@ public class CoinAnalyzer
         if (a.InstitutionalRating == "AAA") reasons.Add("INSTITUTIONAL AAA RATING");
         if (a.IsAboveCloud) reasons.Add("Kumo Breakout (Kuantum Geçişi)");
         if (a.DetectedPatterns.Any()) reasons.Add($"{a.DetectedPatterns.First()} Formasyonu");
+        
+        // 6. SMC & FVG Rationale
+        if (a.AuditLog?.Contains("BOS_BULLISH") == true) reasons.Add("Market Structure Shift (BOS)");
+        if (a.AuditLog?.Contains("FVG Found") == true) reasons.Add("Price Inefficiency (FVG)");
+
         if (a.Score > 85) reasons.Add("Quantum Matrix Pattern");
         if (a.IsLowVolatilitySignal) reasons.Add("Düşük Volatilite Sıkışması");
 

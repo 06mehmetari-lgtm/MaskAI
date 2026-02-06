@@ -22,9 +22,9 @@ public class PositionService
     }
 
     /// <summary>
-    /// Yeni pozisyon aç
+    /// Yeni pozisyon aç (Rationale ve SL/TP ile)
     /// </summary>
-    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice)
+    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp)
     {
         var position = new Position
         {
@@ -36,15 +36,64 @@ public class PositionService
             CurrentPrice = entryPrice,
             InvestedAmount = quantity * entryPrice,
             CurrentValue = quantity * entryPrice,
-            UnrealizedPnL = 0,
-            UnrealizedPnLPercent = 0,
+            Rationale = rationale,
+            StopLoss = sl,
+            TakeProfit = tp,
+            LastPeakPrice = entryPrice,
+            TrailingStopEnabled = true,
             Status = PositionStatus.OPEN
         };
 
         _positions[position.Id] = position;
-        _logger.LogInformation("Position opened: {Symbol} x{Qty} @ ${Price}", symbol, quantity, entryPrice);
-        
+        _logger.LogInformation("Position opened: {Symbol} x{Qty} @ ${Price}. Rationale: {Rationale}", symbol, quantity, entryPrice, rationale);
         return position;
+    }
+
+    /// <summary>
+    /// Pozisyonları risk kurallarına (Trailing Stop, SL, TP) göre denetle
+    /// </summary>
+    public async Task UpdatePositionsRiskAsync(string userId, Action<Position, string> onTrigger)
+    {
+        var openPositions = GetOpenPositions(userId);
+        foreach (var pos in openPositions)
+        {
+            try
+            {
+                var price = await _binanceClient.GetPriceAsync(pos.Symbol);
+                UpdatePositionPrice(pos.Id, price);
+
+                // 1. Stop Loss Kontrolü
+                if (price <= pos.StopLoss)
+                {
+                    onTrigger(pos, "STOP_LOSS");
+                    continue;
+                }
+
+                // 2. Take Profit Kontrolü
+                if (price >= pos.TakeProfit)
+                {
+                    onTrigger(pos, "TAKE_PROFIT");
+                    continue;
+                }
+
+                // 3. Trailing Stop Yönetimi
+                if (pos.TrailingStopEnabled && price > pos.LastPeakPrice)
+                {
+                    pos.LastPeakPrice = price;
+                    // Fiyat yükseldikçe stopu ATR kadar aşağıdan takip ettir (Örn: Girişin üstüne taşı)
+                    decimal newStop = price * 0.985m; // %1.5 trailing proxy
+                    if (newStop > pos.StopLoss)
+                    {
+                        pos.StopLoss = newStop;
+                        _logger.LogInformation("Trailing Stop updated for {Symbol}: ${Price}", pos.Symbol, newStop);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Risk update failed for {Symbol}", pos.Symbol);
+            }
+        }
     }
 
     /// <summary>

@@ -1,26 +1,105 @@
 @section Styles {
     <style>
-        .scanner-card { border-radius: 12px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.3); background: #1a1a1a; border: 1px solid #333; }
-        .table-custom { color: #e0e0e0; font-size: 0.85rem; }
-        .table-custom thead th { border-top: none; color: #888; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 1px; }
-        .table-custom td { vertical-align: middle; border-bottom: 1px solid #2d3238; }
-        .badge-ai { padding: 4px 10px; border-radius: 4px; font-weight: 600; }
-        .reason-tag { font-size: 0.75rem; background: rgba(240, 185, 11, 0.1); color: #f0b90b; padding: 2px 6px; border-radius: 3px; display: inline-block; margin: 2px; }
-        .price-pulse-up { animation: flash-green 0.5s; color: #0ecb81 !important; }
-        .price-pulse-down { animation: flash-red 0.5s; color: #f6465d !important; }
-        .opportunity-row { transition: all 0.2s; cursor: pointer; border-left: 3px solid transparent; }
-        .opportunity-row:hover { background: rgba(255,193,7,0.05); border-left: 3px solid #ffc107; }
-        .detail-row { animation: slideIn 0.3s ease-out; border-bottom: 2px solid #333; }
-        .quant-report-box { background: rgba(0,0,0,0.3); }
-        .table-container { max-height: 500px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #495057 #212529; position: relative; }
-        .table-container::-webkit-scrollbar { width: 6px; }
-        .table-container::-webkit-scrollbar-thumb { background: #495057; border-radius: 10px; }
-        .nav-tabs .nav-link { color: #888; border: none; padding: 10px 20px; font-weight: 500; transition: 0.3s; }
-        .nav-tabs .nav-link.active { background: rgba(0,255,157,0.05); color: #00ff9d !important; border-bottom: 2px solid #00ff9d !important; }
-        .nav-tabs .nav-link:hover { color: #fff; }
-        @@keyframes flash-green { 0% { background: rgba(14,203,129,0.2); } 100% { background: transparent; } }
-        @@keyframes flash-red { 0% { background: rgba(246,70,93,0.2); } 100% { background: transparent; } }
-        @@keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        :root { 
+            --deep-night: #05070a; 
+            --card-bg: #0d1117; 
+            --accent-green: #00ff9d; 
+            --accent-red: #ff4d4d; 
+            --text-main: #f0f6fc;
+            --text-muted: #8b949e;
+            --border-color: #30363d;
+        }
+        body { background: var(--deep-night); font-family: 'Inter', -apple-system, sans-serif; color: var(--text-main); }
+        .scanner-card { 
+            border-radius: 12px; 
+            background: var(--card-bg); 
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+        .table-custom { color: var(--text-main); font-size: 0.85rem; width: 100%; }
+        .table-custom thead th { 
+            border-bottom: 2px solid var(--border-color); 
+            color: #ffffff !important; 
+            text-transform: uppercase; 
+            font-size: 0.72rem; 
+            font-weight: 700;
+            letter-spacing: 0.5px; 
+            padding: 12px 8px;
+            white-space: nowrap;
+        }
+        .table-custom td { 
+            vertical-align: middle; 
+            border-bottom: 1px solid rgba(255,255,255,0.03); 
+            padding: 10px 8px;
+            white-space: nowrap; 
+        }
+        /* Rationale column can wrap to save space */
+        .table-custom td:nth-last-child(2) { white-space: normal; min-width: 120px; font-size: 0.75rem; }
+
+        .price-pulse-up { animation: flash-green 0.6s ease-out; color: var(--accent-green) !important; }
+        .price-pulse-down { animation: flash-red 0.6s ease-out; color: var(--accent-red) !important; }
+        
+        .nav-pills .nav-link { border-radius: 6px; font-weight: 600; color: var(--text-muted); }
+        .nav-pills .nav-link.active { background: var(--accent-green) !important; color: #000 !important; }
+        .nav-tabs { border-bottom: 1px solid var(--border-color); }
+        .nav-tabs .nav-link { border: none; color: var(--text-muted); font-weight: 600; margin-bottom: -1px; }
+        .nav-tabs .nav-link.active { color: var(--accent-green) !important; border-bottom: 2px solid var(--accent-green) !important; background: transparent; }
+        
+        .badge { font-weight: 600; font-size: 0.65rem; padding: 4px 8px; }
+        
+        .table-container { 
+            max-height: 520px; 
+            overflow-y: auto; 
+            overflow-x: auto; /* Allow horizontal scroll on smaller screens if needed */
+        }
+        .table-container::-webkit-scrollbar { width: 4px; height: 4px; }
+        .table-container::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+
+        /* High-Tech Accordion Enhancements */
+        .section-container { transition: filter 0.3s, transform 0.3s; margin-bottom: 1rem; }
+        .section-container:not(.section-collapsed) { 
+            filter: drop-shadow(0 0 15px rgba(0, 255, 157, 0.1)); 
+            transform: translateY(-2px);
+        }
+        #section-bearish:not(.section-collapsed) { 
+            filter: drop-shadow(0 0 15px rgba(255, 77, 77, 0.1)); 
+        }
+
+        .collapsible-header { 
+            cursor: pointer; 
+            transition: all 0.3s; 
+            background: rgba(255,255,255,0.02);
+            border-bottom: 1px solid transparent;
+        }
+        .section-container:not(.section-collapsed) .collapsible-header {
+            background: rgba(255,255,255,0.05);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .collapsible-header:hover { background: rgba(255,255,255,0.08) !important; }
+        
+        .collapse-icon { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); color: var(--text-muted); }
+        .section-collapsed .collapse-icon { transform: rotate(-90deg); opacity: 0.5; }
+        
+        .card-body-wrapper { 
+            overflow: hidden; 
+            transition: max-height 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s; 
+            max-height: 5000px; 
+            opacity: 1;
+        }
+        .section-collapsed .card-body-wrapper { 
+            max-height: 0; 
+            opacity: 0; 
+            pointer-events: none;
+        }
+
+        /* Glassmorphism Refinement */
+        .scanner-card { 
+            backdrop-filter: blur(10px); 
+            background: rgba(13, 17, 23, 0.8) !important; 
+        }
+
+        @@keyframes flash-green { 0% { background: rgba(0,255,157,0.2); } 100% { background: transparent; } }
+        @@keyframes flash-red { 0% { background: rgba(255,77,77,0.2); } 100% { background: transparent; } }
     </style>
 }
 
@@ -28,29 +107,37 @@
     <div class="container-fluid">
         <div class="d-flex justify-content-between align-items-center">
             <div>
-                <h1 class="m-0 text-white"><i class="fas fa-microchip text-warning me-2"></i>AI Market Intelligence</h1>
+                <h1 class="m-0 text-dark fw-bold"><i class="fas fa-radar text-warning me-2"></i>AI Piyasa Zekası</h1>
                 <p class="text-muted small">Algoritmik tarama ve istatistiksel olasılık modelleri aktif.</p>
             </div>
             <div class="d-flex gap-2">
                 <input type="text" id="cryptoSearch" class="form-control form-control-sm bg-dark border-secondary text-white w-200" placeholder="Coin Ara...">
-                <span id="scanTime" class="badge bg-dark border border-secondary p-2">
-                    <span class="spinner-grow spinner-grow-sm text-success me-1"></span> LIVE ANALYSIS
+                <span id="scanTime" class="badge bg-dark border border-secondary p-2 shadow-sm text-white">
+                    <span class="spinner-grow spinner-grow-sm text-success me-1"></span> CANLI ANALİZ
                 </span>
             </div>
         </div>
     </div>
 </div>
 
-<!-- LIVE SCAN CONSOLE (New Feature) -->
-<div class="row px-2 mb-3">
+<!-- CANLI TARAMA KONSOLU -->
+<div class="row px-2 mb-3 section-container section-collapsed" id="section-console">
     <div class="col-md-12">
-        <div class="scanner-card p-3" style="background: #0d0f12; border: 1px solid #1e2229;">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <h6 class="text-muted small mb-0 fw-bold text-uppercase"><i class="fas fa-terminal text-success me-2"></i>Live Scan Console</h6>
-                <span class="text-success small fw-bold" id="consoleStatus">ACTIVE STREAM</span>
+        <div class="scanner-card shadow-lg" style="background: rgba(13, 17, 23, 0.9); border: 1px solid var(--border-color);">
+            <div class="collapsible-header d-flex justify-content-between align-items-center p-3" onclick="toggleMainSection('console')">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-terminal text-success me-2"></i>
+                    <h6 class="text-white small mb-0 fw-bold text-uppercase">Kuantum Veri Hattı</h6>
+                    <span class="badge badge-success ms-3 px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+                </div>
+                <i class="fas fa-chevron-down collapse-icon"></i>
             </div>
-            <div id="scanConsole" style="height: 120px; overflow-y: auto; font-family: 'Courier New', Courier, monospace; font-size: 0.8rem; color: #00ff00; line-height: 1.2; padding: 5px;">
-                <div id="consolePlaceholder" class="text-muted italic">Awaiting connection to AI Robot...</div>
+            <div class="card-body-wrapper">
+                <div class="p-3 pt-0">
+                    <div id="scanConsole" style="height: 120px; overflow-y: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 8px;">
+                        <div id="consolePlaceholder" class="text-muted italic">Yapay Zeka Robotu Bağlantısı Bekleniyor...</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -70,83 +157,122 @@
     </div>
 </div>
 
-<div class="row px-2">
-    <!-- BULLISH TABLE (Gainers) -->
-    <div class="col-xl-6">
-        <div class="card scanner-card card-success card-outline">
-            <div class="card-header bg-transparent border-0 pb-0">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h3 class="card-title text-success fw-bold small text-uppercase"><i class="fas fa-chart-line me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
-                    <span class="badge bg-success" id="bullishCountBadge">Toplam: 0</span>
+<div class="row px-2 section-container" id="section-bullish">
+    <!-- BULLISH TABLE (Gainers) - FULL WIDTH -->
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bullish')">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="fas fa-chart-line text-success me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">Yükselecek Potansiyel Kriptolar</h3>
+                        <span class="badge badge-success" id="bullishCountBadge">TOPLAM: 0</span>
+                    </div>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
                 </div>
-                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
-                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="A">RELIABLE (A)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPECULATIVE (B/C)</a></li>
-                </ul>
             </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <div class="d-flex gap-2">
+                             <!-- LEVEL 1: MODE TABS -->
+                            <ul class="nav nav-pills bg-dark px-2 py-1 mb-0 border border-secondary rounded" id="bullishModeTabs" style="width: fit-content;">
+                                <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                                <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                            </ul>
+                            <!-- LEVEL 2: RATING TABS -->
+                            <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
+                                <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
+                            </ul>
+                        </div>
+                        <button class="btn btn-xs btn-outline-warning" onclick="toggleBullishExpand(event)" id="bullishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
             <div class="card-body p-0">
                 <div class="table-container">
                     <div class="table-responsive">
                         <table class="table table-custom mb-0" id="bullishTable">
                         <thead>
                             <tr>
-                                <th>Coin</th>
+                                <th>Kripto</th>
                                 <th>Fiyat</th>
-                                <th>AI Skor</th>
-                                <th>Rating</th>
+                                <th>AI Puanı</th>
+                                <th>Derece</th>
                                 <th>Formasyon</th>
                                 <th>MTF</th>
-                                <th>Shadow Trade</th>
+                                <th>Gölge İşlem</th>
                                 <th>Gerekçe</th>
                                 <th>İşlem</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="9" class="text-center py-5">Analiz ediliyor...</td></tr>
+                            <tr><td colspan="9" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
                         </tbody>
                     </table>
                     </div>
                 </div>
             </div>
+            </div>
         </div>
     </div>
+</div>
 
-    <!-- BEARISH TABLE (Losers) -->
-    <div class="col-xl-6">
-        <div class="card scanner-card card-danger card-outline">
-            <div class="card-header bg-transparent border-0 pb-0">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h3 class="card-title text-danger fw-bold small text-uppercase"><i class="fas fa-chart-area me-2"></i>Düşecek Potansiyel Kriptolar</h3>
-                    <span class="badge bg-danger" id="bearishCountBadge">Toplam: 0</span>
+<div class="row px-2 section-container section-collapsed" id="section-bearish">
+    <!-- BEARISH TABLE (Losers) - FULL WIDTH -->
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bearish')">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="fas fa-chart-area text-danger me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">Düşecek Potansiyel Kriptolar</h3>
+                        <span class="badge badge-danger" id="bearishCountBadge">TOPLAM: 0</span>
+                    </div>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
                 </div>
-                <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
-                    <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="A">RELIABLE (A)</a></li>
-                    <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPECULATIVE (B/C)</a></li>
-                </ul>
             </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <div class="d-flex gap-2">
+                             <!-- LEVEL 1: MODE TABS -->
+                            <ul class="nav nav-pills bg-dark px-2 py-1 mb-0 border border-secondary rounded" id="bearishModeTabs" style="width: fit-content;">
+                                <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                                <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                            </ul>
+                            <!-- LEVEL 2: RATING TABS -->
+                            <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
+                                <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELİT (AAA/AA)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="A">GÜVENİLİR (A)</a></li>
+                                <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="B,C">SPEKÜLATİF (B/C)</a></li>
+                            </ul>
+                        </div>
+                        <button class="btn btn-xs btn-outline-warning" onclick="toggleBearishExpand(event)" id="bearishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
             <div class="card-body p-0">
                 <div class="table-container">
                     <div class="table-responsive">
                         <table class="table table-custom mb-0" id="bearishTable">
                         <thead>
                             <tr>
-                                <th>Coin</th>
+                                <th>Kripto</th>
                                 <th>Fiyat</th>
-                                <th>AI Skor</th>
-                                <th>Rating</th>
+                                <th>AI Puanı</th>
+                                <th>Derece</th>
                                 <th>Formasyon</th>
                                 <th>MTF</th>
-                                <th>Shadow Trade</th>
+                                <th>Gölge İşlem</th>
                                 <th>Gerekçe</th>
                                 <th>İşlem</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="9" class="text-center py-5">Analiz ediliyor...</td></tr>
+                            <tr><td colspan="9" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
                         </tbody>
                     </table>
                     </div>
@@ -182,8 +308,12 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
         let currentMarketTab = "ALL";
+        let currentBullishMode = "GENEL";
+        let currentBearishMode = "GENEL";
         let currentBullishRatingTab = "AAA,AA,A,B,C";
         let currentBearishRatingTab = "AAA,AA,A,B,C";
+        let bullishExpanded = false;
+        let bearishExpanded = false;
         let opportunities = [];
         let priceSocket;
         let renderTimeout;
@@ -194,14 +324,6 @@
             .build();
 
         connection.on("ReceiveAIOpportunity", (data) => {
-            if (data.bullishTotal !== undefined) {
-                const bCount = document.getElementById('bullishCountBadge');
-                const dCount = document.getElementById('bearishCountBadge');
-                
-                // Animasyonlu güncelleme (opsiyonel)
-                bCount.innerText = `Toplam: ${data.bullishTotal}`;
-                dCount.innerText = `Toplam: ${data.bearishTotal}`;
-            }
             if (data.progress) {
                 document.getElementById('consoleStatus').innerText = `SCANNING ${data.progress}`;
             }
@@ -216,24 +338,21 @@
             let log = '';
             if (data.symbol === "__TOTAL__") {
                 // Özel event: Toplam coin sayısı
-                window.currentTotalToScan = data.zScore; // zScore alanını total için kullandım
-                document.getElementById('consoleStatus').innerText = `SCANNING (0/${window.currentTotalToScan})`;
+                window.currentTotalToScan = data.zScore; 
+                document.getElementById('consoleStatus').innerText = `TARANIYOR (0/${window.currentTotalToScan})`;
                 return;
             }
 
             if (data.symbol === "SYSTEM") {
                 log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary">[${data.time}] ${data.message}</div>`;
-                if (data.message.includes("SCAN STARTED")) {
-                    // Sayacı sıfırlama (Kalıcı kalsın)
-                }
             } else {
-                const status = data.isApproved ? '<span class="text-success fw-bold">APPROVED ✓</span>' : '<span class="text-muted">Analyzing...</span>';
+                const status = data.isApproved ? '<span class="text-success fw-bold">ONAYLANDI ✓</span>' : '<span class="text-muted">Analiz ediliyor...</span>';
                 const progressInfo = window.currentTotalToScan ? `<span class="text-white-50 ms-2">[${data.scanned}/${window.currentTotalToScan}]</span>` : '';
                 
-                log = `<div class="text-secondary">[${data.time}] ⚡ Scanning <b class="text-warning">${data.symbol}</b> ... ${status} ${progressInfo}</div>`;
+                log = `<div class="text-secondary">[${data.time}] ⚡ Taranıyor: <b class="text-warning">${data.symbol}</b> ... ${status} ${progressInfo}</div>`;
                 
                 if (window.currentTotalToScan) {
-                    document.getElementById('consoleStatus').innerText = `SCANNING (${data.scanned}/${window.currentTotalToScan})`;
+                    document.getElementById('consoleStatus').innerText = `TARANIYOR (${data.scanned}/${window.currentTotalToScan})`;
                 }
             }
             
@@ -293,7 +412,9 @@
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.results) {
-                    data.results.forEach(addOrUpdateOpportunity);
+                    // Sayfa açılışında verileri anında (saliselik) yüklemek için direkt atama ve render
+                    opportunities = data.results;
+                    renderTables(true); // TRUE: Throttle'ı atla, anında bas.
                 }
             });
         }
@@ -301,54 +422,80 @@
         function addOrUpdateOpportunity(item) {
             const idx = opportunities.findIndex(o => o.symbol === item.symbol);
             if (idx > -1) {
-                // Update properties but KEEP the currentPrice if it's already being tracked by WebSocket
-                // Unless the new item has a more recent price
+                // Tüm özellikleri güncelle (Rating, Score, Patterns vb.)
                 const existing = opportunities[idx];
                 opportunities[idx] = { ...existing, ...item };
             } else {
                 opportunities.push(item);
             }
             
-            // Throttled render for high-frequency SignalR updates
-            if (!renderTimeout) {
-                renderTimeout = setTimeout(() => {
-                    renderTables();
-                    renderTimeout = null;
-                }, 200); // Max 5 renders per second
-            }
+            // Veri değiştiği an (Rating veya Score bile olsa) tabloyu hemen güncelle
+            renderTables();
         }
 
-        function renderTables() {
-            const term = document.getElementById('cryptoSearch').value.toUpperCase();
+        function renderTables(immediate = false) {
+            if (renderTimeout) clearTimeout(renderTimeout);
             
-            const filtered = opportunities.filter(o => {
-                const matchesSearch = term === "" || o.symbol.includes(term);
-                const matchesTab = currentMarketTab === "ALL" || o.symbol.endsWith(currentMarketTab);
-                return matchesSearch && matchesTab;
-            });
-
-            const bullish = filtered
-                .filter(o => (o.score || 0) >= 50 && currentBullishRatingTab.includes(o.institutionalRating || 'B'))
-                .sort((a, b) => {
-                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
-                    const rA = rank[a.institutionalRating] || 4;
-                    const rB = rank[b.institutionalRating] || 4;
-                    if (rA !== rB) return rA - rB;
-                    return (b.score || 0) - (a.score || 0);
+            const doRender = () => {
+                const term = document.getElementById('cryptoSearch').value.toUpperCase();
+                const filtered = opportunities.filter(o => {
+                    const matchesSearch = term === "" || o.symbol.includes(term);
+                    const matchesTab = currentMarketTab === "ALL" || o.symbol.endsWith(currentMarketTab);
+                    return matchesSearch && matchesTab;
                 });
 
-            const bearish = filtered
-                .filter(o => (o.score || 0) < 50 && currentBearishRatingTab.includes(o.institutionalRating || 'B'))
-                .sort((a, b) => {
-                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
-                    const rA = rank[a.institutionalRating] || 4;
-                    const rB = rank[b.institutionalRating] || 4;
-                    if (rA !== rB) return rA - rB;
-                    return (a.score || 0) - (b.score || 0);
-                });
+                const bullish = filtered
+                    .filter(o => {
+                        const ratingArr = currentBullishRatingTab.split(',');
+                        const itemRating = o.institutionalRating || 'B';
+                        const matchesRating = ratingArr.includes(itemRating);
+                        const matchesMode = currentBullishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                        return (o.score || 0) >= 50 && matchesRating && matchesMode;
+                    })
+                    .sort((a, b) => {
+                        const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                        const rA = rank[a.institutionalRating] || 4;
+                        const rB = rank[b.institutionalRating] || 4;
+                        if (rA !== rB) return rA - rB;
+                        return (b.score || 0) - (a.score || 0);
+                    });
 
-            renderToTbody(document.querySelector('#bullishTable tbody'), bullish);
-            renderToTbody(document.querySelector('#bearishTable tbody'), bearish);
+                const bearish = filtered
+                    .filter(o => {
+                        const ratingArr = currentBearishRatingTab.split(',');
+                        const itemRating = o.institutionalRating || 'B';
+                        const matchesRating = ratingArr.includes(itemRating);
+                        const matchesMode = currentBearishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                        return (o.score || 0) < 50 && matchesRating && matchesMode;
+                    })
+                    .sort((a, b) => {
+                        const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                        const rA = rank[a.institutionalRating] || 4;
+                        const rB = rank[b.institutionalRating] || 4;
+                        if (rA !== rB) return rA - rB;
+                        return (a.score || 0) - (b.score || 0);
+                    });
+
+                document.getElementById('bullishCountBadge').innerText = `TOPLAM: ${bullish.length}`;
+                document.getElementById('bearishCountBadge').innerText = `TOPLAM: ${bearish.length}`;
+
+                // Akıllı Genişleme: 10 vs Tümü
+                const bDisplay = bullishExpanded ? bullish : bullish.slice(0, 10);
+                const dDisplay = bearishExpanded ? bearish : bearish.slice(0, 10);
+
+                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay);
+                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay);
+                
+                // Buton textlerini güncelle
+                document.getElementById('bullishExpandBtn').innerText = bullishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bullish.length})`;
+                document.getElementById('bearishExpandBtn').innerText = bearishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bearish.length})`;
+            };
+
+            if (immediate) {
+                doRender();
+            } else {
+                renderTimeout = setTimeout(doRender, 200);
+            }
         }
 
 
@@ -379,10 +526,13 @@
                              <div class="progress mt-1" style="height:2px; width:40px;"><div class="progress-bar ${scoreColor}" style="width:${item.score || 0}%"></div></div>
                         </td>
                         <td>
-                            <span class="badge ${getRatingColor(item.institutionalRating)}" title="${getRatingDescription(item.institutionalRating)}">${item.institutionalRating || 'B'}</span>
+                            <div class="badge ${getRatingColor(item.institutionalRating)}" title="${getRatingDescription(item.institutionalRating)}">${item.institutionalRating || 'B'}</div>
                         </td>
                         <td>
-                            <small class="text-white">${renderPatterns(item.detectedPatterns)}</small>
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="fas ${item.score >= 50 ? 'fa-arrow-trend-up text-success' : 'fa-arrow-trend-down text-danger'} h5 mb-0" style="cursor:help;" title="AI BEKLENTİSİ: ${item.rationale}"></i>
+                                <small class="text-white">${renderPatterns(item.detectedPatterns)}</small>
+                            </div>
                         </td>
                         <td>
                              <div class="d-flex gap-1" style="font-size: 0.65rem;">
@@ -400,13 +550,33 @@
                              <div class="badge badge-dark border border-secondary">${item.execType || 'WAIT'}</div>
                         </td>
                         <td>
-                            <a href="/TradingBot/Portfolio?symbol=${item.symbol}" class="btn btn-xs btn-outline-warning">Trade</a>
+                            <button onclick="automateTrade(event, '${item.symbol}')" class="btn btn-xs btn-outline-success">Quantum Execute</button>
                         </td>
                     </tr>
                 `;
             });
             if (html === '') html = '<tr><td colspan="9" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
             tbody.innerHTML = html;
+        }
+
+        function automateTrade(event, symbol) {
+            event.stopPropagation(); // Modalın açılmasını engelle
+            if(!confirm(symbol + ' için 3-stage Kademeli Giriş (Ladder) başlatılsın mı?')) return;
+            
+            fetch('/TradingBot/AutoTrade', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: symbol })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    alert('Kuantum Başlatıldı: ' + symbol + '. Kademeli emirler cüzdanınıza iletildi.');
+                    window.location.href = '/TradingBot/Portfolio';
+                } else {
+                    alert('Hata: ' + data.error);
+                }
+            });
         }
 
         function formatPrice(p, quote) { 
@@ -433,6 +603,28 @@
                 document.querySelectorAll('#marketTabs .nav-link').forEach(l => l.classList.remove('active'));
                 link.classList.add('active');
                 currentMarketTab = link.dataset.market;
+                renderTables();
+            });
+        });
+
+        // BULLISH MODE TABS
+        document.querySelectorAll('#bullishModeTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bullishModeTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBullishMode = link.dataset.mode;
+                renderTables();
+            });
+        });
+
+        // BEARISH MODE TABS
+        document.querySelectorAll('#bearishModeTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bearishModeTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBearishMode = link.dataset.mode;
                 renderTables();
             });
         });
@@ -472,7 +664,11 @@
                     <div class="row align-items-center mb-4">
                         <div class="col-md-8">
                              <h4 class="text-warning mb-0"><i class="fas fa-microchip mr-2"></i>AI Analiz ve Kanıt Merkezi</h4>
-                             <p class="text-muted small">Gerçek Zamanlı Kuantitatif ve Bayesyen Matris Değerlendirmesi</p>
+                             <div class="mt-2 p-2 rounded bg-dark border border-secondary" style="background: rgba(255,193,7,0.05);">
+                                 <i class="fas ${item.score >= 50 ? 'fa-arrow-trend-up text-success' : 'fa-arrow-trend-down text-danger'} mr-2"></i>
+                                 <b class="${item.score >= 50 ? 'text-success' : 'text-danger'}">${item.score >= 50 ? 'YÜKSELİŞ BEKLENTİSİ' : 'DÜŞÜŞ BEKLENTİSİ'}</b>
+                                 <p class="text-light mb-0 mt-1 small"><i class="fas fa-quote-left mr-1 opacity-50"></i>${item.rationale}</p>
+                             </div>
                         </div>
                         <div class="col-md-4 text-right">
                              <div class="badge badge-lg bg-warning text-dark shadow-sm" style="font-size: 1.5rem; padding: 10px 20px;">
@@ -513,7 +709,7 @@
                                 <h6 class="text-warning fw-bold mb-3 border-bottom border-secondary pb-2"><i class="fas fa-crosshairs mr-2"></i>İCRA STRATEJİSİ VE RİSK</h6>
                                 <div class="mb-3">
                                     <div class="small text-muted" title="Kasanızın risk durumuna göre almanız gereken coin miktarı.">Önerilen Miktar (Sizing) <i class="fas fa-info-circle small text-muted"></i>:</div>
-                                    <div class="h5 mb-1 text-white">${(item.quantity || 0).toFixed(4)} <small class="text-warning">Units</small></div>
+                                    <div class="h5 mb-1 text-white">${(item.quantity || 0).toFixed(4)} <small class="text-warning">Adet</small></div>
                                     <div class="badge bg-dark border border-warning text-warning" title="Sermayenizin yüzde kaçını bu işleme ayırmanız gerektiğini söyleyen matematiksel model.">Kelly: ${((item.kelly || 0) * 100).toFixed(1)}% (Optimal f)</div>
                                 </div>
                                 <div class="row">
@@ -527,13 +723,13 @@
                                     </div>
                                 </div>
                                 <div class="mt-3 p-2 border border-secondary rounded bg-dark small">
-                                    <i class="fas fa-route mr-1 text-info"></i> İcra Tipi: <span class="badge ${(item.execType || 'MARKET') === 'MARKET' ? 'bg-danger' : 'bg-primary'}">${item.execType || 'MARKET'}</span>
+                                    <i class="fas fa-route mr-1 text-info"></i> İcra Tipi: <span class="badge ${(item.execType || 'MARKET') === 'MARKET' ? 'bg-danger' : 'bg-primary'}">${item.execType === 'MARKET' ? 'PİYASA' : (item.execType === 'LIMIT' ? 'LİMİT' : 'BEKLE')}</span>
                                     <span class="ml-2 text-muted" title="Kriptonun fiyata oranla oynaklığı (Volatilite).">nATR: ${item.nATR || 0}% <i class="fas fa-info-circle small text-muted"></i></span>
                                 </div>
                                 <div class="mt-2 p-2 border border-info rounded bg-dark small">
                                     <h6 class="text-info border-bottom border-secondary pb-1 small fw-bold">KURUMSAL VERİLER</h6>
-                                    <div class="d-flex justify-content-between"><span>Ichimoku Cloud:</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'ABOVE CLOUD' : 'BELOW CLOUD'}</b></div>
-                                    <div class="d-flex justify-content-between"><span>Pivot (Daily):</span> <b>${formatPrice(item.pivot || 0, quote)}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu:</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Pivot (Günlük):</span> <b>${formatPrice(item.pivot || 0, quote)}</b></div>
                                     <div class="d-flex justify-content-between"><span>S1 / R1:</span> <b>${formatPrice(item.s1 || 0, quote)} / ${formatPrice(item.r1 || 0, quote)}</b></div>
                                 </div>
                             </div>
@@ -571,6 +767,43 @@
                 if (p === 'Shooting Star') return `<i class="fas fa-meteor text-danger" title="Ters Çekiç: Fiyatın tepede yorulduğunu ve satış baskısının başladığını gösteren zirveden dönüş sinyali."></i>`;
                 return `<span title="Teknik Formasyon Algılandı">${p}</span>`;
             }).join(' ');
+        }
+
+        function toggleBullishExpand(e) {
+            if (e) e.stopPropagation();
+            bullishExpanded = !bullishExpanded;
+            renderTables(true);
+        }
+
+        function toggleBearishExpand(e) {
+            if (e) e.stopPropagation();
+            bearishExpanded = !bearishExpanded;
+            renderTables(true);
+        }
+
+        function toggleMainSection(sectionId) {
+            const containers = document.querySelectorAll('.section-container');
+            const target = document.getElementById('section-' + sectionId);
+
+            if (!target) return;
+
+            containers.forEach(container => {
+                if (container.id === 'section-' + sectionId) {
+                    container.classList.remove('section-collapsed');
+                } else {
+                    container.classList.add('section-collapsed');
+                }
+            });
+            
+            // Interaction Feedback
+            if (sectionId !== 'console') {
+                 window.scrollTo({
+                    top: target.offsetTop - 100,
+                    behavior: 'smooth'
+                });
+            }
+            
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 600);
         }
     </script>
 }
