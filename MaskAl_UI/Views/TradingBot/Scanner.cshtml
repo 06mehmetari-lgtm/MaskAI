@@ -75,10 +75,16 @@
     <div class="col-xl-6">
         <div class="card scanner-card card-success card-outline">
             <div class="card-header bg-transparent border-0 pb-0">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-2">
                     <h3 class="card-title text-success fw-bold small text-uppercase"><i class="fas fa-chart-line me-2"></i>Yükselecek Potansiyel Kriptolar</h3>
                     <span class="badge bg-success" id="bullishCountBadge">Toplam: 0</span>
                 </div>
+                <!-- LEVEL 1: MODE TABS -->
+                <ul class="nav nav-pills bg-dark px-2 py-1 mx-3 mb-2 border border-secondary rounded" id="bullishModeTabs" style="width: fit-content;">
+                    <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                </ul>
+                <!-- LEVEL 2: RATING TABS -->
                 <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
                     <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
                     <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
@@ -117,10 +123,16 @@
     <div class="col-xl-6">
         <div class="card scanner-card card-danger card-outline">
             <div class="card-header bg-transparent border-0 pb-0">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-2">
                     <h3 class="card-title text-danger fw-bold small text-uppercase"><i class="fas fa-chart-area me-2"></i>Düşecek Potansiyel Kriptolar</h3>
                     <span class="badge bg-danger" id="bearishCountBadge">Toplam: 0</span>
                 </div>
+                <!-- LEVEL 1: MODE TABS -->
+                <ul class="nav nav-pills bg-dark px-2 py-1 mx-3 mb-2 border border-secondary rounded" id="bearishModeTabs" style="width: fit-content;">
+                    <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="GENEL">GENEL TARAMA</a></li>
+                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-warning" href="#" data-mode="FORMASYON"><i class="fas fa-shapes me-1"></i>FORMASYONLAR</a></li>
+                </ul>
+                <!-- LEVEL 2: RATING TABS -->
                 <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
                     <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="AAA,AA,A,B,C">TÜMÜ</a></li>
                     <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="AAA,AA">ELITE (AAA/AA)</a></li>
@@ -182,6 +194,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
         let currentMarketTab = "ALL";
+        let currentBullishMode = "GENEL";
+        let currentBearishMode = "GENEL";
         let currentBullishRatingTab = "AAA,AA,A,B,C";
         let currentBearishRatingTab = "AAA,AA,A,B,C";
         let opportunities = [];
@@ -331,7 +345,9 @@
                 .filter(o => {
                     const ratingArr = currentBullishRatingTab.split(',');
                     const itemRating = o.institutionalRating || 'B';
-                    return (o.score || 0) >= 50 && ratingArr.includes(itemRating);
+                    const matchesRating = ratingArr.includes(itemRating);
+                    const matchesMode = currentBullishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                    return (o.score || 0) >= 50 && matchesRating && matchesMode;
                 })
                 .sort((a, b) => {
                     const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
@@ -345,7 +361,9 @@
                 .filter(o => {
                     const ratingArr = currentBearishRatingTab.split(',');
                     const itemRating = o.institutionalRating || 'B';
-                    return (o.score || 0) < 50 && ratingArr.includes(itemRating);
+                    const matchesRating = ratingArr.includes(itemRating);
+                    const matchesMode = currentBearishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                    return (o.score || 0) < 50 && matchesRating && matchesMode;
                 })
                 .sort((a, b) => {
                     const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
@@ -441,6 +459,28 @@
                 document.querySelectorAll('#marketTabs .nav-link').forEach(l => l.classList.remove('active'));
                 link.classList.add('active');
                 currentMarketTab = link.dataset.market;
+                renderTables();
+            });
+        });
+
+        // BULLISH MODE TABS
+        document.querySelectorAll('#bullishModeTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bullishModeTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBullishMode = link.dataset.mode;
+                renderTables();
+            });
+        });
+
+        // BEARISH MODE TABS
+        document.querySelectorAll('#bearishModeTabs .nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('#bearishModeTabs .nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                currentBearishMode = link.dataset.mode;
                 renderTables();
             });
         });
