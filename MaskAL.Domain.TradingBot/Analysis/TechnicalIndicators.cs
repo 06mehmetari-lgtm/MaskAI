@@ -355,4 +355,195 @@ public static class TechnicalIndicators
 
         return Math.Round((stdDev / avg) * 100, 2);
     }
+    /// <summary>
+    /// Durbin-Watson Testi (Otokorelasyon ölçer - 2.0 idealdir)
+    /// </summary>
+    public static decimal CalculateDurbinWatson(List<decimal> values)
+    {
+        if (values.Count < 10) return 2;
+        
+        decimal numerator = 0;
+        decimal denominator = 0;
+        
+        // Artıkları (residuals) hesapla (Basitçe farklar üzerinden)
+        var residuals = new List<decimal>();
+        for (int i = 1; i < values.Count; i++) residuals.Add(values[i] - values[i - 1]);
+
+        for (int i = 1; i < residuals.Count; i++)
+        {
+            numerator += (residuals[i] - residuals[i - 1]) * (residuals[i] - residuals[i - 1]);
+        }
+        
+        denominator = residuals.Sum(r => r * r);
+        
+        if (denominator == 0) return 2;
+        return Math.Round(numerator / denominator, 2);
+    }
+
+    /// <summary>
+    /// Kelly Kriteri (Sermaye Oranı Hesaplama)
+    /// f* = (p * b - q) / b
+    /// p: Galibiyet olasılığı, b: Kar/Zarar oranı, q: Mağlubiyet olasılığı
+    /// </summary>
+    public static decimal CalculateKelly(decimal winProb, decimal winLossRatio)
+    {
+        if (winLossRatio <= 0) return 0;
+        decimal p = Math.Clamp(winProb, 0, 1);
+        decimal q = 1 - p;
+        decimal b = winLossRatio;
+        
+        decimal f = (b * p - q) / b;
+        return Math.Clamp(f, 0, 1);
+    }
+
+    /// <summary>
+    /// Optimal f (Ralph Vince - Terminal Refah Maksimizasyonu)
+    /// </summary>
+    public static decimal CalculateOptimalF(decimal kelly)
+    {
+        // Profesyonel yönetimde Kelly'nin %20-30'u önerilir
+        return Math.Round(kelly * 0.25m, 4);
+    }
+
+    /// <summary>
+    /// Mahalanobis Uzaklığı (Multivariate Outlier Detection) - Basitleştirilmiş
+    /// </summary>
+    /// <summary>
+    /// Ichimoku Cloud (Tenkan-sen, Kijun-sen, Senkou A, Senkou B, Chikou)
+    /// </summary>
+    public static (decimal tenkan, decimal kijun, decimal senkouA, decimal senkouB, decimal chikou) CalculateIchimoku(List<Models.Kline> klines)
+    {
+        if (klines.Count < 52) return (0, 0, 0, 0, 0);
+
+        // Tenkan-sen (9-period: high+low / 2)
+        var p9 = klines.TakeLast(9).ToList();
+        decimal tenkan = (p9.Max(k => k.High) + p9.Min(k => k.Low)) / 2;
+
+        // Kijun-sen (26-period: high+low / 2)
+        var p26 = klines.TakeLast(26).ToList();
+        decimal kijun = (p26.Max(k => k.High) + p26.Min(k => k.Low)) / 2;
+
+        // Senkou Span A (Average of Tenkan and Kijun, plotted 26 periods ahead)
+        decimal senkouA = (tenkan + kijun) / 2;
+
+        // Senkou Span B (52-period: high+low / 2, plotted 26 periods ahead)
+        var p52 = klines.TakeLast(52).ToList();
+        decimal senkouB = (p52.Max(k => k.High) + p52.Min(k => k.Low)) / 2;
+
+        // Chikou Span (Current close, plotted 26 periods behind)
+        decimal chikou = klines.Last().Close;
+
+        return (Math.Round(tenkan, 4), Math.Round(kijun, 4), Math.Round(senkouA, 4), Math.Round(senkouB, 4), Math.Round(chikou, 4));
+    }
+
+    /// <summary>
+    /// Fibonacci Retracement Levels
+    /// </summary>
+    public static Dictionary<string, decimal> CalculateFibonacci(List<decimal> prices)
+    {
+        if (prices.Count < 50) return new Dictionary<string, decimal>();
+        
+        decimal high = prices.Max();
+        decimal low = prices.Min();
+        decimal diff = high - low;
+
+        return new Dictionary<string, decimal>
+        {
+            { "0.0", high },
+            { "23.6", high - (diff * 0.236m) },
+            { "38.2", high - (diff * 0.382m) },
+            { "50.0", high - (diff * 0.500m) },
+            { "61.8", high - (diff * 0.618m) },
+            { "78.6", high - (diff * 0.786m) },
+            { "100.0", low }
+        };
+    }
+
+    /// <summary>
+    /// Pivot Points (Classic)
+    /// </summary>
+    public static (decimal P, decimal S1, decimal R1, decimal S2, decimal R2) CalculatePivotPoints(Models.Kline prevDay)
+    {
+        decimal p = (prevDay.High + prevDay.Low + prevDay.Close) / 3;
+        decimal r1 = (2 * p) - prevDay.Low;
+        decimal s1 = (2 * p) - prevDay.High;
+        decimal r2 = p + (prevDay.High - prevDay.Low);
+        decimal s2 = p - (prevDay.High - prevDay.Low);
+
+        return (Math.Round(p, 4), Math.Round(s1, 4), Math.Round(r1, 4), Math.Round(s2, 4), Math.Round(r2, 4));
+    }
+
+    /// <summary>
+    /// CCI (Commodity Channel Index)
+    /// </summary>
+    public static decimal CalculateCCI(List<Models.Kline> klines, int period = 20)
+    {
+        if (klines.Count < period) return 0;
+
+        var tps = klines.TakeLast(period).Select(k => (k.High + k.Low + k.Close) / 3).ToList();
+        decimal smaTp = tps.Average();
+        decimal meanDeviation = tps.Select(tp => Math.Abs(tp - smaTp)).Average();
+
+        if (meanDeviation == 0) return 0;
+        decimal cci = (tps.Last() - smaTp) / (0.015m * meanDeviation);
+        return Math.Round(cci, 2);
+    }
+
+    /// <summary>
+    /// Mumluk Formasyon Motoru (Candlestick Pattern Engine)
+    /// </summary>
+    public static List<string> DetectPatterns(List<Models.Kline> klines)
+    {
+        var patterns = new List<string>();
+        if (klines.Count < 3) return patterns;
+
+        var current = klines.Last();
+        var prev = klines[klines.Count - 2];
+        var prev2 = klines[klines.Count - 3];
+
+        decimal body = Math.Abs(current.Open - current.Close);
+        decimal range = current.High - current.Low;
+        if (range == 0) return patterns;
+
+        decimal upperShadow = current.High - Math.Max(current.Open, current.Close);
+        decimal lowerShadow = Math.Min(current.Open, current.Close) - current.Low;
+
+        // 1. Hammer / Hanging Man
+        if (lowerShadow >= 2 * body && upperShadow <= 0.1m * body)
+        {
+            patterns.Add("Hammer");
+        }
+
+        // 2. Shooting Star / Inverted Hammer
+        if (upperShadow >= 2 * body && lowerShadow <= 0.1m * body)
+        {
+            patterns.Add("ShootingStar");
+        }
+
+        // 3. Doji
+        if (body <= 0.1m * range)
+        {
+            patterns.Add("Doji");
+        }
+
+        // 4. Engulfing
+        if (current.Close > current.Open && prev.Close < prev.Open && 
+            current.Open < prev.Close && current.Close > prev.Open)
+        {
+            patterns.Add("BullishEngulfing");
+        }
+        else if (current.Close < current.Open && prev.Close > prev.Open && 
+                 current.Open > prev.Close && current.Close < prev.Open)
+        {
+            patterns.Add("BearishEngulfing");
+        }
+
+        // 5. Morning Star (Sadeleştirilmiş)
+        if (prev2.Close < prev2.Open && body < 0.2m * Math.Abs(prev2.Open - prev2.Close) && current.Close > current.Open && current.Close > (prev2.Open + prev2.Close) / 2)
+        {
+            patterns.Add("MorningStar");
+        }
+
+        return patterns;
+    }
 }

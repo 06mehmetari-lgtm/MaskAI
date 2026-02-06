@@ -72,10 +72,15 @@ public class CoinAnalyzer
                                       Math.Max(1, analysis.Score4h));
             analysis.Score = (decimal)Math.Pow(product, 1.0 / 4.0);
 
-            // 4. TREND & RATIONALE
+            // 4. TREND & RATIONALE (Kalman Smoothed)
             var closes1h = k1h.Select(k => k.Close).ToList();
-            var slope1h = TechnicalIndicators.CalculateRegressionSlope(closes1h);
-            var r2_1h = TechnicalIndicators.CalculateR2(closes1h);
+            
+            // Apply Kalman Filtering for noise reduction
+            var kalman = new KalmanFilter(q: 0.0001m, r: 0.01m);
+            var smoothedCloses = closes1h.Select(p => kalman.Update(p)).ToList();
+
+            var slope1h = TechnicalIndicators.CalculateRegressionSlope(smoothedCloses);
+            var r2_1h = TechnicalIndicators.CalculateR2(smoothedCloses);
             
             analysis.ZScore = TechnicalIndicators.CalculateRobustZScore(closes1h);
             analysis.RegressionSlope = slope1h;
@@ -85,6 +90,9 @@ public class CoinAnalyzer
 
             // 5. ADAPTIVE TARGETS (Smart Decision)
             var atr = TechnicalIndicators.CalculateATR(k1h);
+            analysis.ATR = atr;
+            analysis.nATR = analysis.CurrentPrice > 0 ? (atr / analysis.CurrentPrice) * 100 : 0;
+            
             var (upper, middle, lower) = TechnicalIndicators.CalculateBollingerBands(closes1h);
             decimal bbWidth = middle > 0 ? (upper - lower) / middle : 0;
             
@@ -107,29 +115,76 @@ public class CoinAnalyzer
             analysis.StopLoss = analysis.CurrentPrice - (k1 * atr);
             analysis.TakeProfit = analysis.CurrentPrice + (k2 * atr);
 
-            analysis.StopLoss = analysis.CurrentPrice - (k1 * atr);
-            analysis.TakeProfit = analysis.CurrentPrice + (k2 * atr);
-
-            // 6. SMART STOP & TRAILING (Risk Management)
-            analysis.BreakEvenStop = analysis.CurrentPrice + (0.2m * atr);
-            analysis.TrailingStop = analysis.CurrentPrice - (1.5m * atr); // Initial trailing floor
+            // 6. EXPECTED VALUE & KELLY (Capital Allocation)
+            decimal riskPerUnit = Math.Abs(analysis.CurrentPrice - analysis.StopLoss);
+            decimal rewardPerUnit = Math.Abs(analysis.TakeProfit - analysis.CurrentPrice);
+            decimal payoffRatio = riskPerUnit > 0 ? rewardPerUnit / riskPerUnit : 0;
             
-            // Profit Ladder (+1%, +2%, +3%, +4%, +5% approximations)
+            // Probability estimation based on AI Score (Naif model)
+            decimal pWin = analysis.Score / 100.0m;
+            decimal pLose = 1 - pWin;
+            
+            analysis.ExpectedValue = (pWin * rewardPerUnit) - (pLose * riskPerUnit);
+            analysis.KellyFraction = TechnicalIndicators.CalculateKelly(pWin, payoffRatio);
+            analysis.OptimalF = TechnicalIndicators.CalculateOptimalF(analysis.KellyFraction);
+            analysis.DivergenceScore = CalculateDivergenceScore(klines: k1h);
+            analysis.DurbinWatson = TechnicalIndicators.CalculateDurbinWatson(closes1h);
+
+            // 6.5. INSTITUTIONAL INDICATORS (Ichimoku + Patterns + Pivots)
+            var (tenkan, kijun, senA, senB, chikou) = TechnicalIndicators.CalculateIchimoku(k1h);
+            analysis.IchimokuTenkan = tenkan;
+            analysis.IchimokuKijun = kijun;
+            analysis.IchimokuSenkouA = senA;
+            analysis.IchimokuSenkouB = senB;
+            analysis.IsAboveCloud = analysis.CurrentPrice > senA && analysis.CurrentPrice > senB;
+
+            analysis.DetectedPatterns = TechnicalIndicators.DetectPatterns(k1h);
+            
+            // Fibonacci & Pivots
+            var fibs = TechnicalIndicators.CalculateFibonacci(closes1h);
+            var (p, s1, r1, s2, r2) = TechnicalIndicators.CalculatePivotPoints(k1h.Last());
+            analysis.PivotPoint = p;
+            analysis.Support1 = s1;
+            analysis.Resistance1 = r1;
+
+            // 6.6. INSTITUTIONAL RATING (AAA-C)
+            analysis.InstitutionalRating = CalculateRating(analysis);
+            // Rule: R_cash = 100 USDT risk per trade
+            decimal cashToRisk = 100m; 
+            if (riskPerUnit > 0)
+            {
+                analysis.RecommendedQuantity = cashToRisk / riskPerUnit;
+            }
+
+            // 6b. EXECUTION LOGO (Smart Routing)
+            if (depth.Asks.Any() && depth.Bids.Any())
+            {
+                decimal bestBid = depth.Bids.First().Price;
+                decimal bestAsk = depth.Asks.First().Price;
+                decimal spreadPercent = (bestAsk - bestBid) / ((bestBid + bestAsk) / 2) * 100;
+                analysis.ExecutionType = spreadPercent <= 0.1m ? "MARKET" : "LIMIT";
+            }
+
+            // 7. SMART STOP & TRAILING (Risk Management)
+            analysis.BreakEvenStop = analysis.CurrentPrice + (0.2m * atr);
+            analysis.TrailingStop = analysis.CurrentPrice - (1.5m * atr); 
+            
+            // Profit Ladder 
             for (int i = 1; i <= 5; i++)
             {
                 analysis.ProfitLadder.Add(analysis.CurrentPrice * (1 + (i * 0.01m)));
             }
 
-            // 7. INSTITUTIONAL METRICS (Placeholders for Phase 15)
-            analysis.WhaleTransfers = new Random().Next(0, 5); // Simulated On-Chain Activity
-            analysis.SentimentScore = (decimal)(new Random().NextDouble() * 100); // Simulated Social Sentiment
+            // 8. INSTITUTIONAL METRICS (Placeholders for Phase 15)
+            analysis.WhaleTransfers = new Random().Next(0, 5);
+            analysis.SentimentScore = (decimal)(new Random().NextDouble() * 100);
 
-            // 8. SHADOW TRADING (Phase 16)
+            // 9. SHADOW TRADING (Phase 16)
             if (analysis.Score > 80)
             {
                 analysis.IsShadowTradeActive = true;
                 analysis.ShadowEntryPrice = analysis.CurrentPrice;
-                analysis.ShadowPnL = 0; // Starts at zero
+                analysis.ShadowPnL = 0;
             }
 
             GenerateRationale(analysis, r2_1h, imbalance, k1h);
@@ -173,16 +228,35 @@ public class CoinAnalyzer
         // 6. Orderbook Depth (0-1)
         decimal depthScore = Math.Clamp((imbalance + 1) / 2.0m, 0, 1); // -1..1 -> 0..1
 
-        // WEIGHTED CALCULATION
-        // Z: 25%, Reg: 20%, EMA: 15%, Mom: 15%, Vol: 15%, Depth: 10%
-        decimal score = (zScoreNorm * 0.25m) + 
-                        (regScore * 0.20m) + 
-                        (emaScore * 0.15m) + 
-                        (rsiScore * 0.15m) + 
-                        (volScore * 0.15m) + 
-                        (depthScore * 0.10m);
+        // 7. Ichimoku & Patterns (Institutional context)
+        var ichi = TechnicalIndicators.CalculateIchimoku(klines);
+        decimal ichiScore = (klines.Last().Close > ichi.senkouA && klines.Last().Close > ichi.senkouB) ? 1.0m : 
+                           (klines.Last().Close > ichi.senkouA || klines.Last().Close > ichi.senkouB ? 0.5m : 0.0m);
+        
+        var pats = TechnicalIndicators.DetectPatterns(klines);
+        decimal patScore = pats.Any(p => p.Contains("Bullish")) ? 1.0m : (pats.Contains("Doji") ? 0.5m : 0.2m);
+
+        // WEIGHTED CALCULATION (Refined for Phase 17)
+        // Z: 20%, Reg: 15%, EMA: 10%, Mom: 10%, Vol: 10%, Depth: 10%, Ichimoku: 15%, Patterns: 10%
+        decimal score = (zScoreNorm * 0.20m) + 
+                        (regScore * 0.15m) + 
+                        (emaScore * 0.10m) + 
+                        (rsiScore * 0.10m) + 
+                        (volScore * 0.10m) + 
+                        (depthScore * 0.10m) +
+                        (ichiScore * 0.15m) +
+                        (patScore * 0.10m);
 
         return Math.Round(score * 100, 2);
+    }
+
+    private string CalculateRating(CoinAnalysis a)
+    {
+        if (a.Score >= 85 && a.R2 >= 0.75m && a.ExpectedValue > 0 && a.IsAboveCloud) return "AAA";
+        if (a.Score >= 75 && a.R2 >= 0.60m) return "AA";
+        if (a.Score >= 65) return "A";
+        if (a.Score >= 50) return "B";
+        return "C";
     }
 
     private void GenerateRationale(CoinAnalysis a, decimal r2, decimal imbalance, List<Kline> klines)
@@ -209,7 +283,10 @@ public class CoinAnalyzer
         else if (imbalance < -0.3m) { reasons.Add("Satıcı Baskısı (Sell-Wall)"); audit.Add($"Imbalance ({imbalance:F2}) < -0.3: Satış emirleri yoğunluğu."); }
 
         // 5. Elite Durumlar
-        if (a.Score > 85) reasons.Add("ELITE: Quantum Matrix Pattern");
+        if (a.InstitutionalRating == "AAA") reasons.Add("INSTITUTIONAL AAA RATING");
+        if (a.IsAboveCloud) reasons.Add("Kumo Breakout (Kuantum Geçişi)");
+        if (a.DetectedPatterns.Any()) reasons.Add($"{a.DetectedPatterns.First()} Formasyonu");
+        if (a.Score > 85) reasons.Add("Quantum Matrix Pattern");
         if (a.IsLowVolatilitySignal) reasons.Add("Düşük Volatilite Sıkışması");
 
         if (!reasons.Any()) reasons.Add("Stabil Piyasa Koşulları");
@@ -220,12 +297,49 @@ public class CoinAnalyzer
         a.AuditLog = System.Text.Json.JsonSerializer.Serialize(new {
             symbol = a.Symbol,
             score = a.Score,
-            metrics = new { zScore = a.ZScore, r2 = a.R2, rvol = rvol, imbalance = imbalance, whaleCount = a.WhaleTransfers, sentiment = a.SentimentScore, score4h = a.Score4h },
+            metrics = new { 
+                zScore = a.ZScore, 
+                r2 = a.R2, 
+                rvol = rvol, 
+                imbalance = imbalance, 
+                whaleCount = a.WhaleTransfers, 
+                sentiment = a.SentimentScore, 
+                score4h = a.Score4h,
+                ev = a.ExpectedValue,
+                kelly = a.KellyFraction,
+                divScore = a.DivergenceScore,
+                dw = a.DurbinWatson
+            },
             evidence = audit,
             timestamp = DateTime.UtcNow
         });
         
-        // Final Filter
-        a.PassesFilters = a.Score >= 75 && a.R2 >= 0.50m;
+        // Final Filter (ULTRA STRICT)
+        a.PassesFilters = a.Score >= 75 && a.R2 >= 0.60m && a.ExpectedValue > 0 && (a.InstitutionalRating == "AAA" || a.InstitutionalRating == "AA");
+    }
+
+    private decimal CalculateDivergenceScore(List<Kline> klines)
+    {
+        if (klines.Count < 20) return 0;
+        
+        var prices = klines.TakeLast(20).ToList();
+        var closes = prices.Select(k => k.Close).ToList();
+        
+        // Find local lows/peaks in last 20
+        decimal pLowOld = klines.Take(10).Min(k => k.Low);
+        decimal pLowNew = klines.TakeLast(10).Min(k => k.Low);
+        
+        var rsiFull = TechnicalIndicators.CalculateRSI(closes, 14);
+        var rsiOld = TechnicalIndicators.CalculateRSI(closes.Take(10).ToList(), 7); // Rough proxy
+        var rsiNew = TechnicalIndicators.CalculateRSI(closes.TakeLast(10).ToList(), 7); 
+
+        // Bullish Divergence: Price Lower Low, RSI Higher Low
+        if (pLowNew < pLowOld && rsiNew > rsiOld)
+        {
+            decimal priceDiffRatio = Math.Abs((pLowNew - pLowOld) / pLowOld);
+            return priceDiffRatio * (rsiNew - rsiOld) * 100;
+        }
+        
+        return 0;
     }
 }
