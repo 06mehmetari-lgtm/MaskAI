@@ -307,7 +307,9 @@
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.results) {
-                    data.results.forEach(addOrUpdateOpportunity);
+                    // Sayfa açılışında verileri anında (saliselik) yüklemek için direkt atama ve render
+                    opportunities = data.results;
+                    renderTables(true); // TRUE: Throttle'ı atla, anında bas.
                 }
             });
         }
@@ -332,49 +334,61 @@
             }
         }
 
-        function renderTables() {
-            const term = document.getElementById('cryptoSearch').value.toUpperCase();
+        function renderTables(immediate = false) {
+            if (renderTimeout) clearTimeout(renderTimeout);
             
-            const filtered = opportunities.filter(o => {
-                const matchesSearch = term === "" || o.symbol.includes(term);
-                const matchesTab = currentMarketTab === "ALL" || o.symbol.endsWith(currentMarketTab);
-                return matchesSearch && matchesTab;
-            });
-
-            const bullish = filtered
-                .filter(o => {
-                    const ratingArr = currentBullishRatingTab.split(',');
-                    const itemRating = o.institutionalRating || 'B';
-                    const matchesRating = ratingArr.includes(itemRating);
-                    const matchesMode = currentBullishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
-                    return (o.score || 0) >= 50 && matchesRating && matchesMode;
-                })
-                .sort((a, b) => {
-                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
-                    const rA = rank[a.institutionalRating] || 4;
-                    const rB = rank[b.institutionalRating] || 4;
-                    if (rA !== rB) return rA - rB;
-                    return (b.score || 0) - (a.score || 0);
+            const doRender = () => {
+                const term = document.getElementById('cryptoSearch').value.toUpperCase();
+                const filtered = opportunities.filter(o => {
+                    const matchesSearch = term === "" || o.symbol.includes(term);
+                    const matchesTab = currentMarketTab === "ALL" || o.symbol.endsWith(currentMarketTab);
+                    return matchesSearch && matchesTab;
                 });
 
-            const bearish = filtered
-                .filter(o => {
-                    const ratingArr = currentBearishRatingTab.split(',');
-                    const itemRating = o.institutionalRating || 'B';
-                    const matchesRating = ratingArr.includes(itemRating);
-                    const matchesMode = currentBearishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
-                    return (o.score || 0) < 50 && matchesRating && matchesMode;
-                })
-                .sort((a, b) => {
-                    const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
-                    const rA = rank[a.institutionalRating] || 4;
-                    const rB = rank[b.institutionalRating] || 4;
-                    if (rA !== rB) return rA - rB;
-                    return (a.score || 0) - (b.score || 0);
-                });
+                const bullish = filtered
+                    .filter(o => {
+                        const ratingArr = currentBullishRatingTab.split(',');
+                        const itemRating = o.institutionalRating || 'B';
+                        const matchesRating = ratingArr.includes(itemRating);
+                        const matchesMode = currentBullishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                        return (o.score || 0) >= 50 && matchesRating && matchesMode;
+                    })
+                    .sort((a, b) => {
+                        const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                        const rA = rank[a.institutionalRating] || 4;
+                        const rB = rank[b.institutionalRating] || 4;
+                        if (rA !== rB) return rA - rB;
+                        return (b.score || 0) - (a.score || 0);
+                    });
 
-            renderToTbody(document.querySelector('#bullishTable tbody'), bullish);
-            renderToTbody(document.querySelector('#bearishTable tbody'), bearish);
+                const bearish = filtered
+                    .filter(o => {
+                        const ratingArr = currentBearishRatingTab.split(',');
+                        const itemRating = o.institutionalRating || 'B';
+                        const matchesRating = ratingArr.includes(itemRating);
+                        const matchesMode = currentBearishMode === "GENEL" || (o.detectedPatterns && o.detectedPatterns.length > 0);
+                        return (o.score || 0) < 50 && matchesRating && matchesMode;
+                    })
+                    .sort((a, b) => {
+                        const rank = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
+                        const rA = rank[a.institutionalRating] || 4;
+                        const rB = rank[b.institutionalRating] || 4;
+                        if (rA !== rB) return rA - rB;
+                        return (a.score || 0) - (b.score || 0);
+                    });
+
+                renderToTbody(document.querySelector('#bullishTable tbody'), bullish);
+                renderToTbody(document.querySelector('#bearishTable tbody'), bearish);
+                
+                document.getElementById('bullishCountBadge').innerText = `Toplam: ${bullish.length}`;
+                document.getElementById('bearishCountBadge').innerText = `Toplam: ${bearish.length}`;
+            };
+
+            if (immediate) {
+                doRender();
+            } else {
+                renderTimeout = setTimeout(doRender, 200);
+            }
         }
 
 
@@ -405,10 +419,13 @@
                              <div class="progress mt-1" style="height:2px; width:40px;"><div class="progress-bar ${scoreColor}" style="width:${item.score || 0}%"></div></div>
                         </td>
                         <td>
-                            <span class="badge ${getRatingColor(item.institutionalRating)}" title="${getRatingDescription(item.institutionalRating)}">${item.institutionalRating || 'B'}</span>
+                            <div class="badge ${getRatingColor(item.institutionalRating)}" title="${getRatingDescription(item.institutionalRating)}">${item.institutionalRating || 'B'}</div>
                         </td>
                         <td>
-                            <small class="text-white">${renderPatterns(item.detectedPatterns)}</small>
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="fas ${item.score >= 50 ? 'fa-arrow-trend-up text-success' : 'fa-arrow-trend-down text-danger'} h5 mb-0" style="cursor:help;" title="AI BEKLENTİSİ: ${item.rationale}"></i>
+                                <small class="text-white">${renderPatterns(item.detectedPatterns)}</small>
+                            </div>
                         </td>
                         <td>
                              <div class="d-flex gap-1" style="font-size: 0.65rem;">
@@ -520,7 +537,11 @@
                     <div class="row align-items-center mb-4">
                         <div class="col-md-8">
                              <h4 class="text-warning mb-0"><i class="fas fa-microchip mr-2"></i>AI Analiz ve Kanıt Merkezi</h4>
-                             <p class="text-muted small">Gerçek Zamanlı Kuantitatif ve Bayesyen Matris Değerlendirmesi</p>
+                             <div class="mt-2 p-2 rounded bg-dark border border-secondary" style="background: rgba(255,193,7,0.05);">
+                                 <i class="fas ${item.score >= 50 ? 'fa-arrow-trend-up text-success' : 'fa-arrow-trend-down text-danger'} mr-2"></i>
+                                 <b class="${item.score >= 50 ? 'text-success' : 'text-danger'}">${item.score >= 50 ? 'YÜKSELİŞ BEKLENTİSİ' : 'DÜŞÜŞ BEKLENTİSİ'}</b>
+                                 <p class="text-light mb-0 mt-1 small"><i class="fas fa-quote-left mr-1 opacity-50"></i>${item.rationale}</p>
+                             </div>
                         </div>
                         <div class="col-md-4 text-right">
                              <div class="badge badge-lg bg-warning text-dark shadow-sm" style="font-size: 1.5rem; padding: 10px 20px;">
