@@ -208,14 +208,6 @@
             .build();
 
         connection.on("ReceiveAIOpportunity", (data) => {
-            if (data.bullishTotal !== undefined) {
-                const bCount = document.getElementById('bullishCountBadge');
-                const dCount = document.getElementById('bearishCountBadge');
-                
-                // Animasyonlu güncelleme (opsiyonel)
-                bCount.innerText = `Toplam: ${data.bullishTotal}`;
-                dCount.innerText = `Toplam: ${data.bearishTotal}`;
-            }
             if (data.progress) {
                 document.getElementById('consoleStatus').innerText = `SCANNING ${data.progress}`;
             }
@@ -317,21 +309,15 @@
         function addOrUpdateOpportunity(item) {
             const idx = opportunities.findIndex(o => o.symbol === item.symbol);
             if (idx > -1) {
-                // Update properties but KEEP the currentPrice if it's already being tracked by WebSocket
-                // Unless the new item has a more recent price
+                // Tüm özellikleri güncelle (Rating, Score, Patterns vb.)
                 const existing = opportunities[idx];
                 opportunities[idx] = { ...existing, ...item };
             } else {
                 opportunities.push(item);
             }
             
-            // Throttled render for high-frequency SignalR updates
-            if (!renderTimeout) {
-                renderTimeout = setTimeout(() => {
-                    renderTables();
-                    renderTimeout = null;
-                }, 200); // Max 5 renders per second
-            }
+            // Veri değiştiği an (Rating veya Score bile olsa) tabloyu hemen güncelle
+            renderTables();
         }
 
         function renderTables(immediate = false) {
