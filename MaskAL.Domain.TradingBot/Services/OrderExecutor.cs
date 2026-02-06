@@ -37,9 +37,9 @@ public class OrderExecutor
     }
 
     /// <summary>
-    /// Market order - Anında gerçekleşir
+    /// Market order - Anında gerçekleşir. triggerSource: MANUAL | BOT_DISCOVERED (sadece BUY'da kullanılır)
     /// </summary>
-    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity)
+    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity, string? triggerSource = null)
     {
         var order = new Order
         {
@@ -85,8 +85,8 @@ public class OrderExecutor
                     return order;
                 }
                 
-                // Pozisyon aç (Ultra Signature)
-                _positionService.OpenPosition(userId, symbol, quantity, executedPrice, order.Rationale, 0, 0); // SL/TP will be set by caller or ladder logic
+                // Pozisyon aç (Ultra Signature). triggerSource BOT_DISCOVERED = Scanner otomatik alım
+                _positionService.OpenPosition(userId, symbol, quantity, executedPrice, order.Rationale, 0, 0, triggerSource ?? "MANUAL");
                 
                 // Bakiyeden düş
                 _walletService.UpdateBalance(userId, -totalCost);
@@ -194,15 +194,18 @@ public class OrderExecutor
     }
 
     /// <summary>
-    /// Kademeli Giriş (Laddered Entry) - 3 Aşamalı OTE Girişi
+    /// Kademeli Giriş (Laddered Entry) - 3 Aşamalı OTE Girişi. triggerSource BOT_DISCOVERED = Scanner A/AA/AAA otomatik alım.
+    /// İlk market emri başarılıysa o Order döner (ReceiveBotBuy bildirimi için).
     /// </summary>
-    public async Task ExecuteLadderedOrderAsync(string userId, CoinAnalysis analysis)
+    public async Task<Order?> ExecuteLadderedOrderAsync(string userId, CoinAnalysis analysis, string? triggerSource = null)
     {
         // Kademe 1: Market (%40 miktar)
         decimal qty1 = analysis.RecommendedQuantity * 0.4m;
-        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1);
+        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource);
         order1.Rationale = analysis.Rationale;
-        
+        if (order1.Status != OrderStatus.FILLED)
+            return null;
+
         // Kademe 2: OTE Mid (%30 miktar - Limit)
         decimal price2 = analysis.CurrentPrice * 0.995m; // %0.5 geri çekilme
         var order2 = new Order {
@@ -238,6 +241,7 @@ public class OrderExecutor
         _orders[order3.Id] = order3;
 
         _logger.LogInformation("Laddered Entry initialized for {Symbol}: 3 stages placed.", analysis.Symbol);
+        return order1;
     }
 
     /// <summary>

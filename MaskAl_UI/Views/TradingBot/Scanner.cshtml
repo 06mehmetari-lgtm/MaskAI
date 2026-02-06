@@ -100,9 +100,14 @@
 
         @@keyframes flash-green { 0% { background: rgba(0,255,157,0.2); } 100% { background: transparent; } }
         @@keyframes flash-red { 0% { background: rgba(255,77,77,0.2); } 100% { background: transparent; } }
+        .bot-buy-flash { animation: botBuyFlash 2s ease-out; }
+        @@keyframes botBuyFlash { 0% { background: rgba(0,255,157,0.35); } 60% { background: rgba(0,255,157,0.15); } 100% { background: transparent; } }
+        #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
+        .toast-bot-buy { background: linear-gradient(135deg, rgba(0,80,50,0.95), rgba(0,50,80,0.9)); border: 1px solid var(--accent-green); color: #fff; border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,255,157,0.2); }
     </style>
 }
 
+<div id="toastContainer"></div>
 <div class="content-header">
     <div class="container-fluid">
         <div class="d-flex justify-content-between align-items-center">
@@ -330,6 +335,11 @@
             addOrUpdateOpportunity(data);
         });
 
+        connection.on("ReceiveBotBuy", (data) => {
+            showBotBuyToast(data);
+            highlightRowBySymbol(data.symbol);
+        });
+
         connection.on("ReceiveScanProgress", (data) => {
             const consoleEl = document.getElementById('scanConsole');
             const placeholder = document.getElementById('consolePlaceholder');
@@ -367,6 +377,26 @@
         });
 
         connection.start().catch(err => console.error(err));
+
+        function showBotBuyToast(data) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const rating = data.institutionalRating || 'A';
+            const score = (data.score != null) ? data.score : '?';
+            const div = document.createElement('div');
+            div.className = 'toast-bot-buy mb-2';
+            div.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="fas fa-robot fa-lg text-success"></i><strong>BOT ALIM YAPTI!</strong></div><div class="small mt-2">${data.symbol} &nbsp; <span class="badge bg-success">${rating}</span> &nbsp; Score: ${score}%</div>`;
+            container.appendChild(div);
+            setTimeout(() => { if (div.parentNode) div.remove(); }, 5000);
+        }
+
+        function highlightRowBySymbol(symbol) {
+            const row = document.querySelector(`#bullishTable tbody tr[data-symbol="${symbol}"], #bearishTable tbody tr[data-symbol="${symbol}"]`);
+            if (row) {
+                row.classList.add('bot-buy-flash');
+                setTimeout(() => row.classList.remove('bot-buy-flash'), 2000);
+            }
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
             fetchInitialResults();
@@ -513,7 +543,7 @@
                 const evClass = item.ev >= 0 ? 'text-success' : 'text-danger';
                 
                 html += `
-                    <tr class="opportunity-row" onclick="showQuantModal('${item.symbol}')">
+                    <tr class="opportunity-row" data-symbol="${item.symbol}" onclick="showQuantModal('${item.symbol}')">
                         <td class="fw-bold"><span class="text-warning">${sym}</span> <small class="text-muted d-block">${quote}</small></td>
                         <td class="${priceClass}">
                             <div>${formatPrice(item.currentPrice || 0, quote)}</div>

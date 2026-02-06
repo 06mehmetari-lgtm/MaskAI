@@ -317,7 +317,9 @@ public class TradingBotController : Controller
                     rationale = p.Rationale,
                     sl = p.StopLoss,
                     tp = p.TakeProfit,
-                    r2 = p.R2
+                    r2 = p.R2,
+                    triggerSource = p.TriggerSource ?? "MANUAL",
+                    trailingStopEnabled = p.TrailingStopEnabled
                 }),
                 orders = _orderExecutor.GetOrders(userId).Select(o => new {
                     id = o.Id,
@@ -341,7 +343,8 @@ public class TradingBotController : Controller
                     realizedPnL = t.RealizedPnL,
                     realizedPnLPercent = t.RealizedPnLPercent,
                     closedAt = t.ClosedAt,
-                    duration = t.Duration.ToString(@"hh\:mm\:ss")
+                    duration = t.Duration.ToString(@"hh\:mm\:ss"),
+                    closeReason = t.CloseReason ?? "MANUAL"
                 }),
                 stats = new
                 {

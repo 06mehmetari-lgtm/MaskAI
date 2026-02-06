@@ -57,6 +57,7 @@
         .table-quantum { color: #000000 !important; margin-bottom: 0; }
         .table-quantum th { border-top: none; color: #000000 !important; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; padding: 1.2rem; }
         .table-quantum td { border-top: 1px solid rgba(0,0,0,0.1); vertical-align: middle; padding: 1.2rem; color: #000000 !important; }
+        .table-quantum tr.position-row:hover { background: rgba(0, 255, 157, 0.06); }
         
         .symbol-badge {
             background: rgba(255,255,255,0.05);
@@ -101,6 +102,12 @@
 
         .glow-text-green { text-shadow: 0 0 10px var(--accent-green); color: var(--accent-green); }
         .glow-text-red { text-shadow: 0 0 10px var(--accent-red); color: var(--accent-red); }
+        .quantum-monitor-flash { animation: quantumGreenFlash 1.5s ease-out; }
+        @@keyframes quantumGreenFlash {
+            0% { box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.08); }
+            70% { box-shadow: 0 0 25px 8px rgba(0, 255, 157, 0.25); background: rgba(0, 255, 157, 0.06); }
+            100% { box-shadow: none; background: rgba(0,0,0,0.4); }
+        }
     </style>
 }
 
@@ -162,8 +169,14 @@
         <!-- Active Positions -->
         <div class="col-lg-8">
             <div class="glass-table-container mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-4 px-3">
-                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
+                <div class="d-flex justify-content-between align-items-center mb-4 px-3 flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
+                        <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs">
+                            <li class="nav-item"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
+                            <li class="nav-item"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
+                        </ul>
+                    </div>
                     <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
                         <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
                     </button>
@@ -188,14 +201,46 @@
                 </div>
             </div>
 
-            <!-- RAMAK KALA (NEAR-MISS) TRACKER -->
+            <!-- BEKLEYEN EMİRLER (açık emirler – alım kademeleri) -->
+            <div class="glass-table-container mb-4">
+                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER (Açık Emirler)</h5>
+                <p class="small text-muted px-2 mb-2">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
+                <div id="pendingOrdersList" class="px-2">
+                    <!-- JS Injected -->
+                </div>
+            </div>
+
+            <!-- Satın Alındı / Satıldı (Son işlemler) -->
+            <div class="glass-table-container mb-4">
+                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-history text-info me-2"></i>SATIN ALINDI / SATILDI</h5>
+                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi.</p>
+                <div class="table-responsive">
+                    <table class="table table-quantum mb-0" id="recentTradesTable">
+                        <thead>
+                            <tr>
+                                <th>VARLIK</th>
+                                <th>YÖN</th>
+                                <th>GİRİŞ → ÇIKIŞ</th>
+                                <th>KÂR/ZARAR</th>
+                                <th>KAPANIŞ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recentTradesBody">
+                            <tr><td colspan="5" class="text-center text-muted py-4 small">Henüz kapanan işlem yok.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- RAMAK KALA (NEAR-MISS) TRACKER - 10 satır görünür, fazlası scroll -->
             <div class="glass-table-container">
-                <div class="d-flex justify-content-between align-items-center mb-4 px-3">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3">
                     <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-eye me-2"></i>RAMAK KALA (NEAR-MISS SETUPS)</h5>
                     <span class="badge bg-info text-dark" id="nearMissCount">TOPLAM: 0</span>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-quantum" id="nearMissTable">
+                <p class="small text-muted px-3 mb-2">İlk 10 kayıt görünür; aşağı kaydırarak geri kalanı inceleyebilirsiniz.</p>
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-quantum mb-0" id="nearMissTable">
                         <thead>
                             <tr style="color: #000000 !important;">
                                 <th>VARLIK</th>
@@ -213,23 +258,23 @@
             </div>
         </div>
 
-        <!-- Order Sidebar & Live Monitor -->
+        <!-- Sağ kolon: Anlık değer + Veri hattı -->
         <div class="col-lg-4">
+            <!-- Açık pozisyonlar - Anlık coin değeri (canlı güncellenir) -->
+            <div class="glass-table-container mb-4">
+                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-line text-success me-2"></i>ELİMDEKİ COİNLER – ANLIK DEĞER</h5>
+                <div id="livePositionsSummary" class="px-2">
+                    <div class="text-center text-muted py-4 small">Açık pozisyon yok. Alım yapıldığında burada anlık değer görünecek.</div>
+                </div>
+            </div>
             <!-- CANLI VERİ HATTI (MONITOR) -->
-            <div class="quantum-card mb-4 p-0 border-dark" style="background: rgba(0,0,0,0.4);">
+            <div class="quantum-card mb-4 p-0 border-dark" id="quantumMonitorCard" style="background: rgba(0,0,0,0.4);">
                 <div class="bg-success text-black p-2 d-flex justify-content-between align-items-center" style="border-radius: 16px 16px 0 0;">
                     <span class="small fw-bold text-black"><i class="fas fa-microchip me-1"></i>KUANTUM VERİ HATTI</span>
                     <span class="badge bg-black text-success fw-bold" style="font-size: 0.6rem;" id="consoleStatus">SİNYAL HATTI AKTİF</span>
                 </div>
                 <div id="scanConsole" style="height: 200px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: #000;">
                     <div class="text-muted italic small">Sinyal hattı senkronizasyonu bekleniyor...</div>
-                </div>
-            </div>
-
-            <div class="glass-table-container">
-                <h5 class="mb-4 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER</h5>
-                <div id="pendingOrdersList" class="px-2">
-                    <!-- JS Injected -->
                 </div>
             </div>
         </div>
@@ -248,22 +293,43 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="card-label">ROBOT KARAR GEREKÇESİ (RATIONALE)</div>
-                        <div id="modalRationale" class="rationale-box">
-                            BOS Bullish + FVG Area Fill + Institutional AAA Rating
+                <div class="card-label mb-2">TRADE PLANI (Nereden aldık – Nerede satacağız – Stop)</div>
+                <div class="quantum-card py-3 mb-3">
+                    <div class="row g-2 small">
+                        <div class="col-6 col-md-3">
+                            <div class="text-muted">Nereden aldık (Giriş)</div>
+                            <div class="fw-bold" id="modalEntryPrice">$0.00</div>
                         </div>
-                        
-                        <div class="mt-4">
-                            <div class="card-label mb-2">GİRİŞ KADEMELERİ (LADDERING)</div>
-                            <div id="modalLadder">
-                                <!-- JS Injected -->
-                            </div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-muted">Nerede satacağız (Hedef)</div>
+                            <div class="fw-bold text-success" id="modalTakeProfitLabel">$0.00</div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-muted">Stop seviyesi (Zarar durdur)</div>
+                            <div class="fw-bold text-danger" id="modalStopLossLabel">$0.00</div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-muted">İz süren stop</div>
+                            <div class="fw-bold" id="modalTrailingLabel">Aktif – kâr korunuyor</div>
                         </div>
                     </div>
+                    <p class="small text-muted mt-2 mb-0">Fiyat hedefe (TP) gelirse otomatik satış; stop (SL) seviyesine düşerse zarar durdur. İz süren stop ile yükselen fiyatta stop yukarı taşınır.</p>
+                </div>
+                <div class="card-label mb-2">NEDEN ALIYORUZ?</div>
+                <div id="modalNedenAlıyoruz" class="rationale-box mb-3" style="font-style: normal;">
+                    Bot, Scanner ve Portfolio analizine göre bu varlıkta yükseliş potansiyeli gördü. Gerekçe aşağıda özetleniyor.
+                </div>
+                <div class="card-label mb-2">BOT STRATEJİSİ (Scanner + Portfolio yorumu)</div>
+                <div id="modalBotStrateji" class="rationale-box mb-3">
+                    Strateji detayı yükleniyor...
+                </div>
+                <div class="row">
                     <div class="col-md-6">
-                        <div class="card-label">RİSK YÖNETİMİ</div>
+                        <div class="card-label mb-2">YAPILAN / YAPILACAK İŞLEMLER (Kademeler)</div>
+                        <div id="modalLadder">
+                            <!-- JS Injected -->
+                        </div>
+                        <div class="card-label mb-2 mt-3">RİSK YÖNETİMİ</div>
                         <div class="quantum-card mt-2 py-3">
                             <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">Stop Loss</span>
@@ -275,22 +341,90 @@
                             </div>
                             <div class="d-flex justify-content-between">
                                 <span class="text-muted">İz Süren Stop</span>
-                                <span class="badge bg-success">AKTİF</span>
+                                <span class="badge bg-success" id="modalTrailing">AKTİF</span>
                             </div>
                         </div>
-
-                        <div class="mt-4">
-                            <div class="card-label mb-2">LİKİDİTE ISI HARİTASI (LEVEL 2)</div>
-                            <div id="depthPlaceholder" style="height: 120px; background: rgba(255,255,255,0.02); border-radius: 8px;" class="d-flex align-items-center justify-content-center">
-                                <span class="text-muted small">Milisaniyelik Derinlik Verisi...</span>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card-label mb-2">ANLIK DURUM (Canlı takip)</div>
+                        <div class="quantum-card mt-2 py-3">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Güncel Fiyat</span>
+                                <span class="fw-bold" id="modalCurrentPrice">$0.00</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Kar/Zarar</span>
+                                <span class="fw-bold" id="modalUnrealizedPnL">$0.00 (0%)</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Süre</span>
+                                <span id="modalDuration">--:--:--</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">Kaynak</span>
+                                <span id="modalTriggerSource" class="badge bg-secondary">MANUAL</span>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <div class="card-label mb-2">ROBOT KARAR GEREKÇESİ (RATIONALE)</div>
+                            <div id="modalRationale" class="rationale-box small">
+                                -
                             </div>
                         </div>
                     </div>
                 </div>
-                
                 <div class="mt-4">
                     <button class="btn-close-quantum" onclick="closePositionCurrent()">POZİSYONU ANINDA TASFİYE ET (CLOSE)</button>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bekleyen Emir Strateji Modal -->
+<div class="modal fade modal-quantum" id="pendingOrderModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header modal-header-quantum">
+                <h5 class="modal-title d-flex align-items-center">
+                    <span id="pendingModalSymbol" class="symbol-badge me-3">-</span>
+                    Bekleyen Emir – Strateji & Yorum
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="card-label mb-2">NEDEN ALIYORUZ?</div>
+                <div id="pendingModalNeden" class="rationale-box mb-3" style="font-style: normal;">
+                    Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.
+                </div>
+                <div class="card-label mb-2">BOT STRATEJİSİ (Scanner & Portfolio yorumu)</div>
+                <div id="pendingModalStrateji" class="rationale-box mb-3">
+                    Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat hedefe geldiğinde bu emir otomatik kullanılacak.
+                </div>
+                <div class="card-label mb-2">YAPILACAK İŞLEM DETAYI</div>
+                <div class="quantum-card py-3 mb-0">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Emir tipi</span>
+                        <span id="pendingModalType">LIMIT</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Kademe</span>
+                        <span id="pendingModalStage">2</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Hedef fiyat</span>
+                        <span class="fw-bold" id="pendingModalPrice">$0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Miktar</span>
+                        <span id="pendingModalQty">0</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Gerekçe</span>
+                        <span id="pendingModalRationale" class="small">-</span>
+                    </div>
+                </div>
+                <p class="small text-muted mt-2 mb-0">Fiyat hedefe düştüğünde sistem otomatik alım yapacak.</p>
             </div>
         </div>
     </div>
@@ -302,6 +436,7 @@
         let currentSymbol = null;
         let portfolioData = null;
         let nearMissSetups = [];
+        let currentPositionTab = 'all';
 
         // SignalR Connection
         const connection = new signalR.HubConnectionBuilder()
@@ -311,17 +446,33 @@
 
         connection.on("ReceiveAIOpportunity", (data) => {
             handleNearMiss(data);
+            if (data.institutionalRating === 'AAA' || data.institutionalRating === 'AA' || data.institutionalRating === 'A') {
+                signalDetectedInMonitor(data);
+            }
         });
 
         connection.on("ReceiveScanProgress", (data) => {
             updateLiveMonitor(data);
         });
 
+        connection.on("ReceiveBotBuy", () => {
+            loadPortfolio();
+        });
+
         connection.start().catch(err => console.error("SignalR Connection Error: ", err));
 
         document.addEventListener('DOMContentLoaded', () => {
             loadPortfolio();
-            setInterval(loadPortfolio, 3000); 
+            setInterval(loadPortfolio, 3000);
+            document.querySelectorAll('#positionTabs .nav-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    currentPositionTab = link.dataset.tab;
+                    document.querySelectorAll('#positionTabs .nav-link').forEach(l => l.classList.remove('active'));
+                    link.classList.add('active');
+                    if (portfolioData && portfolioData.positions) renderPositions(portfolioData.positions);
+                });
+            });
         });
 
         function loadPortfolio() {
@@ -333,12 +484,69 @@
                         portfolioData = data;
                         renderWallet(data.wallet);
                         renderStats(data.stats);
+                        updatePositionTabCounts(data.positions);
                         renderPositions(data.positions);
                         renderPendingOrders(data.orders);
-                        
+                        renderLivePositionsSummary(data.positions);
+                        renderRecentTrades(data.recentTrades);
                         document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
+                        updateModalIfOpen();
                     }
                 });
+        }
+
+        function renderLivePositionsSummary(positions) {
+            const el = document.getElementById('livePositionsSummary');
+            if (!el) return;
+            if (!positions || positions.length === 0) {
+                el.innerHTML = '<div class="text-center text-muted py-4 small">Açık pozisyon yok. Bot alım yaptığında burada anlık değer görünecek.</div>';
+                return;
+            }
+            let html = '';
+            positions.forEach(p => {
+                const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small">
+                    <span class="fw-bold">${p.symbol}</span>
+                    <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
+                    <span>${formatCurrency(p.currentValue)}</span>
+                    <span class="${pnlClass} fw-bold">${p.unrealizedPnLPercent >= 0 ? '+' : ''}${p.unrealizedPnLPercent.toFixed(1)}%</span>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+
+        function renderRecentTrades(trades) {
+            const tbody = document.getElementById('recentTradesBody');
+            if (!tbody) return;
+            if (!trades || trades.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
+                return;
+            }
+            let html = '';
+            trades.slice(0, 15).forEach(t => {
+                const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
+                html += `<tr>
+                    <td class="fw-bold">${t.symbol}</td>
+                    <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
+                    <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
+                    <td class="${pnlClass}">${formatCurrency(t.realizedPnL)} (${(t.realizedPnLPercent >= 0 ? '+' : '') + t.realizedPnLPercent.toFixed(1)}%)</td>
+                    <td class="small">${reason}</td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function updateModalIfOpen() {
+            if (!currentSymbol || !portfolioData || !portfolioData.positions) return;
+            const modalEl = document.getElementById('tradeModal');
+            if (!modalEl || !modalEl.classList.contains('show')) return;
+            const pos = portfolioData.positions.find(p => p.symbol === currentSymbol);
+            if (!pos) return;
+            document.getElementById('modalCurrentPrice').innerText = formatCurrency(pos.currentPrice);
+            const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
+            document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
         }
 
         function handleNearMiss(opp) {
@@ -412,6 +620,34 @@
             consoleEl.scrollTop = consoleEl.scrollHeight;
         }
 
+        function signalDetectedInMonitor(data) {
+            const consoleEl = document.getElementById('scanConsole');
+            const cardEl = document.getElementById('quantumMonitorCard');
+            if (!consoleEl) return;
+            const ts = new Date().toLocaleTimeString();
+            const rating = data.institutionalRating || 'A';
+            const score = (data.score != null) ? data.score.toFixed(1) : '?';
+            const line = `<div class="text-success fw-bold py-1" style="background: rgba(0,255,157,0.12); border-left: 3px solid #00ff9d;">[${ts}] [${rating}] ${data.symbol} Sinyal Algılandı! Score: ${score}%</div>`;
+            consoleEl.insertAdjacentHTML('beforeend', line);
+            if (consoleEl.children.length > 30) consoleEl.removeChild(consoleEl.firstChild);
+            consoleEl.scrollTop = consoleEl.scrollHeight;
+            if (cardEl) {
+                cardEl.classList.remove('quantum-monitor-flash');
+                cardEl.offsetHeight;
+                cardEl.classList.add('quantum-monitor-flash');
+                setTimeout(() => cardEl.classList.remove('quantum-monitor-flash'), 1500);
+            }
+        }
+
+        function updatePositionTabCounts(positions) {
+            const all = (positions && positions.length) || 0;
+            const scanner = (positions && positions.filter(p => p.triggerSource === 'BOT_DISCOVERED').length) || 0;
+            const elAll = document.getElementById('countAll');
+            const elScanner = document.getElementById('countScanner');
+            if (elAll) elAll.textContent = all;
+            if (elScanner) elScanner.textContent = scanner;
+        }
+
         function renderWallet(wallet) {
             document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
             document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
@@ -437,16 +673,24 @@
         function renderPositions(positions) {
             const tbody = document.querySelector('#positionsTable tbody');
             tbody.innerHTML = '';
-            
-            if(!positions || positions.length === 0) {
-                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding: 4rem;">Açık pozisyon bulunmuyor. Robot sinyal bekliyor...</td></tr>';
-                 return;
+            let list = positions || [];
+            if (currentPositionTab === 'scanner')
+                list = list.filter(p => p.triggerSource === 'BOT_DISCOVERED');
+
+            if(list.length === 0) {
+                const hasOrders = portfolioData && portfolioData.orders && portfolioData.orders.some(o => o.status === 'PENDING');
+                let msg = currentPositionTab === 'scanner'
+                    ? 'Bu sekmede sadece Scanner (A/AA/AAA) ile otomatik alınan pozisyonlar listelenir. Bot alım yaptıysa "Tümü" sekmesinde de kontrol edin; bekleyen emirler gerçekleşince pozisyon burada görünür.'
+                    : 'Açık pozisyon yok. Scanner A/AA/AAA bulduğunda otomatik alım yapılır veya Scanner sayfasından "Quantum Execute" ile manuel başlatabilirsiniz.';
+                if (hasOrders) msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
+                return;
             }
 
-            positions.forEach(pos => {
+            list.forEach(pos => {
                 const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const row = `
-                    <tr>
+                    <tr role="button" class="position-row" onclick="showTradeDetails('${pos.symbol}')" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
                         <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
@@ -455,7 +699,7 @@
                             ${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)
                         </td>
                         <td><span class="badge bg-dark">${pos.duration}</span></td>
-                        <td>
+                        <td onclick="event.stopPropagation();">
                             <button class="btn btn-sm btn-outline-success" onclick="showTradeDetails('${pos.symbol}')">
                                 <i class="fas fa-search-plus"></i>
                             </button>
@@ -468,28 +712,47 @@
 
         function renderPendingOrders(orders) {
             const list = document.getElementById('pendingOrdersList');
+            if (!list) return;
             list.innerHTML = '';
-            
+            orders = orders || [];
             const pending = orders.filter(o => o.status === 'PENDING');
             if(pending.length === 0) {
-                list.innerHTML = '<div class="text-center text-muted py-5">Aktif bekleyen emir yok.</div>';
+                list.innerHTML = '<div class="text-center text-muted py-4 small">Aktif bekleyen emir yok. Kademeli alımda 2. ve 3. kademe emirleri burada görünür.</div>';
                 return;
             }
 
             pending.forEach(order => {
                 const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
+                const orderId = order.id;
                 list.innerHTML += `
-                    <div class="quantum-card mb-3 p-3">
+                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="showPendingOrderDetails(${orderId})" data-order-id="${orderId}">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="fw-bold">${order.symbol} ${isLadder}</div>
                                 <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
                             </div>
-                            <div class="text-warning small fw-bold">BEKLEYEN</div>
+                            <div class="text-warning small fw-bold">BEKLEYEN – Tıklayın detay</div>
                         </div>
                     </div>
                 `;
             });
+        }
+
+        function showPendingOrderDetails(orderId) {
+            if (!portfolioData || !portfolioData.orders) return;
+            const order = portfolioData.orders.find(o => o.id === orderId);
+            if (!order) return;
+            document.getElementById('pendingModalSymbol').innerText = order.symbol;
+            document.getElementById('pendingModalType').textContent = order.type || 'LIMIT';
+            document.getElementById('pendingModalStage').textContent = order.stage ? 'Kademe ' + order.stage : '-';
+            document.getElementById('pendingModalPrice').textContent = formatCurrency(order.price);
+            document.getElementById('pendingModalQty').textContent = order.qty != null ? order.qty.toFixed(4) : '-';
+            document.getElementById('pendingModalRationale').textContent = order.rationale || 'OTE kademeli giriş.';
+            document.getElementById('pendingModalNeden').innerHTML = order.rationale
+                ? 'Bot bu emri şu gerekçeyle verdi: <strong>' + order.rationale + '</strong>. Fiyat hedefe düştüğünde ek alım yapılacak.'
+                : 'Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.';
+            document.getElementById('pendingModalStrateji').innerHTML = 'Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat <strong>' + formatCurrency(order.price) + '</strong> seviyesine düştüğünde bu emir otomatik kullanılacak.';
+            new bootstrap.Modal(document.getElementById('pendingOrderModal')).show();
         }
 
         function showTradeDetails(symbol) {
@@ -497,26 +760,51 @@
             const pos = portfolioData.positions.find(p => p.symbol === symbol);
             if(!pos) return;
 
+            const isScanner = (pos.triggerSource || '').toUpperCase() === 'BOT_DISCOVERED';
+            const kaynakText = isScanner ? 'Scanner A/AA/AAA sinyali ile otomatik alım' : 'Manuel kademeli giriş';
+
             document.getElementById('modalSymbolBadge').innerText = symbol;
+            document.getElementById('modalTriggerSource').textContent = isScanner ? 'SCANNER TETİKLENEN' : 'MANUEL';
+            document.getElementById('modalTriggerSource').className = isScanner ? 'badge bg-success' : 'badge bg-secondary';
+            document.getElementById('modalNedenAlıyoruz').innerHTML = isScanner
+                ? 'Bot, Scanner\'ın bu varlık için verdiği <strong>A/AA/AAA</strong> sinyalini gördü ve otomatik kademeli alım başlattı. Amaç: yükseliş potansiyelinden faydalanmak ve ortalama maliyeti OTE seviyelerinde düşürmek.'
+                : 'Bu pozisyon manuel olarak (Quantum Execute) başlatıldı. Bot, kademeli giriş ile ortalama maliyeti düşürmeyi hedefliyor.';
+            document.getElementById('modalBotStrateji').innerHTML = (pos.rationale || 'Algoritmik konsensüs sağlandı.') + ' Scanner tahmini ve Portfolio risk kurallarına göre Stop Loss / Take Profit otomatik yönetiliyor; iz süren stop ile kâr korunuyor.';
             document.getElementById('modalRationale').innerText = pos.rationale || "Algoritmik konsensüs sağlandı.";
             document.getElementById('modalSL').innerText = formatCurrency(pos.sl);
             document.getElementById('modalTP').innerText = formatCurrency(pos.tp);
+            document.getElementById('modalEntryPrice').innerText = formatCurrency(pos.entryPrice);
+            document.getElementById('modalTakeProfitLabel').innerText = formatCurrency(pos.tp);
+            document.getElementById('modalStopLossLabel').innerText = formatCurrency(pos.sl);
+            document.getElementById('modalTrailingLabel').innerText = (pos.trailingStopEnabled !== false && pos.trailingStopEnabled !== undefined) ? 'Aktif – kâr korunuyor' : (pos.trailingStopEnabled === false ? 'Pasif' : 'Aktif');
+            document.getElementById('modalCurrentPrice').innerText = formatCurrency(pos.currentPrice);
+            const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
+            document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
 
-            // Render Laddering
             const ladderEl = document.getElementById('modalLadder');
+            const price2 = pos.entryPrice * 0.995;
+            const price3 = pos.entryPrice * 0.985;
             ladderEl.innerHTML = `
                 <div class="ladder-step">
                     <div class="step-icon step-active"><i class="fas fa-check"></i></div>
                     <div>
-                        <div class="fw-bold">Stage 1: Market Execution</div>
-                        <div class="small text-muted">Giriş Tamamlandı: ${formatCurrency(pos.entryPrice)}</div>
+                        <div class="fw-bold">Kademe 1: Market (Tamamlandı)</div>
+                        <div class="small text-muted">Giriş: ${formatCurrency(pos.entryPrice)}</div>
                     </div>
                 </div>
                 <div class="ladder-step">
                     <div class="step-icon step-pending">2</div>
                     <div>
-                        <div class="fw-bold">Stage 2: OTE Retracement</div>
-                        <div class="small text-muted">Hedef: ${formatCurrency(pos.entryPrice * 0.995)} (Bekleniyor)</div>
+                        <div class="fw-bold">Kademe 2: OTE Orta</div>
+                        <div class="small text-muted">Hedef: ${formatCurrency(price2)} (Bekleniyor)</div>
+                    </div>
+                </div>
+                <div class="ladder-step">
+                    <div class="step-icon step-pending">3</div>
+                    <div>
+                        <div class="fw-bold">Kademe 3: OTE Derin</div>
+                        <div class="small text-muted">Hedef: ${formatCurrency(price3)} (Bekleniyor)</div>
                     </div>
                 </div>
             `;

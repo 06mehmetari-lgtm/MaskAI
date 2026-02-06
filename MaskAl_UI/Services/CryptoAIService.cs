@@ -2,9 +2,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using MaskAL.Domain.TradingBot.Analysis;
+using MaskAL.Domain.TradingBot.Services;
+using MaskAL.Domain.TradingBot.Models;
 using Microsoft.AspNetCore.SignalR;
 using MaskAL.CloudPlatform.Infrastructure.Messaging;
-using MaskAL.Domain.TradingBot.Models;
 
 namespace MaskAl_UI.Services;
 
@@ -46,7 +47,8 @@ public class CryptoAIService : BackgroundService
                 using (var scope = _serviceProvider.CreateScope())
                 {
                     var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
-                    
+                    var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
+
                     int bullishCount = _marketCache.GlobalBullishCount;
                     int bearishCount = _marketCache.GlobalBearishCount;
                     int currentScanned = 0;
@@ -101,6 +103,33 @@ public class CryptoAIService : BackgroundService
                         if (opp.Score >= 75)
                         {
                             await LogSignalToFile(opp);
+                        }
+
+                        // A/AA/AAA bulunduğunda otomatik alım (Scanner Tetiklenen)
+                        if (opp.InstitutionalRating == "A" || opp.InstitutionalRating == "AA" || opp.InstitutionalRating == "AAA")
+                        {
+                            try
+                            {
+                                var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync("demo_user", opp, "BOT_DISCOVERED");
+                                if (firstOrder != null)
+                                {
+                                    await _hubContext.Clients.All.SendAsync("ReceiveBotBuy", new
+                                    {
+                                        symbol = opp.Symbol,
+                                        institutionalRating = opp.InstitutionalRating,
+                                        score = Math.Round((double)opp.Score, 1),
+                                        quantity = Math.Round(opp.RecommendedQuantity * 0.4m, 4),
+                                        entryPrice = firstOrder.ExecutedPrice,
+                                        rationale = opp.Rationale,
+                                        timestamp = DateTime.Now.ToString("HH:mm:ss")
+                                    }, stoppingToken);
+                                    _logger.LogInformation("BOT_DISCOVERED auto-buy executed: {Symbol} [{Rating}] Score {Score}", opp.Symbol, opp.InstitutionalRating, opp.Score);
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Auto-buy failed for {Symbol} [{Rating}]", opp.Symbol, opp.InstitutionalRating);
+                            }
                         }
                     };
 
