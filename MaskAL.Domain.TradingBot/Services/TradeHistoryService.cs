@@ -71,6 +71,8 @@ public class TradeHistoryService
             LosingTrades = losers.Count,
             WinRate = trades.Count > 0 ? (decimal)winners.Count / trades.Count * 100 : 0,
             TotalPnL = trades.Sum(t => t.RealizedPnL),
+            TotalProfit = winners.Sum(t => t.RealizedPnL),
+            TotalLoss = losers.Sum(t => t.RealizedPnL),
             AveragePnL = trades.Average(t => t.RealizedPnL),
             BestTrade = trades.MaxBy(t => t.RealizedPnL)?.RealizedPnL ?? 0,
             WorstTrade = trades.MinBy(t => t.RealizedPnL)?.RealizedPnL ?? 0,
@@ -90,6 +92,10 @@ public class TradeStats
     public int LosingTrades { get; set; }
     public decimal WinRate { get; set; }
     public decimal TotalPnL { get; set; }
+    /// <summary>Kazanılan işlemlerin toplam kârı (pozitif)</summary>
+    public decimal TotalProfit { get; set; }
+    /// <summary>Kaybedilen işlemlerin toplam zararı (negatif)</summary>
+    public decimal TotalLoss { get; set; }
     public decimal AveragePnL { get; set; }
     public decimal BestTrade { get; set; }
     public decimal WorstTrade { get; set; }

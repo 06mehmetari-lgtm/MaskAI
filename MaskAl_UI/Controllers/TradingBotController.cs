@@ -353,6 +353,8 @@ public class TradingBotController : Controller
                     losingTrades = stats.LosingTrades,
                     winRate = stats.WinRate,
                     totalPnL = stats.TotalPnL,
+                    totalProfit = stats.TotalProfit,
+                    totalLoss = stats.TotalLoss,
                     averagePnL = stats.AveragePnL,
                     bestTrade = stats.BestTrade,
                     worstTrade = stats.WorstTrade,

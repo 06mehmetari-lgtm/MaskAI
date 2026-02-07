@@ -166,6 +166,41 @@
         </div>
     </div>
 
+    <!-- İşlem özeti kartı: bakiye, kar/zarar, süre -->
+    <div class="row g-4 mb-4">
+        <div class="col-12">
+            <div class="glass-table-container p-4" id="sessionSummaryCard">
+                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-pie text-primary me-2"></i>İŞLEM ÖZETİ</h5>
+                <div class="row g-3 small" style="color: #000000 !important;">
+                    <div class="col-6 col-md-3">
+                        <div class="text-muted">Başlangıç bakiyesi</div>
+                        <div class="fw-bold" id="summaryInitialBalance">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="text-muted">Şu an portföy değeri</div>
+                        <div class="fw-bold" id="summaryTotalValue">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Toplam kâr (kazanılan)</div>
+                        <div class="fw-bold text-success" id="summaryTotalProfit">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Toplam zarar</div>
+                        <div class="fw-bold text-danger" id="summaryTotalLoss">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Net getiri</div>
+                        <div class="fw-bold" id="summaryNetPnL">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Kapanan işlem</div>
+                        <div class="fw-bold" id="summaryTotalTrades">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-4">
         <!-- Active Positions -->
         <div class="col-lg-8">
@@ -211,14 +246,14 @@
                 </div>
             </div>
 
-            <!-- Satın Alındı / Satıldı (Son işlemler) -->
-            <div class="glass-table-container mb-4">
+            <!-- Satın Alındı / Satıldı (Son işlemler) – her zaman görünür -->
+            <div class="glass-table-container mb-4" id="recentTradesSection" style="min-height: 200px;">
                 <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-history text-info me-2"></i>SATIN ALINDI / SATILDI</h5>
-                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi.</p>
+                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi. Kâr/zarar ve kapanış nedeni burada listelenir.</p>
                 <div class="table-responsive">
                     <table class="table table-quantum mb-0" id="recentTradesTable">
                         <thead>
-                            <tr>
+                            <tr style="color: #000000 !important;">
                                 <th>VARLIK</th>
                                 <th>YÖN</th>
                                 <th>GİRİŞ → ÇIKIŞ</th>
@@ -227,7 +262,7 @@
                             </tr>
                         </thead>
                         <tbody id="recentTradesBody">
-                            <tr><td colspan="5" class="text-center text-muted py-4 small">Henüz kapanan işlem yok.</td></tr>
+                            <tr><td colspan="5" class="text-center py-4 small" style="color: #000000 !important;">Henüz kapanan işlem yok. Pozisyon satıldığında veya stop/hedef ile kapandığında burada görünür.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -505,6 +540,7 @@
                         portfolioData = data;
                         renderWallet(data.wallet, data.positions);
                         renderStats(data.stats);
+                        renderSessionSummary(data.wallet, data.stats);
                         updatePositionTabCounts(data.positions);
                         renderPositions(data.positions);
                         renderPendingOrders(data.orders);
@@ -719,6 +755,33 @@
             if(!stats) return;
             document.getElementById('valWinRate').innerText = (stats.winRate * 100).toFixed(1) + '%';
             document.getElementById('lblTotalTrades').innerText = stats.totalTrades;
+        }
+
+        function renderSessionSummary(wallet, stats) {
+            const init = document.getElementById('summaryInitialBalance');
+            const totalVal = document.getElementById('summaryTotalValue');
+            const profit = document.getElementById('summaryTotalProfit');
+            const loss = document.getElementById('summaryTotalLoss');
+            const net = document.getElementById('summaryNetPnL');
+            const trades = document.getElementById('summaryTotalTrades');
+            if (init) init.innerText = wallet ? formatCurrency(wallet.initialBalance) : '$0.00';
+            if (totalVal) totalVal.innerText = wallet ? formatCurrency(wallet.totalValue) : '$0.00';
+            if (profit) {
+                const v = stats && stats.totalProfit != null ? stats.totalProfit : 0;
+                profit.innerText = formatCurrency(v);
+                profit.className = 'fw-bold text-success';
+            }
+            if (loss) {
+                const v = stats && stats.totalLoss != null ? stats.totalLoss : 0;
+                loss.innerText = formatCurrency(v);
+                loss.className = 'fw-bold text-danger';
+            }
+            if (net) {
+                const v = stats && stats.totalPnL != null ? stats.totalPnL : (wallet && wallet.totalPnL != null ? wallet.totalPnL : 0);
+                net.innerText = formatCurrency(v);
+                net.className = 'fw-bold ' + (v >= 0 ? 'text-success' : 'text-danger');
+            }
+            if (trades) trades.innerText = stats ? stats.totalTrades : 0;
         }
 
         function renderPositions(positions) {
