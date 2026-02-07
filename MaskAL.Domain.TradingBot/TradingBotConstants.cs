@@ -194,6 +194,20 @@ public static class TradingBotConstants
     /// <summary>Trailing stop formülü: newStop = price * (1 - TrailingPercentBelowPeak/100).</summary>
     public static readonly decimal TrailingMultiplier = 1m - (TrailingPercentBelowPeak / 100m);
 
+    /// <summary>
+    /// FAZ 5 (rapor B.4): Trailing stop için geçerli stop fiyatı. Orijinal SL ezilmez: Max(price * TrailingMultiplier, initialStopLoss).
+    /// </summary>
+    /// <param name="currentPrice">Anlık fiyat (zirve veya güncel).</param>
+    /// <param name="initialStopLoss">Pozisyonun orijinal stop'u; trailing bu değerin altına inmez.</param>
+    /// <returns>Borsa hassasiyetinde yuvarlanmış effective stop.</returns>
+    public static decimal GetEffectiveTrailingStop(decimal currentPrice, decimal initialStopLoss)
+    {
+        if (currentPrice <= 0) return initialStopLoss;
+        decimal newStop = currentPrice * TrailingMultiplier;
+        decimal effective = newStop > initialStopLoss ? newStop : initialStopLoss;
+        return Math.Round(effective, PriceDecimalPlaces);
+    }
+
     // ─── Arka plan görevi ───
 
     /// <summary>Arka plan risk/kademe kontrolü aralığı (saniye).</summary>

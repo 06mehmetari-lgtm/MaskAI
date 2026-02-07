@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using MaskAL.Domain.TradingBot.Models;
 using MaskAL.Domain.TradingBot.Interfaces;
+using MaskAL.Domain.TradingBot;
 
 namespace MaskAL.Domain.TradingBot.Services;
 
@@ -205,12 +206,15 @@ public class OrderExecutor
         if (order1.Status != OrderStatus.FILLED)
             return null;
 
-        // Pozisyona SL/TP ata (0 ise erken TP tetiklenmesin; analizden gelen değerler kullanılır)
+        // Pozisyona SL/TP ata; FAZ 5: InitialStopLoss = StopLoss (trailing orijinal stop'u ezmez); borsa hassasiyetinde yuvarla
         var pos = _positionService.GetPositionBySymbol(userId, analysis.Symbol);
         if (pos != null && analysis.StopLoss > 0 && analysis.TakeProfit > 0)
         {
-            pos.StopLoss = analysis.StopLoss;
-            pos.TakeProfit = analysis.TakeProfit;
+            decimal sl = Math.Round(analysis.StopLoss, TradingBotConstants.PriceDecimalPlaces);
+            decimal tp = Math.Round(analysis.TakeProfit, TradingBotConstants.PriceDecimalPlaces);
+            pos.StopLoss = sl;
+            pos.InitialStopLoss = sl;
+            pos.TakeProfit = tp;
             _logger.LogInformation("Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}", analysis.Symbol, pos.StopLoss, pos.TakeProfit);
         }
 
