@@ -427,7 +427,9 @@ public class PositionService
         }
 
         decimal effectiveStop = TradingBotConstants.GetEffectiveTrailingStop(price, pos.InitialStopLoss);
-        if (effectiveStop > pos.StopLoss)
+        const decimal MinTrailingMovePct = 0.002m;
+        bool meaningfulMove = pos.StopLoss <= 0 || (effectiveStop - pos.StopLoss) >= pos.StopLoss * MinTrailingMovePct;
+        if (effectiveStop > pos.StopLoss && meaningfulMove)
         {
             decimal oldSL = pos.StopLoss;
             pos.StopLoss = effectiveStop;
