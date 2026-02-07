@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using MaskAL.Domain.TradingBot.Models;
 using MaskAL.Domain.TradingBot.Interfaces;
@@ -7,17 +8,20 @@ using MaskAL.Domain.TradingBot;
 namespace MaskAL.Domain.TradingBot.Services;
 
 /// <summary>
-/// Pozisyon yönetimi - In-memory (production'da DB olacak).
+/// Institutional-grade position management engine: lifecycle, SL/TP, trailing stop, partial close support.
+/// In-memory state; deterministic and safe under volatility (rapor B.4, Faz 5, 6, 10).
 /// </summary>
-/// <remarks>
-/// FAZ 5 (rapor B.4, C.9): InitialStopLoss açılışta/kademe dolumunda atanır; trailing sadece kâr eşiğinden sonra ve StopLoss asla InitialStopLoss'un altına inmez.
-/// </remarks>
+/// <remarks>Phases 5, 10. Public API and data flow preserved for OrderExecutor, TradeHistoryService, Portfolio, TradingBackgroundService.</remarks>
 public class PositionService
 {
     private readonly ILogger<PositionService> _logger;
     private readonly IBinanceRestClient _binanceClient;
     private static readonly ConcurrentDictionary<int, Position> _positions = new();
-    private static int _nextId = 1;
+    private static int _nextId = 0;
+    private static readonly object _updateLock = new object();
+
+    private const decimal MaxReasonablePrice = 100_000_000m;
+    private const decimal MinReasonablePrice = 0.00000001m;
 
     public PositionService(ILogger<PositionService> logger, IBinanceRestClient binanceClient)
     {
@@ -25,19 +29,26 @@ public class PositionService
         _binanceClient = binanceClient;
     }
 
+    #region Public API (signatures unchanged)
+
     /// <summary>
     /// Yeni pozisyon aç (Rationale ve SL/TP ile). triggerSource: MANUAL | BOT_DISCOVERED | LADDER_FILL. FAZ 6: atrAtOpen kademe dolumunda SL/TP için saklanır.
     /// </summary>
     public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp, string triggerSource = "MANUAL", decimal atrAtOpen = 0)
     {
-        // FAZ 5 (rapor B.4): Açılışta StopLoss = InitialStopLoss; trailing ileride bu değerin altına inmez. Fiyatlar borsa hassasiyetinde.
+        if (!ValidateNewPosition(userId, symbol, quantity, entryPrice, ref sl, ref tp))
+        {
+            _logger.LogWarning("OpenPosition validation failed: {Symbol} qty={Qty} entry={Entry}. Proceeding with sanitized SL/TP.", symbol, quantity, entryPrice);
+        }
+
         decimal entryRounded = Math.Round(entryPrice, TradingBotConstants.PriceDecimalPlaces);
         decimal slRounded = sl > 0 ? Math.Round(sl, TradingBotConstants.PriceDecimalPlaces) : sl;
         decimal tpRounded = tp > 0 ? Math.Round(tp, TradingBotConstants.PriceDecimalPlaces) : tp;
         decimal atrRounded = atrAtOpen > 0 ? Math.Round(atrAtOpen, TradingBotConstants.PriceDecimalPlaces) : 0;
+
         var position = new Position
         {
-            Id = _nextId++,
+            Id = Interlocked.Increment(ref _nextId),
             UserId = userId,
             Symbol = symbol,
             Quantity = quantity,
@@ -53,7 +64,11 @@ public class PositionService
             TrailingStopEnabled = true,
             Status = PositionStatus.OPEN,
             TriggerSource = triggerSource ?? "MANUAL",
-            ATRAtOpen = atrRounded
+            ATRAtOpen = atrRounded,
+            LifecycleState = "Open",
+            EntryStrategy = triggerSource == "LADDER_FILL" ? "OTE_Ladder" : (triggerSource == "BOT_DISCOVERED" ? "Market" : "Manual"),
+            TrailingActivationPercent = TradingBotConstants.TrailingActivationPercent,
+            TrailingStepPercent = TradingBotConstants.TrailingPercentBelowPeak
         };
 
         _positions[position.Id] = position;
@@ -62,7 +77,7 @@ public class PositionService
     }
 
     /// <summary>
-    /// Pozisyonları risk kurallarına (SL, TP, Trailing Stop) göre denetler. FAZ 5: Trailing sadece unrealizedPercent ≥ TrailingActivationPercent iken; StopLoss = Max(newStop, InitialStopLoss).
+    /// Pozisyonları risk kurallarına (SL, TP, Trailing Stop) göre denetler. FAZ 5: Trailing sadece kâr eşiğinden sonra; Stop asla InitialStopLoss altına inmez.
     /// </summary>
     public async Task UpdatePositionsRiskAsync(string userId, Action<Position, string> onTrigger)
     {
@@ -71,25 +86,39 @@ public class PositionService
         {
             try
             {
-                var price = await _binanceClient.GetPriceAsync(pos.Symbol);
+                if (!ValidatePosition(pos))
+                {
+                    _logger.LogDebug("Skipping risk update for invalid position Id={Id} {Symbol}.", pos.Id, pos.Symbol);
+                    continue;
+                }
+                var price = await _binanceClient.GetPriceAsync(pos.Symbol).ConfigureAwait(false);
+                if (!ValidatePrice(price))
+                {
+                    _logger.LogWarning("Invalid price for {Symbol}: {Price}. Skipping update.", pos.Symbol, price);
+                    continue;
+                }
                 UpdatePositionPrice(pos.Id, price);
 
-                // 1. Stop Loss Kontrolü (sadece SL tanımlıysa – 0 ise atlama, erken kapanmayı önler)
-                if (pos.StopLoss > 0 && price <= pos.StopLoss)
+                Position? currentPos;
+                lock (_updateLock)
                 {
-                    onTrigger(pos, "STOP_LOSS");
-                    continue;
-                }
+                    currentPos = _positions.TryGetValue(pos.Id, out var p) ? p : null;
+                    if (currentPos == null || currentPos.Status != PositionStatus.OPEN) continue;
 
-                // 2. Take Profit Kontrolü (sadece TP tanımlıysa – 0 ise atlama)
-                if (pos.TakeProfit > 0 && price >= pos.TakeProfit)
-                {
-                    onTrigger(pos, "TAKE_PROFIT");
-                    continue;
+                    if (EvaluateStopLoss(currentPos, price))
+                    {
+                        currentPos.LifecycleState = "Stopped";
+                        onTrigger(currentPos, "STOP_LOSS");
+                        continue;
+                    }
+                    if (EvaluateTakeProfit(currentPos, price))
+                    {
+                        currentPos.LifecycleState = "Closed";
+                        onTrigger(currentPos, "TAKE_PROFIT");
+                        continue;
+                    }
+                    UpdateTrailingStop(currentPos, price);
                 }
-
-                // 3. Trailing Stop (FAZ 5 — rapor B.4, C.9): Sadece kâr eşiğinden sonra; StopLoss asla InitialStopLoss'un altına inmez
-                TryApplyTrailingStop(pos, price);
             }
             catch (Exception ex)
             {
@@ -98,51 +127,13 @@ public class PositionService
         }
     }
 
-    /// <summary>
-    /// FAZ 5 (B.4): Kâr eşiğini aşmışsa LastPeakPrice günceller ve StopLoss = Max(newStop, InitialStopLoss) uygular.
-    /// Trailing sadece unrealizedPercent ≥ TrailingActivationPercent iken devreye girer; stop asla InitialStopLoss'un altına inmez.
-    /// </summary>
-    private void TryApplyTrailingStop(Position pos, decimal price)
-    {
-        if (!pos.TrailingStopEnabled || pos.EntryPrice <= 0)
-            return;
-
-        decimal unrealizedPercent = ((price - pos.EntryPrice) / pos.EntryPrice) * 100m;
-        bool aboveActivation = unrealizedPercent >= TradingBotConstants.TrailingActivationPercent;
-
-        if (aboveActivation && price > pos.LastPeakPrice)
-            pos.LastPeakPrice = Math.Round(price, TradingBotConstants.PriceDecimalPlaces);
-
-        if (!aboveActivation)
-        {
-            _logger.LogDebug("Trailing skipped for {Symbol}: unrealized {Pct:F2}% < activation {Act}%", pos.Symbol, unrealizedPercent, TradingBotConstants.TrailingActivationPercent);
-            return;
-        }
-
-        decimal effectiveStop = TradingBotConstants.GetEffectiveTrailingStop(price, pos.InitialStopLoss);
-        if (effectiveStop > pos.StopLoss)
-        {
-            pos.StopLoss = effectiveStop;
-            _logger.LogInformation("Trailing Stop updated for {Symbol}: SL=${Stop} (floor InitialSL=${Floor})", pos.Symbol, pos.StopLoss, pos.InitialStopLoss);
-        }
-    }
-
-    /// <summary>
-    /// Pozisyonu kapat
-    /// </summary>
+    /// <summary>Pozisyonu kapat.</summary>
     public void ClosePosition(int positionId)
     {
-        if (_positions.TryGetValue(positionId, out var position))
-        {
-            position.Status = PositionStatus.CLOSED;
-            _logger.LogInformation("Position closed: {Symbol}, PnL: ${PnL:+0.00;-0.00}", 
-                position.Symbol, position.UnrealizedPnL);
-        }
+        ClosePositionSafely(positionId);
     }
 
-    /// <summary>
-    /// Kullanıcının açık pozisyonlarını al
-    /// </summary>
+    /// <summary>Kullanıcının açık pozisyonlarını al.</summary>
     public List<Position> GetOpenPositions(string userId)
     {
         return _positions.Values
@@ -150,27 +141,24 @@ public class PositionService
             .ToList();
     }
 
-    /// <summary>
-    /// Kullanıcının belirli bir coindeki pozisyonunu al
-    /// </summary>
+    /// <summary>Kullanıcının belirli bir coindeki pozisyonunu al.</summary>
     public Position? GetPositionBySymbol(string userId, string symbol)
     {
         return _positions.Values
-            .FirstOrDefault(p => p.UserId == userId && p.Symbol == symbol && p.Status == PositionStatus.OPEN);
+            .FirstOrDefault(p => p.UserId == userId && string.Equals(p.Symbol, symbol, StringComparison.OrdinalIgnoreCase) && p.Status == PositionStatus.OPEN);
     }
 
-    /// <summary>
-    /// Tüm açık pozisyonların fiyatlarını güncelle
-    /// </summary>
+    /// <summary>Tüm açık pozisyonların fiyatlarını güncelle.</summary>
     public async Task UpdateAllPositionPricesAsync(string userId)
     {
         var openPositions = GetOpenPositions(userId);
-        
         foreach (var position in openPositions)
         {
             try
             {
-                var currentPrice = await _binanceClient.GetPriceAsync(position.Symbol);
+                if (!ValidatePosition(position)) continue;
+                var currentPrice = await _binanceClient.GetPriceAsync(position.Symbol).ConfigureAwait(false);
+                if (!ValidatePrice(currentPrice)) continue;
                 UpdatePositionPrice(position.Id, currentPrice);
             }
             catch (Exception ex)
@@ -180,42 +168,32 @@ public class PositionService
         }
     }
 
-    /// <summary>
-    /// Pozisyon fiyatını güncelle ve PnL hesapla
-    /// </summary>
+    /// <summary>Pozisyon fiyatını güncelle ve PnL hesapla.</summary>
     public void UpdatePositionPrice(int positionId, decimal currentPrice)
     {
-        if (!_positions.TryGetValue(positionId, out var position))
-            return;
-
-        position.CurrentPrice = currentPrice;
-        position.CurrentValue = position.Quantity * currentPrice;
-        position.UnrealizedPnL = position.CurrentValue - position.InvestedAmount;
-        position.UnrealizedPnLPercent = position.InvestedAmount > 0 
-            ? (position.UnrealizedPnL / position.InvestedAmount) * 100 
-            : 0;
+        if (!ValidatePrice(currentPrice)) return;
+        lock (_updateLock)
+        {
+            if (!_positions.TryGetValue(positionId, out var position)) return;
+            if (position.Status != PositionStatus.OPEN) return;
+            position.CurrentPrice = currentPrice;
+            UpdateUnrealizedPnL(position);
+        }
     }
 
-    /// <summary>
-    /// Toplam pozisyon değerini hesapla
-    /// </summary>
+    /// <summary>Toplam pozisyon değerini hesapla.</summary>
     public decimal GetTotalPositionValue(string userId)
     {
         return GetOpenPositions(userId).Sum(p => p.CurrentValue);
     }
 
-    /// <summary>
-    /// Toplam unrealized PnL
-    /// </summary>
+    /// <summary>Toplam unrealized PnL.</summary>
     public decimal GetTotalUnrealizedPnL(string userId)
     {
         return GetOpenPositions(userId).Sum(p => p.UnrealizedPnL);
     }
 
-    /// <summary>
-    /// FAZ 10 (F.3): Açık pozisyonlardaki gerçekleşmemiş zararın toplam büyüklüğü (USDT, pozitif). Sadece UnrealizedPnL &lt; 0 olanlar dahil.
-    /// Günlük zarar limiti hesabında kullanılır; fiyatlar güncel olmalı (UpdateAllPositionPricesAsync sonrası çağrılmalı).
-    /// </summary>
+    /// <summary>FAZ 10 (F.3): Açık pozisyonlardaki gerçekleşmemiş zararın toplam büyüklüğü (USDT, pozitif).</summary>
     public decimal GetTotalUnrealizedLossMagnitude(string userId)
     {
         if (string.IsNullOrWhiteSpace(userId)) return 0;
@@ -223,4 +201,136 @@ public class PositionService
             .Where(p => p.UnrealizedPnL < 0)
             .Sum(p => -p.UnrealizedPnL);
     }
+
+    #endregion
+
+    #region Validation (private)
+
+    /// <summary>Validates new position inputs; sanitizes SL/TP for long (SL &lt; entry, TP &gt; entry). Returns false if sanitized.</summary>
+    private bool ValidateNewPosition(string userId, string symbol, decimal quantity, decimal entryPrice, ref decimal sl, ref decimal tp)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(symbol))
+            return false;
+        if (quantity <= 0 || entryPrice <= 0)
+            return false;
+        bool valid = true;
+        if (sl >= entryPrice && sl > 0) { sl = 0; valid = false; }
+        if (tp <= entryPrice && tp > 0) { tp = 0; valid = false; }
+        return valid;
+    }
+
+    /// <summary>Validates position state for updates: non-null, open, positive quantity and entry.</summary>
+    private static bool ValidatePosition(Position? p)
+    {
+        if (p == null) return false;
+        if (p.Status != PositionStatus.OPEN) return false;
+        if (p.Quantity <= 0 || p.EntryPrice <= 0) return false;
+        return true;
+    }
+
+    /// <summary>Rejects corrupted or extreme prices.</summary>
+    private static bool ValidatePrice(decimal price)
+    {
+        if (price <= 0) return false;
+        if (price < MinReasonablePrice || price > MaxReasonablePrice) return false;
+        return true;
+    }
+
+    #endregion
+
+    #region PnL & state (private)
+
+    /// <summary>Recalculates CurrentValue, UnrealizedPnL, UnrealizedPnLPercent from CurrentPrice and Quantity.</summary>
+    private static void UpdateUnrealizedPnL(Position position)
+    {
+        position.CurrentValue = position.Quantity * position.CurrentPrice;
+        position.UnrealizedPnL = position.CurrentValue - position.InvestedAmount;
+        position.UnrealizedPnLPercent = position.InvestedAmount > 0
+            ? (position.UnrealizedPnL / position.InvestedAmount) * 100
+            : 0;
+    }
+
+    /// <summary>Returns true if stop loss is hit (long: price &lt;= StopLoss).</summary>
+    private static bool EvaluateStopLoss(Position pos, decimal price)
+    {
+        if (pos.StopLoss <= 0) return false;
+        return price <= pos.StopLoss;
+    }
+
+    /// <summary>Returns true if take profit is hit (long: price &gt;= TakeProfit).</summary>
+    private static bool EvaluateTakeProfit(Position pos, decimal price)
+    {
+        if (pos.TakeProfit <= 0) return false;
+        return price >= pos.TakeProfit;
+    }
+
+    /// <summary>FAZ 5: Trailing only after profit threshold; stop only moves up; never below InitialStopLoss.</summary>
+    private void UpdateTrailingStop(Position pos, decimal price)
+    {
+        if (!pos.TrailingStopEnabled || pos.EntryPrice <= 0) return;
+
+        decimal unrealizedPercent = ((price - pos.EntryPrice) / pos.EntryPrice) * 100m;
+        decimal activationThreshold = pos.TrailingActivationPercent > 0 ? pos.TrailingActivationPercent : TradingBotConstants.TrailingActivationPercent;
+        bool aboveActivation = unrealizedPercent >= activationThreshold;
+
+        if (aboveActivation && price > pos.LastPeakPrice)
+        {
+            pos.LastPeakPrice = Math.Round(price, TradingBotConstants.PriceDecimalPlaces);
+        }
+
+        if (!aboveActivation)
+        {
+            _logger.LogDebug("Trailing skipped for {Symbol}: unrealized {Pct:F2}% < activation {Act}%", pos.Symbol, unrealizedPercent, activationThreshold);
+            return;
+        }
+
+        decimal effectiveStop = TradingBotConstants.GetEffectiveTrailingStop(price, pos.InitialStopLoss);
+        if (effectiveStop > pos.StopLoss)
+        {
+            pos.StopLoss = effectiveStop;
+            pos.LastTrailingUpdateAt = DateTime.UtcNow;
+            _logger.LogInformation("Trailing Stop updated for {Symbol}: SL=${Stop} (floor InitialSL=${Floor})", pos.Symbol, pos.StopLoss, pos.InitialStopLoss);
+        }
+    }
+
+    /// <summary>Applies a partial close: reduces Quantity and InvestedAmount by closePercent; adds to RealizedPnL.</summary>
+    private void ApplyPartialClose(Position pos, decimal closePercent, decimal realizedPnL)
+    {
+        if (pos == null || closePercent <= 0 || closePercent > 100) return;
+        if (pos.Quantity <= 0) return;
+        decimal factor = closePercent / 100m;
+        decimal qtyToClose = Math.Round(pos.Quantity * factor, TradingBotConstants.QuantityDecimalPlaces);
+        if (qtyToClose <= 0) return;
+        pos.Quantity -= qtyToClose;
+        pos.InvestedAmount = pos.Quantity * pos.EntryPrice;
+        pos.RealizedPnL += realizedPnL;
+        pos.CurrentValue = pos.Quantity * pos.CurrentPrice;
+        UpdateUnrealizedPnL(pos);
+        if (pos.Quantity <= 0)
+            pos.LifecycleState = "Closed";
+        else
+            pos.LifecycleState = "Partial";
+        _logger.LogInformation("Partial close {Symbol}: {Pct}% closed, RealizedPnL += {PnL}, RemainingQty={Qty}", pos.Symbol, closePercent, realizedPnL, pos.Quantity);
+    }
+
+    /// <summary>Closes position by id; sets Status and LifecycleState. Never throws.</summary>
+    private void ClosePositionSafely(int positionId)
+    {
+        try
+        {
+            lock (_updateLock)
+            {
+                if (!_positions.TryGetValue(positionId, out var position)) return;
+                position.Status = PositionStatus.CLOSED;
+                position.LifecycleState = "Closed";
+                _logger.LogInformation("Position closed: {Symbol}, PnL: ${PnL:+0.00;-0.00}", position.Symbol, position.UnrealizedPnL);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "ClosePosition failed for Id={Id}.", positionId);
+        }
+    }
+
+    #endregion
 }

@@ -1,12 +1,19 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using MaskAL.Domain.TradingBot;
 using MaskAL.Domain.TradingBot.Interfaces;
 using MaskAL.Domain.TradingBot.Analysis;
 using MaskAL.Domain.TradingBot.Services;
 using MaskAL.Domain.TradingBot.Models;
+using MaskAl_UI.Options;
 using MaskAl_UI.Services;
 
 namespace MaskAl_UI.Controllers;
 
+/// <summary>
+/// Institutional-grade command API for Scanner, Portfolio, and bot execution (Phase 7).
+/// Mission Control interface: validation, guardrails, and safe responses.
+/// </summary>
 public class TradingBotController : Controller
 {
     private readonly IBinanceRestClient _binanceClient;
@@ -16,6 +23,7 @@ public class TradingBotController : Controller
     private readonly OrderExecutor _orderExecutor;
     private readonly TradeHistoryService _tradeHistory;
     private readonly MarketCache _marketCache;
+    private readonly IOptions<TradingBotOptions> _options;
     private readonly ILogger<TradingBotController> _logger;
 
     public TradingBotController(
@@ -26,6 +34,7 @@ public class TradingBotController : Controller
         OrderExecutor orderExecutor,
         TradeHistoryService tradeHistory,
         MarketCache marketCache,
+        IOptions<TradingBotOptions> options,
         ILogger<TradingBotController> logger)
     {
         _binanceClient = binanceClient;
@@ -35,269 +44,68 @@ public class TradingBotController : Controller
         _orderExecutor = orderExecutor;
         _tradeHistory = tradeHistory;
         _marketCache = marketCache;
+        _options = options;
         _logger = logger;
     }
 
-    /// <summary>
-    /// Test sayfası - Gerçek Binance verilerini göster
-    /// </summary>
-    public IActionResult Test()
-    {
-        return View();
-    }
+    #region Pages (Views)
 
-    /// <summary>
-    /// Scanner sayfası - En iyi coinleri bul
-    /// </summary>
-    public IActionResult Scanner()
-    {
-        return View();
-    }
+    /// <summary>Test sayfası - Gerçek Binance verilerini göster.</summary>
+    public IActionResult Test() => View();
 
-    /// <summary>
-    /// Portfolio sayfası - Paper trading
-    /// </summary>
-    public IActionResult Portfolio()
-    {
-        return View();
-    }
+    /// <summary>Scanner sayfası - En iyi coinleri bul.</summary>
+    public IActionResult Scanner() => View();
 
-    /// <summary>
-    /// API: Gerçek zamanlı fiyat bilgisi (AJAX için)
-    /// </summary>
-    [HttpGet]
-    public async Task<IActionResult> GetLiveData(string symbol = "BTCUSDT")
-    {
-        try
-        {
-            var ticker = await _binanceClient.Get24hTickerAsync(symbol);
-            return Json(new
-            {
-                success = true,
-                symbol = ticker.Symbol,
-                price = ticker.LastPrice,
-                change = ticker.PriceChangePercent,
-                high = ticker.HighPrice,
-                low = ticker.LowPrice,
-                volume = ticker.QuoteVolume,
-                timestamp = DateTime.UtcNow
-            });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
+    /// <summary>Portfolio sayfası - Paper trading.</summary>
+    public IActionResult Portfolio() => View();
 
+    /// <summary>LivePrices view.</summary>
     public IActionResult LivePrices() => View();
 
-    /// <summary>
-    /// API: Tüm coinlerin listesi
-    /// </summary>
-    [HttpGet]
-    public async Task<IActionResult> GetAllTickers()
-    {
-        try
-        {
-            var tickers = await _binanceClient.Get24hTickerAsync();
-            var usdtPairs = tickers
-                .Where(t => t.Symbol.EndsWith("USDT") && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
-                .OrderByDescending(t => t.QuoteVolume)
-                .Take(100)
-                .Select(t => new
-                {
-                    symbol = t.Symbol,
-                    price = t.LastPrice,
-                    change = t.PriceChangePercent,
-                    volume = t.QuoteVolume,
-                    high = t.HighPrice,
-                    low = t.LowPrice
-                });
+    #endregion
 
-            return Json(new { success = true, data = usdtPairs });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
+    #region Portfolio endpoints
 
-    /// <summary>
-    /// API: Market tarama - Bellekteki hazır AI sonuçlarını döndürür (Anlık)
-    /// </summary>
-    [HttpPost]
-    public IActionResult ScanMarket([FromBody] ScanRequest request)
-    {
-        try
-        {
-            var results = _marketCache.GetTopAiCoins();
-            
-            return Json(new
-            {
-                success = true,
-                scannedCount = 200,
-                foundCount = results.Count,
-                results = results.Select(r => new
-                {
-                    symbol = r.Symbol,
-                    currentPrice = r.CurrentPrice,
-                    change24h = r.Change24h,
-                    volume24h = r.Volume24h,
-                    score = r.Score,
-                    rationale = r.Rationale,
-                    institutionalRating = r.InstitutionalRating,
-                    detectedPatterns = r.DetectedPatterns,
-                    isAboveCloud = r.IsAboveCloud,
-                    pivot = r.PivotPoint,
-                    s1 = r.Support1,
-                    r1 = r.Resistance1,
-                    zScore = r.ZScore,
-                    r2 = r.R2,
-                    ev = r.ExpectedValue,
-                    kelly = r.KellyFraction,
-                    quantity = r.RecommendedQuantity,
-                    execType = r.ExecutionType,
-                    nATR = r.nATR,
-                    divScore = r.DivergenceScore,
-                    score1m = r.Score1m,
-                    score5m = r.Score5m,
-                    score1h = r.Score1h,
-                    score4h = r.Score4h,
-                    adx = r.ADX,
-                    stopLoss = r.StopLoss,
-                    takeProfit = r.TakeProfit,
-                    passesFilters = r.PassesFilters,
-                    timestamp = DateTime.Now.ToString("HH:mm:ss")
-                }),
-                scanTime = _marketCache.LastAiScanTime.ToString("HH:mm:ss")
-            });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// API: Cüzdan oluştur
-    /// </summary>
-    [HttpPost]
-    public IActionResult CreateWallet([FromBody] CreateWalletRequest request)
-    {
-        try
-        {
-            var userId = request.UserId ?? "demo_user";
-            var wallet = _walletService.GetWallet(userId);
-            
-            if (wallet == null)
-            {
-                wallet = _walletService.CreateWallet(userId, request.InitialBalance ?? 10000m);
-            }
-
-            return Json(new { success = true, wallet });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// API: İşlem yap (al/sat)
-    /// </summary>
-    [HttpPost]
-    public async Task<IActionResult> ExecuteTrade([FromBody] TradeRequest request)
-    {
-        try
-        {
-            var userId = request.UserId ?? "demo_user";
-            
-            var order = await _orderExecutor.ExecuteMarketOrderAsync(
-                userId,
-                request.Symbol!,
-                request.Side,
-                request.Quantity
-            );
-
-            return Json(new
-            {
-                success = order.Status == OrderStatus.FILLED,
-                order = new
-                {
-                    id = order.Id,
-                    symbol = order.Symbol,
-                    side = order.Side.ToString(),
-                    quantity = order.Quantity,
-                    executedPrice = order.ExecutedPrice,
-                    commission = order.Commission,
-                    slippage = order.Slippage,
-                    status = order.Status.ToString()
-                },
-                error = order.ErrorMessage
-            });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// API: Otonom İşlem (Kademeli Giriş)
-    /// </summary>
-    [HttpPost]
-    public async Task<IActionResult> AutoTrade([FromBody] TradeRequest request)
-    {
-        try
-        {
-            var userId = request.UserId ?? "demo_user";
-            var analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => c.Symbol == request.Symbol);
-            
-            if (analysis == null) return Json(new { success = false, error = "Sinyal artık geçerli değil." });
-
-            await _orderExecutor.ExecuteLadderedOrderAsync(userId, analysis);
-            
-            return Json(new { success = true, message = "Kademeli emirler (Ladder) başarıyla iletildi." });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, error = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// API: Portfolio bilgilerini al
-    /// </summary>
+    /// <summary>API: Portfolio bilgilerini al.</summary>
     [HttpGet]
     public async Task<IActionResult> GetPortfolio(string userId = "demo_user")
     {
+        var timestamp = DateTime.UtcNow;
         try
         {
+            if (string.IsNullOrWhiteSpace(userId)) userId = "demo_user";
+
             var wallet = _walletService.GetWallet(userId);
             if (wallet == null)
-            {
                 wallet = _walletService.CreateWallet(userId);
-            }
 
-            // Pozisyon fiyatlarını güncelle + Risk & Ladder (Faz 7: aynı 3 adım arka planda periyodik çalışır; burada anlık güncel veri için)
-            await _positionService.UpdateAllPositionPricesAsync(userId);
-            await _orderExecutor.ProcessPendingLadderOrdersAsync();
-            await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) => {
-                _logger.LogInformation("Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
-                _orderExecutor.ExecuteMarketOrderAsync(userId, pos.Symbol, OrderSide.SELL, pos.Quantity, null, trigger).Wait();
-            });
+            await _positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
+            await _orderExecutor.ProcessPendingLadderOrdersAsync().ConfigureAwait(false);
+            await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) =>
+            {
+                SafeLog(LogLevel.Information, "Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
+                try
+                {
+                    _orderExecutor.ExecuteMarketOrderAsync(userId, pos.Symbol, OrderSide.SELL, pos.Quantity, null, trigger).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Error, ex, "GetPortfolio: Failed to close position {Id} on {Trigger}", pos.Id, trigger);
+                }
+            }).ConfigureAwait(false);
 
             var positions = _positionService.GetOpenPositions(userId);
             var recentTrades = _tradeHistory.GetRecentTrades(userId, 20);
             var stats = _tradeHistory.GetStats(userId);
 
-            // Wallet total value güncelle
             var positionValue = _positionService.GetTotalPositionValue(userId);
             _walletService.UpdateTotalValue(userId, positionValue);
 
             return Json(new
             {
                 success = true,
+                message = "OK",
+                timestamp = timestamp,
                 wallet = new
                 {
                     initialBalance = wallet.InitialBalance,
@@ -326,7 +134,8 @@ public class TradingBotController : Controller
                     triggerSource = p.TriggerSource ?? "MANUAL",
                     trailingStopEnabled = p.TrailingStopEnabled
                 }),
-                orders = _orderExecutor.GetOrders(userId).Select(o => new {
+                orders = _orderExecutor.GetOrders(userId).Select(o => new
+                {
                     id = o.Id,
                     symbol = o.Symbol,
                     side = o.Side.ToString(),
@@ -369,9 +178,309 @@ public class TradingBotController : Controller
         }
         catch (Exception ex)
         {
-            return Json(new { success = false, error = ex.Message });
+            SafeLog(LogLevel.Error, ex, "GetPortfolio failed for {UserId}", userId);
+            return Json(new { success = false, error = ex.Message, timestamp = timestamp });
         }
     }
+
+    /// <summary>API: Cüzdan oluştur.</summary>
+    [HttpPost]
+    public IActionResult CreateWallet([FromBody] CreateWalletRequest request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, error = "Request body required.", timestamp });
+
+            var userId = request.UserId ?? "demo_user";
+            decimal initialBalance = request.InitialBalance ?? 10000m;
+            if (initialBalance < 0)
+                return Json(new { success = false, error = "InitialBalance must be >= 0.", timestamp });
+
+            var wallet = _walletService.GetWallet(userId);
+            if (wallet == null)
+                wallet = _walletService.CreateWallet(userId, initialBalance);
+
+            return Json(new { success = true, message = "OK", timestamp, wallet });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "CreateWallet failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    #endregion
+
+    #region Scanner / Execute endpoints
+
+    /// <summary>API: Gerçek zamanlı fiyat bilgisi (AJAX için).</summary>
+    [HttpGet]
+    public async Task<IActionResult> GetLiveData(string symbol = "BTCUSDT")
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            if (!ValidateSymbol(symbol, out string? symbolError))
+                return Json(new { success = false, error = symbolError ?? "Invalid symbol.", timestamp });
+
+            var ticker = await _binanceClient.Get24hTickerAsync(symbol).ConfigureAwait(false);
+            return Json(new
+            {
+                success = true,
+                symbol = ticker.Symbol,
+                price = ticker.LastPrice,
+                change = ticker.PriceChangePercent,
+                high = ticker.HighPrice,
+                low = ticker.LowPrice,
+                volume = ticker.QuoteVolume,
+                timestamp = timestamp
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetLiveData failed for {Symbol}", symbol);
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: Tüm coinlerin listesi.</summary>
+    [HttpGet]
+    public async Task<IActionResult> GetAllTickers()
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+            var usdtPairs = tickers
+                .Where(t => t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
+                .OrderByDescending(t => t.QuoteVolume)
+                .Take(100)
+                .Select(t => new
+                {
+                    symbol = t.Symbol,
+                    price = t.LastPrice,
+                    change = t.PriceChangePercent,
+                    volume = t.QuoteVolume,
+                    high = t.HighPrice,
+                    low = t.LowPrice
+                });
+
+            return Json(new { success = true, message = "OK", timestamp, data = usdtPairs });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetAllTickers failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: Market tarama - Bellekteki hazır AI sonuçlarını döndürür.</summary>
+    [HttpPost]
+    public IActionResult ScanMarket([FromBody] ScanRequest request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var results = _marketCache.GetTopAiCoins();
+            return Json(new
+            {
+                success = true,
+                message = "OK",
+                timestamp = timestamp,
+                scannedCount = 200,
+                foundCount = results.Count,
+                results = results.Select(r => new
+                {
+                    symbol = r.Symbol,
+                    currentPrice = r.CurrentPrice,
+                    change24h = r.Change24h,
+                    volume24h = r.Volume24h,
+                    score = r.Score,
+                    rationale = r.Rationale,
+                    institutionalRating = r.InstitutionalRating,
+                    detectedPatterns = r.DetectedPatterns,
+                    isAboveCloud = r.IsAboveCloud,
+                    pivot = r.PivotPoint,
+                    s1 = r.Support1,
+                    r1 = r.Resistance1,
+                    zScore = r.ZScore,
+                    r2 = r.R2,
+                    ev = r.ExpectedValue,
+                    kelly = r.KellyFraction,
+                    quantity = r.RecommendedQuantity,
+                    execType = r.ExecutionType,
+                    nATR = r.nATR,
+                    divScore = r.DivergenceScore,
+                    score1m = r.Score1m,
+                    score5m = r.Score5m,
+                    score1h = r.Score1h,
+                    score4h = r.Score4h,
+                    adx = r.ADX,
+                    stopLoss = r.StopLoss,
+                    takeProfit = r.TakeProfit,
+                    passesFilters = r.PassesFilters,
+                    timestamp = DateTime.Now.ToString("HH:mm:ss")
+                }),
+                scanTime = _marketCache.LastAiScanTime.ToString("HH:mm:ss")
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "ScanMarket failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: İşlem yap (al/sat).</summary>
+    [HttpPost]
+    public async Task<IActionResult> ExecuteTrade([FromBody] TradeRequest request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            if (!ValidateTradeRequest(request, out string? validationError))
+                return Json(new { success = false, error = validationError ?? "Invalid request.", timestamp });
+
+            var userId = request!.UserId ?? "demo_user";
+            if (!EnforceExecutionGuardrails(userId, out string? guardError))
+                return Json(new { success = false, error = guardError ?? "Execution not allowed.", timestamp });
+
+            SafeLog(LogLevel.Information, "Manual ExecuteTrade: {UserId} {Side} {Symbol} qty={Qty}", userId, request.Side, request.Symbol, request.Quantity);
+
+            var order = await _orderExecutor.ExecuteMarketOrderAsync(
+                userId,
+                request.Symbol!,
+                request.Side,
+                request.Quantity
+            ).ConfigureAwait(false);
+
+            return Json(new
+            {
+                success = order.Status == OrderStatus.FILLED,
+                message = order.Status == OrderStatus.FILLED ? "OK" : (order.ErrorMessage ?? "Order not filled"),
+                timestamp = timestamp,
+                order = new
+                {
+                    id = order.Id,
+                    symbol = order.Symbol,
+                    side = order.Side.ToString(),
+                    quantity = order.Quantity,
+                    executedPrice = order.ExecutedPrice,
+                    commission = order.Commission,
+                    slippage = order.Slippage,
+                    status = order.Status.ToString()
+                },
+                error = order.ErrorMessage
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "ExecuteTrade failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: Otonom İşlem (Kademeli Giriş).</summary>
+    [HttpPost]
+    public async Task<IActionResult> AutoTrade([FromBody] TradeRequest request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            if (!ValidateTradeRequest(request, out string? validationError))
+                return Json(new { success = false, error = validationError ?? "Invalid request.", timestamp });
+
+            var userId = request!.UserId ?? "demo_user";
+            if (!EnforceExecutionGuardrails(userId, out string? guardError))
+                return Json(new { success = false, error = guardError ?? "Execution not allowed.", timestamp });
+
+            var analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
+            if (analysis == null)
+                return Json(new { success = false, error = "Sinyal artık geçerli değil.", timestamp });
+
+            SafeLog(LogLevel.Information, "AutoTrade (Ladder): {UserId} {Symbol}", userId, request.Symbol);
+
+            var order = await _orderExecutor.ExecuteLadderedOrderAsync(userId, analysis).ConfigureAwait(false);
+
+            if (order == null)
+                return Json(new { success = false, error = "Kademeli emir başlatılamadı.", timestamp });
+
+            return Json(new
+            {
+                success = true,
+                message = "Kademeli emirler (Ladder) başarıyla iletildi.",
+                timestamp = timestamp,
+                rationaleSummary = analysis.Rationale
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "AutoTrade failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    #endregion
+
+    #region Validation & guardrails (private)
+
+    private static bool ValidateSymbol(string? symbol, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(symbol)) { error = "Symbol is required."; return false; }
+        if (symbol.Length > 20) { error = "Symbol too long."; return false; }
+        return true;
+    }
+
+    private static bool ValidateTradeRequest(TradeRequest? request, out string? error)
+    {
+        error = null;
+        if (request == null) { error = "Request body required."; return false; }
+        if (!ValidateSymbol(request.Symbol, out error)) return false;
+        if (request.Quantity <= 0) { error = "Quantity must be positive."; return false; }
+        return true;
+    }
+
+    /// <summary>Checks bot enabled, max open positions. Returns false and message if execution not allowed.</summary>
+    private bool EnforceExecutionGuardrails(string userId, out string? error)
+    {
+        error = null;
+        var opts = _options.Value;
+        if (!opts.Enabled)
+        {
+            error = "TradingBot is disabled.";
+            return false;
+        }
+        var openPositions = _positionService.GetOpenPositions(userId);
+        if (openPositions.Count >= TradingBotConstants.MaxOpenPositions)
+        {
+            error = "Max open positions reached.";
+            return false;
+        }
+        return true;
+    }
+
+    private void SafeLog(LogLevel level, string message, params object?[] args)
+    {
+        try { _logger.Log(level, message, args); }
+        catch { }
+    }
+
+    private void SafeLog(LogLevel level, Exception? ex, string message, params object?[] args)
+    {
+        try
+        {
+            if (ex != null) _logger.Log(level, ex, message, args);
+            else _logger.Log(level, message, args);
+        }
+        catch { }
+    }
+
+    #endregion
+
+    #region Request DTOs (unchanged)
 
     public class ScanRequest
     {
@@ -393,4 +502,4 @@ public class TradingBotController : Controller
         public decimal Quantity { get; set; }
     }
 }
-
+#endregion
