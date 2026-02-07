@@ -90,6 +90,37 @@ public class Position
 
     #endregion
 
+    #region Trade Memory (snapshot at first order – never forget first SL/TP)
+
+    /// <summary>İlk emir anında alınan snapshot zamanı; null ise henüz kayıt yok.</summary>
+    public DateTime? SnapshotTakenAt { get; set; }
+    /// <summary>İlk hedef fiyat (TP1); kâr hafızası – aşağı çekilmez.</summary>
+    public decimal InitialTakeProfitPrice { get; set; }
+    /// <summary>İkinci hedef (TP2).</summary>
+    public decimal SnapshotTP2 { get; set; }
+    /// <summary>Üçüncü hedef (TP3).</summary>
+    public decimal SnapshotTP3 { get; set; }
+    /// <summary>İlk analiz derecesi (AAA/AA/A).</summary>
+    public string? SnapshotRating { get; set; }
+    /// <summary>Stop sebebi (ATR, OB, swing low vb.).</summary>
+    public string? StopLossReason { get; set; }
+    /// <summary>İlk analizde BOS vardı mı?</summary>
+    public bool SnapshotHasBOS { get; set; }
+    /// <summary>İlk analizde CHoCH vardı mı?</summary>
+    public bool SnapshotHasCHoCH { get; set; }
+    /// <summary>İlk analizde FVG/OB vardı mı?</summary>
+    public bool SnapshotHasFVG { get; set; }
+    /// <summary>İlk trend yönü.</summary>
+    public string? SnapshotTrendDirection { get; set; }
+    /// <summary>Trailing aktivasyon noktası (örn. +%1.2).</summary>
+    public decimal TrailingActivationPointPercent { get; set; }
+    /// <summary>TP1'de kısmi satış oranı (0–1).</summary>
+    public decimal PartialSellAtTP1Percent { get; set; }
+    /// <summary>TP1 kısmi satış yapıldığı zaman (bir kez).</summary>
+    public DateTime? TP1PartialSoldAt { get; set; }
+
+    #endregion
+
     #region Laddered execution (additive)
 
     /// <summary>Planned entry price stage 1.</summary>
