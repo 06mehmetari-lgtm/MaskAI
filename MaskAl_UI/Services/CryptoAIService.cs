@@ -250,6 +250,7 @@ public class CryptoAIService : BackgroundService
     {
         void LogAlimAtlandi(string reason, object? detail = null)
         {
+            string explanation = "Otomatik alım yapılmadı. Sembol: " + opp.Symbol + ", Rating: " + (opp.InstitutionalRating ?? "—") + ", Skor: " + opp.Score.ToString("F1") + ". Sebep: " + reason + ". Bu coin şu an alınmadı; zarar etmemek veya kural gereği atlandı.";
             tradingLog.AddEntry(new TradingLogEntry
             {
                 TimestampUtc = DateTime.UtcNow,
@@ -258,6 +259,7 @@ public class CryptoAIService : BackgroundService
                 Symbol = opp.Symbol,
                 Title = "Alım atlandı: " + opp.Symbol,
                 Reason = reason,
+                Explanation = explanation,
                 Rating = opp.InstitutionalRating,
                 Score = opp.Score,
                 DetailJson = detail != null ? System.Text.Json.JsonSerializer.Serialize(detail) : null
