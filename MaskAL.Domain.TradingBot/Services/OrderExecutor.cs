@@ -308,7 +308,7 @@ public class OrderExecutor
         var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource, null, analysis.CurrentPrice).ConfigureAwait(false);
         order1.Rationale = analysis.Rationale ?? order1.Rationale;
         if (order1.Status != OrderStatus.FILLED)
-            return null;
+            return order1;
 
         var pos = _positionService.GetPositionBySymbol(userId, analysis.Symbol);
         PlaceInitialSLTP(pos, analysis);

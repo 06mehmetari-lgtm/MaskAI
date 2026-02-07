@@ -410,6 +410,156 @@ public class TradingBotController : Controller
         });
     }
 
+    /// <summary>Alım/satım log sayfası: İşlem yapılan coinlerin mükerrersiz listesi (coin adına tıklanınca modal için).</summary>
+    [HttpGet]
+    public IActionResult GetLogSymbols(
+        [FromQuery] string userId = "demo_user",
+        [FromQuery] string? fromUtc = null,
+        [FromQuery] string? toUtc = null)
+    {
+        DateTime? from = null;
+        DateTime? to = null;
+        if (!string.IsNullOrWhiteSpace(fromUtc) && DateTime.TryParse(fromUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var f))
+            from = f;
+        if (!string.IsNullOrWhiteSpace(toUtc) && DateTime.TryParse(toUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var t))
+            to = t;
+        var symbolsFromLog = _tradingLog.GetUniqueSymbols(userId, from, to);
+        var trades = _tradeHistory.GetTrades(userId);
+        var set = new HashSet<string>(symbolsFromLog, StringComparer.OrdinalIgnoreCase);
+        foreach (var tr in trades)
+        {
+            if (!string.IsNullOrEmpty(tr.Symbol))
+                set.Add(tr.Symbol.Trim().ToUpperInvariant());
+        }
+        var symbols = set.OrderBy(s => s).ToList();
+        return Json(new { success = true, symbols });
+    }
+
+    /// <summary>Bir sembol için neden kar/zarar edildiğine dair algoritma tabanlı derin rapor (log + trade history).</summary>
+    [HttpGet]
+    public IActionResult GetSymbolReport(
+        [FromQuery] string userId = "demo_user",
+        [FromQuery] string? symbol = null)
+    {
+        if (string.IsNullOrWhiteSpace(symbol))
+            return Json(new { success = false, error = "Symbol required." });
+        symbol = symbol.Trim().ToUpperInvariant();
+        var entries = _tradingLog.GetEntries(userId, null, null, null, symbol, 0, 500);
+        var allTrades = _tradeHistory.GetTrades(userId);
+        var trades = allTrades.Where(t => string.Equals(t.Symbol, symbol, StringComparison.OrdinalIgnoreCase)).OrderByDescending(t => t.ClosedAt).ToList();
+        var report = BuildSymbolReport(symbol, entries, trades);
+        return Json(new
+        {
+            success = true,
+            symbol,
+            entries = entries.Select(e => new
+            {
+                e.Id,
+                timestampUtc = e.TimestampUtc,
+                e.EventType,
+                e.Symbol,
+                e.Title,
+                e.Reason,
+                e.Explanation,
+                e.CalculationSummary,
+                e.Side,
+                e.Quantity,
+                e.Price,
+                e.Rating,
+                e.Score,
+                e.CloseReason
+            }),
+            trades = trades.Select(t => new
+            {
+                t.Id,
+                t.EntryPrice,
+                t.ExitPrice,
+                t.Quantity,
+                t.RealizedPnL,
+                t.RealizedPnLPercent,
+                t.CloseReason,
+                t.ClosedAt,
+                t.OpenedAt,
+                durationHours = t.Duration.TotalHours,
+                t.IsWinner
+            }),
+            report
+        });
+    }
+
+    /// <summary>Projedeki matematiksel sabitler (K1, K2, R:R, ATR, trailing vb.) kullanarak neden kar/zarar raporu üretir.</summary>
+    private static object BuildSymbolReport(string symbol, List<TradingLogEntry> entries, List<TradeRecord> trades)
+    {
+        var whyProfit = new List<string>();
+        var whyLoss = new List<string>();
+        var summary = new List<string>();
+        var alimEntries = entries.Where(e => string.Equals(e.EventType, "ALIM", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.TimestampUtc).ToList();
+        var satimEntries = entries.Where(e => e.EventType != null && (e.EventType.IndexOf("SATIM", StringComparison.OrdinalIgnoreCase) >= 0 || e.EventType.IndexOf("SL_TETIKLENDI", StringComparison.OrdinalIgnoreCase) >= 0 || e.EventType.IndexOf("TP_TETIKLENDI", StringComparison.OrdinalIgnoreCase) >= 0)).OrderBy(e => e.TimestampUtc).ToList();
+
+        summary.Add($"Sembol: {symbol}. Toplam kapanan işlem: {trades.Count}. Alım log kaydı: {alimEntries.Count}, Satım/SL/TP kaydı: {satimEntries.Count}.");
+        summary.Add($"Algoritma sabitleri: K1 (SL ATR çarpanı) = {TradingBotConstants.K1Min}–{TradingBotConstants.K1Normal}–{TradingBotConstants.K1HighVol}, K2 (TP ATR çarpanı) = {TradingBotConstants.K2LowVol}–{TradingBotConstants.K2Normal}–{TradingBotConstants.K2HighVol}. Min risk/ödül oranı = {TradingBotConstants.MinRewardRiskRatio}:1. Trailing aktivasyon %{TradingBotConstants.TrailingActivationPercent}, zirveden %{TradingBotConstants.TrailingPercentBelowPeak} aşağı.");
+
+        foreach (var t in trades)
+        {
+            bool isWin = t.IsWinner;
+            string closeReason = (t.CloseReason ?? "").ToUpperInvariant();
+            decimal pct = t.RealizedPnLPercent;
+            string durationStr = t.Duration.TotalHours >= 1 ? $"{t.Duration.TotalHours:F1} saat" : $"{t.Duration.TotalMinutes:F0} dk";
+
+            if (isWin)
+            {
+                whyProfit.Add($"[{t.ClosedAt:yyyy-MM-dd HH:mm}] Kâr: +{t.RealizedPnL:F2} USDT (%{pct:F2}). Kapanış nedeni: {t.CloseReason}. Giriş {t.EntryPrice:F4} → Çıkış {t.ExitPrice:F4}. Süre: {durationStr}. Risk/ödül tasarımı (K2/K1 ≥ {TradingBotConstants.MinRewardRiskRatio}) TP hedefine ulaşıldığında veya trailing ile kâr kilidlendi.");
+                whyProfit.Add($"Matematik: Çıkış fiyatı girişin üzerinde; hedef (TP veya trailing) tetiklenmiş. Komisyon düşüldükten sonra net kâr = {t.RealizedPnL:F2} USDT.");
+            }
+            else
+            {
+                whyLoss.Add($"[{t.ClosedAt:yyyy-MM-dd HH:mm}] Zarar: {t.RealizedPnL:F2} USDT (%{pct:F2}). Kapanış nedeni: {t.CloseReason}. Giriş {t.EntryPrice:F4} → Çıkış {t.ExitPrice:F4}. Süre: {durationStr}.");
+                if (closeReason.Contains("STOP_LOSS") || closeReason.Contains("SL"))
+                    whyLoss.Add($"Neden zarar: Stop loss (SL) tetiklendi. Algoritma SL'yi K1×ATR ile giriş altında konumlandırır (K1 min {TradingBotConstants.K1Min}). Fiyat bu seviyeye indi; piyasa ters yönde hareket etti. Bu, risk yönetiminin tasarım gereği çalıştığını gösterir: kayıp sınırlı tutuldu.");
+                else
+                    whyLoss.Add($"Neden zarar: Çıkış fiyatı girişin altında. Olası nedenler: manuel kapanış, acil çıkış veya trailing sonrası geri çekilme. Süre kısa ise volatilite veya yanlış zamanlama etkili olabilir.");
+            }
+        }
+
+        if (whyProfit.Count == 0 && whyLoss.Count == 0 && trades.Count == 0)
+        {
+            whyProfit.Add("Henüz bu sembolle kapanmış işlem yok. Sadece log kayıtları (alım/kademe/SL-TP atama) mevcut.");
+            var firstAlim = alimEntries.FirstOrDefault();
+            if (firstAlim != null)
+            {
+                var exp = firstAlim.Explanation ?? "";
+                summary.Add($"İlk alım kaydı: {firstAlim.TimestampUtc:yyyy-MM-dd HH:mm}. Neden: {firstAlim.Reason}. {(exp.Length > 0 ? exp.Substring(0, Math.Min(200, exp.Length)) + (exp.Length > 200 ? "…" : "") : "")}");
+            }
+        }
+
+        var logSnippets = new List<string>();
+        foreach (var e in entries.Take(15))
+        {
+            if (!string.IsNullOrEmpty(e.Explanation))
+                logSnippets.Add($"[{e.EventType}] {e.Title}: {e.Explanation.Substring(0, Math.Min(150, e.Explanation.Length))}{(e.Explanation.Length > 150 ? "…" : "")}");
+            else if (!string.IsNullOrEmpty(e.Reason))
+                logSnippets.Add($"[{e.EventType}] {e.Reason}");
+        }
+
+        return new
+        {
+            summary = summary,
+            whyProfit = whyProfit,
+            whyLoss = whyLoss,
+            logSnippets = logSnippets,
+            constantsUsed = new
+            {
+                k1Min = TradingBotConstants.K1Min,
+                k1Normal = TradingBotConstants.K1Normal,
+                k2Normal = TradingBotConstants.K2Normal,
+                minRewardRiskRatio = TradingBotConstants.MinRewardRiskRatio,
+                trailingActivationPercent = TradingBotConstants.TrailingActivationPercent,
+                ladderStage2AtrMult = TradingBotConstants.LadderStage2AtrMult,
+                ladderStage3AtrMult = TradingBotConstants.LadderStage3AtrMult
+            }
+        };
+    }
+
     #endregion
 
     /// <summary>API: Cüzdan oluştur.</summary>
@@ -970,6 +1120,8 @@ public class TradingBotController : Controller
 
             if (order == null)
                 return Json(new { success = false, error = "Kademeli emir başlatılamadı.", timestamp });
+            if (order.Status != OrderStatus.FILLED)
+                return Json(new { success = false, error = order.ErrorMessage ?? "Kademeli emir başlatılamadı.", timestamp });
 
             return Json(new
             {
