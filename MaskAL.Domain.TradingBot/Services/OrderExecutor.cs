@@ -104,6 +104,7 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "ALIM: " + symbol,
                     Reason = order.Rationale ?? triggerSource ?? "MANUAL",
+                    Explanation = "Market alım gerçekleşti. Sembol: " + symbol + ". Miktar: " + quantity + ", İşlem fiyatı: " + executedPrice + " USDT. Kaynak: " + (triggerSource ?? "MANUAL") + ". Gerekçe: " + (order.Rationale ?? "—"),
                     Side = "BUY",
                     Quantity = quantity,
                     Price = executedPrice,
@@ -142,6 +143,15 @@ public class OrderExecutor
                 _tradeHistory.AddTrade(trade);
                 _positionService.ClosePosition(position.Id);
                 _walletService.UpdateBalance(userId, revenue - commission);
+                decimal pnlPct = cost > 0 ? (trade.RealizedPnL / cost) * 100 : 0;
+                string zararKar = trade.RealizedPnL >= 0 ? "KÂR" : "ZARAR";
+                string explanation = "Pozisyon tamamen kapandı. Kapanış nedeni: " + (closeReason ?? "MANUAL") + ". "
+                    + "Giriş fiyatı: " + position.EntryPrice + " USDT, Çıkış fiyatı: " + executedPrice + " USDT. "
+                    + "Miktar: " + quantity + ". Gerçekleşen " + zararKar + ": " + trade.RealizedPnL.ToString("F2") + " USDT (%" + pnlPct.ToString("F2") + "). Komisyon: " + commission + " USDT. ";
+                if (trade.RealizedPnL < 0)
+                    explanation += "Zarar nedeni: Fiyat girişin altına düştü" + (closeReason == "STOP_LOSS" ? " ve stop loss seviyesine ulaşıldı; risk yönetimi gereği pozisyon kapatıldı." : closeReason == "TAKE_PROFIT" ? "." : "; manuel veya diğer nedenle kapatıldı.") + " Süre: " + trade.Duration.ToString(@"hh\:mm\:ss") + ".";
+                else
+                    explanation += "Pozisyon kârla kapandı. Süre: " + trade.Duration.ToString(@"hh\:mm\:ss") + ".";
                 _tradingLog.AddEntry(new TradingLogEntry
                 {
                     TimestampUtc = DateTime.UtcNow,
@@ -150,6 +160,7 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "SATIM: " + symbol + " (" + (closeReason ?? "MANUAL") + ")",
                     Reason = closeReason ?? "MANUAL",
+                    Explanation = explanation,
                     Side = "SELL",
                     Quantity = quantity,
                     Price = executedPrice,
@@ -159,7 +170,7 @@ public class OrderExecutor
                     NewValueLabel = "Çıkış=" + executedPrice,
                     CloseReason = closeReason,
                     CalculationSummary = "PnL=" + trade.RealizedPnL + " (" + trade.RealizedPnLPercent + "%), Komisyon=" + commission,
-                    DetailJson = System.Text.Json.JsonSerializer.Serialize(new { position.EntryPrice, executedPrice, quantity, trade.RealizedPnL, trade.RealizedPnLPercent, commission })
+                    DetailJson = System.Text.Json.JsonSerializer.Serialize(new { position.EntryPrice, executedPrice, quantity, trade.RealizedPnL, trade.RealizedPnLPercent, commission, duration = trade.Duration.ToString() })
                 });
             }
 
@@ -220,6 +231,9 @@ public class OrderExecutor
             _walletService.UpdateBalance(userId, revenue - commission);
             var positionValue = _positionService.GetTotalPositionValue(userId);
             _walletService.UpdateTotalValue(userId, positionValue);
+            string partialExpl = closeReason == "TP1_PARTIAL"
+                ? "TP1 (ilk hedef) kısmi satış tetiklendi. Fiyat ilk take profit seviyesine ulaştı; pozisyonun bir kısmı kâr realizasyonu için satıldı. Satılan miktar: " + quantityToSell + ", İşlem fiyatı: " + executedPrice + " USDT. Bu kısım için gerçekleşen kâr/zarar: " + trade.RealizedPnL.ToString("F2") + " USDT (%" + trade.RealizedPnLPercent.ToString("F2") + "). Kalan miktar pozisyonda duruyor."
+                : "Kısmi satım gerçekleşti. Miktar: " + quantityToSell + ", Fiyat: " + executedPrice + ". Neden: " + closeReason + ".";
             _tradingLog.AddEntry(new TradingLogEntry
             {
                 TimestampUtc = DateTime.UtcNow,
@@ -228,6 +242,7 @@ public class OrderExecutor
                 Symbol = symbol,
                 Title = "Kısmi satım: " + symbol + " (" + closeReason + ")",
                 Reason = closeReason == "TP1_PARTIAL" ? "TP1 kısmi satış: fiyat >= InitialTakeProfitPrice" : closeReason,
+                Explanation = partialExpl,
                 Side = "SELL",
                 Quantity = quantityToSell,
                 Price = executedPrice,
@@ -512,6 +527,7 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "Kademe 2 limit güncelleme: " + symbol,
                     Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 2 limit fiyat güncellendi.",
+                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 2 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + o.LimitPrice + " USDT. Emir bu fiyata ulaşıldığında dolacak.",
                     OrderId = o.Id,
                     Price = o.LimitPrice,
                     OldValue = oldLimit,
@@ -532,6 +548,7 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "Kademe 3 limit güncelleme: " + symbol,
                     Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 3 limit fiyat güncellendi.",
+                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 3 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + o.LimitPrice + " USDT.",
                     OrderId = o.Id,
                     Price = o.LimitPrice,
                     OldValue = oldLimit,
@@ -562,6 +579,7 @@ public class OrderExecutor
             Symbol = pos.Symbol,
             Title = "SL/TP ilk atama: " + pos.Symbol,
             Reason = "İlk SL/TP analize göre atandı.",
+            Explanation = "Pozisyon açıldıktan sonra ilk kez stop loss ve take profit atandı. Analiz çıktısına göre: Stop Loss = " + sl + " USDT (zarar kes), Take Profit = " + tp + " USDT (hedef). ATR (volatilite ölçüsü) = " + pos.ATRAtOpen + ". Bu seviyeler pozisyon süresince risk yönetiminde kullanılacak.",
             OldValueLabel = "—",
             NewValueLabel = "SL=" + sl + " TP=" + tp,
             Price = sl,
@@ -599,6 +617,7 @@ public class OrderExecutor
             Symbol = pos.Symbol,
             Title = "SL/TP tarama güncelleme: " + pos.Symbol,
             Reason = "Tarama sonrası SL/TP güncellendi. Trade Memory: SL/TP aşağı çekilmedi.",
+            Explanation = "Portfolio taraması yapıldı; canlı analiz sinyallerine göre SL/TP güncellendi. Eski SL: " + oldSL + ", Yeni SL: " + newSl + "; Eski TP: " + oldTP + ", Yeni TP: " + newTp + ". Trade Memory aktif olduğu için stop veya hedef aşağı çekilmedi (sadece yukarı güncellenebilir).",
             OldValueLabel = "SL=" + oldSL + " TP=" + oldTP,
             NewValueLabel = "SL=" + newSl + " TP=" + newTp,
             DetailJson = System.Text.Json.JsonSerializer.Serialize(new { oldSL, newSL = newSl, oldTP, newTP = newTp, pos.InitialStopLoss, pos.InitialTakeProfitPrice, memoryRespected = true })
@@ -661,6 +680,7 @@ public class OrderExecutor
                 Symbol = order.Symbol,
                 Title = "Kademe " + order.LadderStage + " doldu: " + order.Symbol,
                 Reason = "Kademe dolumu. Yeni ortalama giriş ve SL/TP güncellendi (Trade Memory'a saygılı).",
+                Explanation = "Kademe " + order.LadderStage + " limit emri doldu. Dolum fiyatı: " + fillPrice + " USDT. Eski ortalama giriş: " + avgEntryBefore + ", yeni ortalama giriş: " + avgEntry + " (ek miktar: " + order.Quantity + "). Risk yönetimi: Stop loss " + newSL + " USDT, Take profit " + newTP + " USDT olarak güncellendi (ATR ve Trade Memory kurallarına göre).",
                 Quantity = order.Quantity,
                 Price = fillPrice,
                 Price2 = newSL,

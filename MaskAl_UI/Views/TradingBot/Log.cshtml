@@ -64,7 +64,21 @@
     .event-TRADE_MEMORY_SNAPSHOT { background: rgba(139,148,158,0.2); color: var(--text-muted); }
     .detail-toggle { cursor: pointer; color: var(--accent-blue); font-size: 0.75rem; }
     .detail-json { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; background: #0a0d12; padding: 8px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto; }
+    .detail-explanation { background: rgba(0,255,157,0.06); border-left: 3px solid var(--accent-green); padding: 10px 12px; border-radius: 6px; font-size: 0.85rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; margin-bottom: 8px; }
+    .detail-block { margin-top: 8px; }
+    .detail-block-title { font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
     .reason-cell { max-width: 220px; white-space: normal; word-break: break-word; }
+    .view-mode-btn { font-size: 0.8rem; }
+    .coin-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 10px; margin-bottom: 10px; overflow: hidden; cursor: pointer; }
+    .coin-card:hover { border-color: var(--accent-blue); }
+    .coin-card-header { padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .coin-card-symbol { font-weight: 700; font-size: 1rem; }
+    .coin-card-events { font-size: 0.8rem; color: var(--text-muted); }
+    .coin-card-body { padding: 0 14px 14px; border-top: 1px solid var(--border-color); }
+    .coin-event-item { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.8rem; }
+    .coin-event-item:last-child { border-bottom: none; }
+    .coin-event-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .coin-event-explanation { color: var(--text-main); line-height: 1.5; margin-top: 6px; padding: 8px; background: rgba(0,0,0,0.2); border-radius: 6px; }
     .calc-cell { max-width: 180px; white-space: normal; font-size: 0.72rem; color: var(--text-muted); }
     .old-new-cell { white-space: nowrap; }
     .filter-row { padding: 1rem; border-bottom: 1px solid var(--border-color); }
@@ -77,7 +91,15 @@
             <h4 class="mb-0 fw-bold text-white"><i class="fas fa-clipboard-list me-2 text-info"></i>Alım / Satım Log</h4>
             <a asp-controller="TradingBot" asp-action="Portfolio" class="btn btn-sm btn-outline-light"><i class="fas fa-wallet me-1"></i>Portföy</a>
         </div>
-        <p class="text-muted small mb-3">Tüm alım, satım, kademe dolumu, SL/TP ve trailing değişimleri ile alım atlama sebepleri burada listelenir. Filtreleyip detayları inceleyebilirsiniz.</p>
+        <p class="text-muted small mb-3">Zarar ettiğinizde neden zarar ettiğinizi görmek için detaylı açıklama ve analiz burada. Olay listesi veya coin'e göre gruplayıp tıklayarak tüm bilgileri inceleyebilirsiniz.</p>
+
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="small text-muted">Görünüm:</span>
+            <div class="btn-group btn-group-sm view-mode-btn" role="group">
+                <button type="button" class="btn btn-outline-light active" id="viewModeEvents" data-mode="events">Olay listesi</button>
+                <button type="button" class="btn btn-outline-light" id="viewModeCoins" data-mode="coins">Coin'e göre</button>
+            </div>
+        </div>
 
         <div class="log-card">
             <div class="filter-row">
@@ -122,31 +144,37 @@
                     </div>
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table log-table mb-0">
-                    <thead>
-                        <tr>
-                            <th>Tarih</th>
-                            <th>Olay</th>
-                            <th>Sembol</th>
-                            <th>Başlık</th>
-                            <th>Neden</th>
-                            <th>Hesaplama</th>
-                            <th>Eski → Yeni</th>
-                            <th>Detay</th>
-                        </tr>
-                    </thead>
-                    <tbody id="logBody">
-                        <tr><td colspan="8" class="text-center text-muted py-4">Yükleniyor…</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="pagination-wrap d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <span class="small text-muted" id="paginationInfo">0 kayıt</span>
-                <div class="d-flex gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-light" id="btnPrev" disabled>Önceki</button>
-                    <button type="button" class="btn btn-sm btn-outline-light" id="btnNext" disabled>Sonraki</button>
+            <div id="eventsPanel">
+                <div class="table-responsive">
+                    <table class="table log-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Tarih</th>
+                                <th>Olay</th>
+                                <th>Sembol</th>
+                                <th>Başlık</th>
+                                <th>Neden</th>
+                                <th>Hesaplama</th>
+                                <th>Eski → Yeni</th>
+                                <th>Detay</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logBody">
+                            <tr><td colspan="8" class="text-center text-muted py-4">Yükleniyor…</td></tr>
+                        </tbody>
+                    </table>
                 </div>
+                <div class="pagination-wrap d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="small text-muted" id="paginationInfo">0 kayıt</span>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-light" id="btnPrev" disabled>Önceki</button>
+                        <button type="button" class="btn btn-sm btn-outline-light" id="btnNext" disabled>Sonraki</button>
+                    </div>
+                </div>
+            </div>
+            <div id="coinsPanel" class="p-3" style="display:none;">
+                <p class="small text-muted mb-2">Her coin tek satırda; tıklayınca o coine ait tüm olaylar ve detaylı açıklama açılır.</p>
+                <div id="coinList"></div>
             </div>
         </div>
     </div>
@@ -205,17 +233,24 @@
     }
 
     function renderRow(e) {
+        var id = 'detail-' + e.id;
+        var hasDetail = e.explanation || e.calculationSummary || e.detailJson;
         var detailHtml = '';
-        if (e.detailJson) {
-            var id = 'detail-' + e.id;
-            try {
-                var parsed = JSON.parse(e.detailJson);
-                var pretty = JSON.stringify(parsed, null, 2);
-                detailHtml = '<a class="detail-toggle" data-bs-toggle="collapse" href="#' + id + '" role="button">Göster</a>' +
-                    '<div class="collapse mt-1" id="' + id + '"><div class="detail-json">' + escapeHtml(pretty) + '</div></div>';
-            } catch (err) {
-                detailHtml = '<span class="text-muted small">' + escapeHtml((e.detailJson || '').substring(0, 80)) + '</span>';
+        if (hasDetail) {
+            var parts = [];
+            if (e.explanation) parts.push('<div class="detail-block-title">Detaylı açıklama ve analiz</div><div class="detail-explanation">' + escapeHtml(e.explanation) + '</div>');
+            if (e.calculationSummary) parts.push('<div class="detail-block"><div class="detail-block-title">Hesaplama</div><div class="small">' + escapeHtml(e.calculationSummary) + '</div></div>');
+            if (e.detailJson) {
+                try {
+                    var parsed = JSON.parse(e.detailJson);
+                    var pretty = JSON.stringify(parsed, null, 2);
+                    parts.push('<div class="detail-block"><div class="detail-block-title">Ham veri (JSON)</div><div class="detail-json">' + escapeHtml(pretty) + '</div></div>');
+                } catch (err) {
+                    parts.push('<div class="detail-block"><div class="detail-json">' + escapeHtml((e.detailJson || '').substring(0, 300)) + '</div></div>');
+                }
             }
+            detailHtml = '<a class="detail-toggle" data-bs-toggle="collapse" href="#' + id + '" role="button" aria-expanded="false">Detay / Açıklama</a>' +
+                '<div class="collapse mt-2" id="' + id + '"><div class="py-2">' + parts.join('') + '</div></div>';
         } else {
             detailHtml = '<span class="text-muted">—</span>';
         }
@@ -295,6 +330,7 @@
         filterSymbol = (document.getElementById('filterSymbol').value || '').trim();
         currentSkip = 0;
         loadLog();
+        if (viewMode === 'coins') loadCoinView();
     });
     document.getElementById('btnResetFilter').addEventListener('click', function() {
         document.getElementById('filterFrom').value = '';
@@ -305,12 +341,87 @@
         filterEventType = filterSymbol = '';
         currentSkip = 0;
         loadLog();
+        if (viewMode === 'coins') loadCoinView();
     });
     document.getElementById('btnPrev').addEventListener('click', function() {
         if (currentSkip > 0) { currentSkip = Math.max(0, currentSkip - pageSize); loadLog(); }
     });
     document.getElementById('btnNext').addEventListener('click', function() {
         if (currentSkip + pageSize < totalCount) { currentSkip += pageSize; loadLog(); }
+    });
+
+    function buildQueryForTake(take) {
+        var q = '?userId=' + encodeURIComponent(userId) + '&skip=0&take=' + (take || pageSize);
+        if (filterFrom) q += '&fromUtc=' + encodeURIComponent(filterFrom);
+        if (filterTo) q += '&toUtc=' + encodeURIComponent(filterTo);
+        if (filterEventType) q += '&eventType=' + encodeURIComponent(filterEventType);
+        if (filterSymbol) q += '&symbol=' + encodeURIComponent(filterSymbol);
+        return q;
+    }
+
+    function loadCoinView() {
+        var container = document.getElementById('coinList');
+        container.innerHTML = '<div class="text-center text-muted py-4">Yükleniyor…</div>';
+        fetch('/TradingBot/GetLogEntries' + buildQueryForTake(500))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.success || !data.entries || data.entries.length === 0) {
+                    container.innerHTML = '<div class="text-center text-muted py-4">Kayıt yok veya filtreye uyan kayıt yok.</div>';
+                    return;
+                }
+                var bySymbol = {};
+                data.entries.forEach(function(e) {
+                    var sym = (e.symbol || '').trim() || '—';
+                    if (!bySymbol[sym]) bySymbol[sym] = [];
+                    bySymbol[sym].push(e);
+                });
+                var symbols = Object.keys(bySymbol).sort();
+                var html = '';
+                symbols.forEach(function(sym) {
+                    var events = bySymbol[sym];
+                    var last = events[0];
+                    var cardId = 'coin-card-' + sym.replace(/[^a-z0-9]/gi, '_');
+                    var eventRows = events.map(function(ev) {
+                        var exp = (ev.explanation || '') ? '<div class="coin-event-explanation">' + escapeHtml(ev.explanation) + '</div>' : '';
+                        return '<div class="coin-event-item">' +
+                            '<div class="coin-event-head">' +
+                            '<span class="event-badge ' + eventClass(ev.eventType) + '">' + eventLabel(ev.eventType) + '</span>' +
+                            '<span class="text-muted">' + formatDate(ev.timestampUtc) + '</span>' +
+                            '<span class="fw-bold">' + escapeHtml(ev.title || '') + '</span>' +
+                            '</div>' +
+                            (ev.reason ? '<div class="small text-muted">' + escapeHtml(ev.reason) + '</div>' : '') +
+                            exp +
+                            '</div>';
+                    }).join('');
+                    html += '<div class="coin-card" data-bs-toggle="collapse" data-bs-target="#' + cardId + '" aria-expanded="false">' +
+                        '<div class="coin-card-header">' +
+                        '<span class="coin-card-symbol">' + escapeHtml(sym) + '</span>' +
+                        '<span class="coin-card-events">' + events.length + ' olay · Son: ' + eventLabel(last.eventType) + ' ' + formatDate(last.timestampUtc) + '</span>' +
+                        '</div>' +
+                        '<div class="collapse coin-card-body" id="' + cardId + '">' + eventRows + '</div></div>';
+                });
+                container.innerHTML = html;
+            })
+            .catch(function() {
+                container.innerHTML = '<div class="text-center text-danger py-4">Yüklenemedi.</div>';
+            });
+    }
+
+    var viewMode = 'events';
+    document.getElementById('viewModeEvents').addEventListener('click', function() {
+        viewMode = 'events';
+        document.getElementById('viewModeEvents').classList.add('active');
+        document.getElementById('viewModeCoins').classList.remove('active');
+        document.getElementById('eventsPanel').style.display = '';
+        document.getElementById('coinsPanel').style.display = 'none';
+    });
+    document.getElementById('viewModeCoins').addEventListener('click', function() {
+        viewMode = 'coins';
+        document.getElementById('viewModeCoins').classList.add('active');
+        document.getElementById('viewModeEvents').classList.remove('active');
+        document.getElementById('eventsPanel').style.display = 'none';
+        document.getElementById('coinsPanel').style.display = 'block';
+        loadCoinView();
     });
 
     loadLog();

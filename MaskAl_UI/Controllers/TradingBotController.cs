@@ -382,6 +382,7 @@ public class TradingBotController : Controller
                 e.Symbol,
                 e.Title,
                 e.Reason,
+                e.Explanation,
                 e.CalculationSummary,
                 e.DetailJson,
                 e.Side,
