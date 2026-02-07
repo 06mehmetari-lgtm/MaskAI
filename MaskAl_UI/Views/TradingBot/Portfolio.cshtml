@@ -848,6 +848,12 @@
         let nearMissSetups = [];
         let currentPositionTab = 'all';
         let _appModalCallback = null;
+        const appModalEl = document.getElementById('appModal');
+        const appModalTitle = document.getElementById('appModalTitle');
+        const appModalBody = document.getElementById('appModalBody');
+        const appModalFooter = document.getElementById('appModalFooter');
+        const appModalCancelBtn = document.querySelector('#appModal .btn-modal-cancel');
+        const appModalConfirmBtn = document.getElementById('appModalConfirmBtn');
 
         function showAppAlert(title, message) {
             if (!appModalEl) return;
