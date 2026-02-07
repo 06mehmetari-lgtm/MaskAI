@@ -313,6 +313,28 @@
         .glow-text-green { color: var(--accent-green); text-shadow: 0 0 20px rgba(0, 255, 157, 0.4); }
         .glow-text-red { color: var(--accent-red); text-shadow: 0 0 20px rgba(255, 77, 77, 0.4); }
 
+        /* Anlamına göre renk: kâr/artış = yeşil, zarar/düşüş = kırmızı */
+        .num-positive, .text-profit { color: #0d9488 !important; font-weight: 600; }
+        .num-negative, .text-loss { color: #dc2626 !important; font-weight: 600; }
+        .num-neutral { color: #374151 !important; }
+
+        /* Anlık değişen değerlerde kısa yanıp sönme */
+        .value-flash { animation: valueFlash 0.7s ease-out; }
+        .value-flash-green { animation: valueFlashGreen 0.7s ease-out; }
+        .value-flash-red { animation: valueFlashRed 0.7s ease-out; }
+        @@keyframes valueFlash {
+            0% { background: rgba(0, 255, 157, 0.2); }
+            100% { background: transparent; }
+        }
+        @@keyframes valueFlashGreen {
+            0% { background: rgba(0, 255, 157, 0.25); box-shadow: 0 0 8px rgba(0, 255, 157, 0.3); }
+            100% { background: transparent; box-shadow: none; }
+        }
+        @@keyframes valueFlashRed {
+            0% { background: rgba(220, 38, 38, 0.15); box-shadow: 0 0 8px rgba(220, 38, 38, 0.2); }
+            100% { background: transparent; box-shadow: none; }
+        }
+
         #positionTabs .nav-link:focus-visible {
             outline: 2px solid var(--accent-green);
             outline-offset: 2px;
@@ -451,19 +473,19 @@
                 <div class="row g-3 small">
                     <div class="col-6 col-md-3">
                         <div class="text-muted">Başlangıç bakiyesi</div>
-                        <div class="fw-bold" id="summaryInitialBalance" style="color: #000;">$0.00</div>
+                        <div class="fw-bold num-neutral" id="summaryInitialBalance">$0.00</div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="text-muted">Şu an portföy değeri</div>
-                        <div class="fw-bold" id="summaryTotalValue" style="color: #000;">$0.00</div>
+                        <div class="fw-bold num-neutral" id="summaryTotalValue">$0.00</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Toplam kâr (kazanılan)</div>
-                        <div class="fw-bold text-success" id="summaryTotalProfit">$0.00</div>
+                        <div class="fw-bold num-positive" id="summaryTotalProfit">$0.00</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Toplam zarar</div>
-                        <div class="fw-bold text-danger" id="summaryTotalLoss">$0.00</div>
+                        <div class="fw-bold num-negative" id="summaryTotalLoss">$0.00</div>
                     </div>
                     <div class="col-6 col-md-2" title="Sadece kapanan işlemlerdeki gerçekleşen kar/zarar toplamı.">
                         <div class="text-muted">Net getiri</div>
@@ -482,23 +504,23 @@
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Maks. çekilme (USDT)</div>
-                        <div class="fw-bold text-danger" id="summaryMaxDrawdown">0.00</div>
+                        <div class="fw-bold num-negative" id="summaryMaxDrawdown">0.00</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Galibiyet serisi</div>
-                        <div class="fw-bold text-success" id="summaryCurrentWinStreak">0</div>
+                        <div class="fw-bold num-positive" id="summaryCurrentWinStreak">0</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Mağlubiyet serisi</div>
-                        <div class="fw-bold text-danger" id="summaryCurrentLossStreak">0</div>
+                        <div class="fw-bold num-negative" id="summaryCurrentLossStreak">0</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">En uzun galibiyet</div>
-                        <div class="fw-bold" id="summaryMaxWinStreak">0</div>
+                        <div class="fw-bold num-positive" id="summaryMaxWinStreak">0</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">En uzun mağlubiyet</div>
-                        <div class="fw-bold" id="summaryMaxLossStreak">0</div>
+                        <div class="fw-bold num-negative" id="summaryMaxLossStreak">0</div>
                     </div>
                 </div>
                 <div class="alert mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; color: #444;">
@@ -1196,18 +1218,23 @@
                 tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4 small">Pozisyon yok. Alım yapıldığında anlık fiyat burada görünecek.</td></tr>';
                 return;
             }
+            var prevLive = window._prevLiveMarket || {};
             let html = '';
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const priceClass = priceChangeClass(p.entryPrice, p.currentPrice) + (prevLive[p.symbol] && prevLive[p.symbol].currentPrice !== p.currentPrice ? ' value-flash' : '');
+                const pnlCellClass = pnlClass + (prevLive[p.symbol] && prevLive[p.symbol].unrealizedPnL !== p.unrealizedPnL ? ' value-flash' : '');
                 const pct = (p.unrealizedPnLPercent >= 0 ? '+' : '') + p.unrealizedPnLPercent.toFixed(2) + '%';
                 html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <td class="fw-bold">${p.symbol}</td>
-                    <td>${formatCurrencyNoSymbol(p.currentPrice)}</td>
-                    <td>${formatCurrency(p.currentValue)}</td>
-                    <td class="${pnlClass}">${pct}</td>
+                    <td class="${priceClass}">${formatCurrencyNoSymbol(p.currentPrice)}</td>
+                    <td class="num-neutral">${formatCurrency(p.currentValue)}</td>
+                    <td class="${pnlCellClass}">${pct}</td>
                 </tr>`;
             });
             tbody.innerHTML = html;
+            window._prevLiveMarket = {};
+            positions.forEach(function(p) { window._prevLiveMarket[p.symbol] = { currentPrice: p.currentPrice, unrealizedPnL: p.unrealizedPnL }; });
         }
 
         function renderLivePositionsSummary(positions) {
@@ -1220,11 +1247,12 @@
             }
             let html = '';
             positions.forEach(p => {
-                const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
+                const pnlClass = p.unrealizedPnL >= 0 ? 'num-positive' : 'num-negative';
+                const priceClass = priceChangeClass(p.entryPrice, p.currentPrice) || 'num-neutral';
                 html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small" role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <span class="fw-bold">${p.symbol}</span>
-                    <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
-                    <span>${formatCurrency(p.currentValue)}</span>
+                    <span class="${priceClass}">${formatCurrencyNoSymbol(p.currentPrice)}</span>
+                    <span class="num-neutral">${formatCurrency(p.currentValue)}</span>
                     <span class="${pnlClass} fw-bold">${p.unrealizedPnLPercent >= 0 ? '+' : ''}${p.unrealizedPnLPercent.toFixed(1)}%</span>
                 </div>`;
             });
@@ -1269,15 +1297,16 @@
                     html += '<td class="small text-muted">—</td>';
                     html += '<td class="small">Satın Alındı</td></tr>';
                 } else {
-                    var pnlClass = item.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                    var pnlClass = item.realizedPnL >= 0 ? 'num-positive fw-bold' : 'num-negative fw-bold';
+                    var exitClass = (item.exitPrice != null && item.entryPrice != null) ? (item.exitPrice >= item.entryPrice ? 'num-positive' : 'num-negative') : '';
                     var reason = (item.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (item.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
                     var commission = (item.commission != null) ? formatCurrency(item.commission) : '—';
                     html += '<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails(\'' + item.symbol + '\', ' + (hasPosition ? 'true' : 'false') + ')">';
                     html += '<td class="fw-bold">' + item.symbol + '</td>';
                     html += '<td><span class="badge bg-danger">SAT</span></td>';
-                    html += '<td class="small">' + formatCurrencyNoSymbol(item.entryPrice) + ' → ' + formatCurrencyNoSymbol(item.exitPrice) + '</td>';
+                    html += '<td class="small">' + formatCurrencyNoSymbol(item.entryPrice) + ' <span class="num-neutral">→</span> <span class="' + exitClass + '">' + formatCurrencyNoSymbol(item.exitPrice) + '</span></td>';
                     html += '<td class="' + pnlClass + '">' + formatCurrency(item.realizedPnL) + ' (' + (item.realizedPnLPercent >= 0 ? '+' : '') + (Number(item.realizedPnLPercent) || 0).toFixed(1) + '%)</td>';
-                    html += '<td class="small text-muted">' + commission + '</td>';
+                    html += '<td class="small num-neutral">' + commission + '</td>';
                     html += '<td class="small">' + reason + '</td></tr>';
                 }
             });
@@ -1299,9 +1328,10 @@
             if (!modalEl || !modalEl.classList.contains('show')) return;
             const pos = portfolioData.positions.find(p => p.symbol === currentSymbol);
             if (!pos) return;
-            document.getElementById('modalCurrentPrice').innerText = formatPriceFull(pos.currentPrice);
-            const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
+            var elCurPrice = document.getElementById('modalCurrentPrice');
+            if (elCurPrice) { elCurPrice.innerText = formatPriceFull(pos.currentPrice); elCurPrice.className = 'fw-bold ' + priceChangeClass(pos.entryPrice, pos.currentPrice); }
+            const pnlClass = pos.unrealizedPnL >= 0 ? 'num-positive' : 'num-negative';
+            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent >= 0 ? '+' : ''}${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
             document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
         }
 
@@ -1425,19 +1455,26 @@
             var pnlEl = document.getElementById('valPnL');
             var pnlPercEl = document.getElementById('valPnLPercent');
             if (pnlEl) {
+                var prevPnL = window._prevWalletPnL;
                 pnlEl.innerText = formatCurrency(pnl);
                 pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
+                if (prevPnL !== undefined && prevPnL !== pnl) flashElement(pnlEl, pnl >= 0 ? 'green' : 'red');
+                window._prevWalletPnL = pnl;
             }
             if (pnlPercEl) {
+                var prevPct = window._prevWalletPnLPct;
                 pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
-                pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
+                pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'num-positive' : 'num-negative');
+                if (prevPct !== undefined && prevPct !== pnlPercent) flashElement(pnlPercEl, pnl >= 0 ? 'green' : 'red');
+                window._prevWalletPnLPct = pnlPercent;
             }
             var subEl = document.getElementById('valPnLSub');
             if (subEl) {
                 subEl.style.display = 'block';
                 if (positions.length > 0) {
                     var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
-                    subEl.innerText = 'Bakiye + açık pozisyon değeri. Gerçekleşmemiş: ' + formatCurrency(totalUnrealized);
+                    var unrelClass = totalUnrealized >= 0 ? 'num-positive' : 'num-negative';
+                    subEl.innerHTML = 'Bakiye + açık pozisyon değeri. Gerçekleşmemiş: <span class="' + unrelClass + '">' + formatCurrency(totalUnrealized) + '</span>';
                 } else {
                     subEl.innerText = 'Net portföy değeri = Kullanılabilir bakiye + Rezerve (açık pozisyon yok).';
                 }
@@ -1478,9 +1515,9 @@
             if (elCanOpen) {
                 elCanOpen.innerHTML = rs.canOpenNewPosition !== false ? '<span class="badge bg-success">Evet</span>' : '<span class="badge bg-danger">Hayır</span>';
             }
-            if (elToday) { elToday.innerText = formatCurrency(rs.todayRealizedLossUsdt != null ? rs.todayRealizedLossUsdt : 0); elToday.className = (rs.todayRealizedLossUsdt || 0) < 0 ? 'fw-bold text-danger' : 'fw-bold'; }
-            if (elUnreal) { elUnreal.innerText = formatCurrency(rs.unrealizedLossOpenPositionsUsdt != null ? rs.unrealizedLossOpenPositionsUsdt : 0); elUnreal.className = (rs.unrealizedLossOpenPositionsUsdt || 0) > 0 ? 'fw-bold text-danger' : 'fw-bold'; }
-            if (elRemain) { elRemain.innerText = formatCurrency(rs.remainingLossBudgetUsdt != null ? rs.remainingLossBudgetUsdt : 0); elRemain.className = 'fw-bold text-success'; }
+            if (elToday) { elToday.innerText = formatCurrency(rs.todayRealizedLossUsdt != null ? rs.todayRealizedLossUsdt : 0); elToday.className = (rs.todayRealizedLossUsdt || 0) < 0 ? 'fw-bold num-negative' : 'fw-bold num-neutral'; }
+            if (elUnreal) { elUnreal.innerText = formatCurrency(rs.unrealizedLossOpenPositionsUsdt != null ? rs.unrealizedLossOpenPositionsUsdt : 0); elUnreal.className = (rs.unrealizedLossOpenPositionsUsdt || 0) > 0 ? 'fw-bold num-negative' : 'fw-bold num-neutral'; }
+            if (elRemain) { elRemain.innerText = formatCurrency(rs.remainingLossBudgetUsdt != null ? rs.remainingLossBudgetUsdt : 0); elRemain.className = 'fw-bold num-positive'; }
             var elEstTrades = document.getElementById('riskEstimatedRemainingTrades');
             if (elEstTrades) elEstTrades.innerText = safeNumber(rs.estimatedRemainingTrades, 0);
             if (elDailyEx) elDailyEx.innerHTML = rs.isDailyLossLimitExceeded ? '<span class="badge bg-danger">Evet</span>' : '<span class="badge bg-secondary">Hayır</span>';
@@ -1503,17 +1540,17 @@
             var vProfit = safeNumber(stats.totalProfit, 0);
             if (profit) {
                 profit.innerText = formatCurrency(vProfit);
-                profit.className = 'fw-bold text-success';
+                profit.className = 'fw-bold num-positive';
             }
             var vLoss = safeNumber(stats.totalLoss, 0);
             if (loss) {
                 loss.innerText = formatCurrency(vLoss);
-                loss.className = 'fw-bold text-danger';
+                loss.className = 'fw-bold num-negative';
             }
             var vNet = safeNumber(stats.totalPnL, safeNumber(wallet.totalPnL, 0));
             if (net) {
                 net.innerText = formatCurrency(vNet);
-                net.className = 'fw-bold ' + (vNet >= 0 ? 'text-success' : 'text-danger');
+                net.className = 'fw-bold ' + (vNet >= 0 ? 'num-positive' : 'num-negative');
             }
             if (trades) trades.innerText = safeNumber(stats.totalTrades, 0);
             var elAvgDur = document.getElementById('summaryAverageDuration');
@@ -1551,8 +1588,14 @@
                 return;
             }
 
+            var prevPositions = window._prevPositions || {};
             list.forEach(pos => {
                 const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const prev = prevPositions[pos.symbol];
+                const priceChanged = prev && (prev.currentPrice !== pos.currentPrice);
+                const pnlChanged = prev && (prev.unrealizedPnL !== pos.unrealizedPnL);
+                const priceCellClass = priceChangeClass(pos.entryPrice, pos.currentPrice) + (priceChanged ? ' value-flash' : '');
+                const pnlCellClass = pnlClass + (pnlChanged ? ' value-flash' : '');
                 const src = (pos.triggerSource || '').toUpperCase();
                 const sourceLabel = src === TRIGGER_SOURCE_SCANNER ? 'Scanner' : src === TRIGGER_SOURCE_LADDER ? 'Kademe' : 'Manuel';
                 const sourceBadgeClass = src === TRIGGER_SOURCE_SCANNER ? 'bg-success' : src === TRIGGER_SOURCE_LADDER ? 'bg-info text-dark' : 'bg-secondary';
@@ -1562,10 +1605,10 @@
                         <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
                         <td><span class="badge bg-dark" title="Scanner ile aynı (güncel tarama); yoksa alım anı">${getDisplayDerece(pos)}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
-                        <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
-                        <td>${formatCurrencyNoSymbol(pos.currentPrice)}</td>
-                        <td class="${pnlClass}">
-                            ${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)
+                        <td class="num-neutral">${formatCurrencyNoSymbol(pos.entryPrice)}</td>
+                        <td class="${priceCellClass}">${formatCurrencyNoSymbol(pos.currentPrice)}</td>
+                        <td class="${pnlCellClass}">
+                            ${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent >= 0 ? '+' : ''}${pos.unrealizedPnLPercent.toFixed(2)}%)
                         </td>
                         <td><span class="badge bg-dark">${pos.duration}</span></td>
                         <td onclick="event.stopPropagation();">
@@ -1582,6 +1625,8 @@
                 `;
                 tbody.insertAdjacentHTML('beforeend', row);
             });
+            window._prevPositions = {};
+            list.forEach(function(p) { window._prevPositions[p.symbol] = { currentPrice: p.currentPrice, unrealizedPnL: p.unrealizedPnL }; });
         }
 
         function renderPendingOrders(orders) {
@@ -1712,9 +1757,10 @@
             if (elRisk) elRisk.textContent = (pos.riskPerTradeUsdt != null && pos.riskPerTradeUsdt > 0) ? formatCurrency(pos.riskPerTradeUsdt) : '—';
             if (elTrailAct) elTrailAct.textContent = (pos.trailingActivationPercent != null && pos.trailingActivationPercent > 0) ? (pos.trailingActivationPercent + '%') : '—';
             if (elTrailStep) elTrailStep.textContent = (pos.trailingStepPercent != null && pos.trailingStepPercent > 0) ? (pos.trailingStepPercent + '%') : '—';
-            document.getElementById('modalCurrentPrice').innerText = formatPriceFull(pos.currentPrice);
-            const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
+            var elCurPrice = document.getElementById('modalCurrentPrice');
+            if (elCurPrice) { elCurPrice.innerText = formatPriceFull(pos.currentPrice); elCurPrice.className = 'fw-bold ' + priceChangeClass(pos.entryPrice, pos.currentPrice); }
+            const pnlClass = pos.unrealizedPnL >= 0 ? 'num-positive' : 'num-negative';
+            document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent >= 0 ? '+' : ''}${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
             document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
 
             const ladderEl = document.getElementById('modalLadder');
@@ -1784,6 +1830,19 @@
             if (window.portfolioScanRatings && sym && window.portfolioScanRatings[sym] != null)
                 return window.portfolioScanRatings[sym];
             return (pos && pos.snapshotRating != null && pos.snapshotRating !== '') ? pos.snapshotRating : '—';
+        }
+        function priceChangeClass(entryPrice, currentPrice) {
+            var e = safeNumber(entryPrice, 0), c = safeNumber(currentPrice, 0);
+            if (e <= 0) return '';
+            if (c > e) return 'num-positive';
+            if (c < e) return 'num-negative';
+            return '';
+        }
+        function flashElement(el, kind) {
+            if (!el) return;
+            var c = kind === 'red' ? 'value-flash-red' : (kind === 'green' ? 'value-flash-green' : 'value-flash');
+            el.classList.add(c);
+            setTimeout(function() { el.classList.remove(c); }, 720);
         }
         function formatPriceFull(val) {
             var n = safeNumber(val, 0);
