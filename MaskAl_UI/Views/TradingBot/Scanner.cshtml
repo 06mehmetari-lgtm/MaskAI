@@ -420,11 +420,12 @@
     </div>
 </div>
 
-<!-- Al butonu: işlem süresi loading (yüzde dolan) -->
+<!-- Al butonu: işlem süresi loading + tahmini kalan süre geri sayımı -->
 <div id="executeLoadingOverlay" class="position-fixed top-0 start-0 w-100 h-100" style="background: rgba(0,0,0,0.75); z-index: 9999; display: none; align-items: center; justify-content: center;">
-    <div class="bg-dark rounded-3 shadow-lg p-4 text-center" style="min-width: 280px; border: 1px solid #00ff9d;">
+    <div class="bg-dark rounded-3 shadow-lg p-4 text-center" style="min-width: 300px; border: 1px solid #00ff9d;">
         <div class="spinner-border text-success mb-3" role="status"><span class="visually-hidden">Yükleniyor</span></div>
-        <div class="fw-bold text-white mb-2" id="executeLoadingText">İşlem yapılıyor…</div>
+        <div class="fw-bold text-white mb-1" id="executeLoadingText">İşlem yapılıyor…</div>
+        <div class="small text-success mb-2" id="executeLoadingCountdownWrap">Tahmini kalan: <span id="executeLoadingCountdown" class="fw-bold">0:20</span></div>
         <div class="progress mb-0" style="height: 8px; background: rgba(255,255,255,0.1);">
             <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" id="executeLoadingBar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
         </div>
@@ -1042,8 +1043,23 @@
             var loadingBar = document.getElementById('executeLoadingBar');
             var loadingText = document.getElementById('executeLoadingText');
             var loadingPercent = document.getElementById('executeLoadingPercent');
+            var countdownEl = document.getElementById('executeLoadingCountdown');
+            var countdownWrap = document.getElementById('executeLoadingCountdownWrap');
             var once = false;
             var loadingInterval = null;
+            var countdownInterval = null;
+            var MAX_COUNTDOWN_SEC = 20;
+
+            function formatCountdown(sec) {
+                var m = Math.floor(sec / 60);
+                var s = sec % 60;
+                return m + ':' + (s < 10 ? '0' : '') + s;
+            }
+
+            function clearLoadingTimers() {
+                if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+                if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+            }
 
             submitBtn.onclick = function() {
                 if (once) return;
@@ -1064,13 +1080,27 @@
                         if (loadingBar) { loadingBar.style.width = '0%'; loadingBar.setAttribute('aria-valuenow', 0); loadingBar.textContent = '0%'; }
                         if (loadingPercent) loadingPercent.textContent = '0%';
                         if (loadingText) loadingText.textContent = 'İşlem yapılıyor…';
+                        if (countdownEl) countdownEl.textContent = formatCountdown(MAX_COUNTDOWN_SEC);
+                        if (countdownWrap) countdownWrap.style.display = '';
                     }
-                    var pct = 0;
-                    loadingInterval = setInterval(function() {
-                        pct = Math.min(pct + (Math.random() * 8 + 4), 90);
-                        if (loadingBar) { loadingBar.style.width = pct + '%'; loadingBar.setAttribute('aria-valuenow', Math.round(pct)); loadingBar.textContent = Math.round(pct) + '%'; }
-                        if (loadingPercent) loadingPercent.textContent = Math.round(pct) + '%';
-                    }, 180);
+                    clearLoadingTimers();
+                    var remaining = MAX_COUNTDOWN_SEC;
+                    var countdownLabel = countdownWrap ? countdownWrap.firstChild : null;
+                    countdownInterval = setInterval(function() {
+                        remaining--;
+                        if (remaining <= 0) {
+                            if (countdownLabel && countdownLabel.nodeType === 3) countdownLabel.nodeValue = 'Geçen süre: ';
+                            var elapsed = MAX_COUNTDOWN_SEC - remaining;
+                            if (countdownEl) countdownEl.textContent = formatCountdown(elapsed);
+                            if (loadingBar) { loadingBar.style.width = '90%'; loadingBar.setAttribute('aria-valuenow', 90); loadingBar.textContent = '90%'; }
+                            if (loadingPercent) loadingPercent.textContent = '90%';
+                            return;
+                        }
+                        if (countdownEl) countdownEl.textContent = formatCountdown(remaining);
+                        var pct = Math.round(((MAX_COUNTDOWN_SEC - remaining) / MAX_COUNTDOWN_SEC) * 90);
+                        if (loadingBar) { loadingBar.style.width = pct + '%'; loadingBar.setAttribute('aria-valuenow', pct); loadingBar.textContent = pct + '%'; }
+                        if (loadingPercent) loadingPercent.textContent = pct + '%';
+                    }, 1000);
                 }
             
             fetch('/TradingBot/AutoTrade', {
@@ -1080,13 +1110,15 @@
                 })
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
-                    if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+                    clearLoadingTimers();
                     if (!redirectOnSuccess && overlay) {
                         if (loadingBar) { loadingBar.style.width = '100%'; loadingBar.setAttribute('aria-valuenow', 100); loadingBar.textContent = '100%'; }
                         if (loadingPercent) loadingPercent.textContent = '100%';
+                        if (countdownWrap) countdownWrap.style.display = 'none';
                         if (loadingText) loadingText.textContent = data.success ? 'İşlem tamamlandı' : 'Hata';
                         setTimeout(function() {
                             overlay.style.display = 'none';
+                            if (countdownWrap) countdownWrap.style.display = '';
                             if (data.success) showScannerAlert('İşlem tamamlandı', symbol + ' için kademeli alım başlatıldı.');
                             else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
                         }, 400);
@@ -1098,13 +1130,15 @@
                     }
                 })
                 .catch(function(err) {
-                    if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+                    clearLoadingTimers();
                     if (!redirectOnSuccess && overlay) {
                         if (loadingBar) { loadingBar.style.width = '100%'; loadingBar.textContent = '100%'; }
                         if (loadingPercent) loadingPercent.textContent = '100%';
+                        if (countdownWrap) countdownWrap.style.display = 'none';
                         if (loadingText) loadingText.textContent = 'Hata';
                         setTimeout(function() {
                             overlay.style.display = 'none';
+                            if (countdownWrap) countdownWrap.style.display = '';
                             showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
                         }, 400);
                     } else {
