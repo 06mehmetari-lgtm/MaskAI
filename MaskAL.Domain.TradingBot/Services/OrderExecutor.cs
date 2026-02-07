@@ -17,6 +17,7 @@ public class OrderExecutor
     private readonly WalletService _walletService;
     private readonly PositionService _positionService;
     private readonly TradeHistoryService _tradeHistory;
+    private readonly TradingLogService _tradingLog;
     private readonly ILogger<OrderExecutor> _logger;
 
     private static readonly ConcurrentDictionary<int, Order> _orders = new();
@@ -32,12 +33,14 @@ public class OrderExecutor
         WalletService walletService,
         PositionService positionService,
         TradeHistoryService tradeHistory,
+        TradingLogService tradingLog,
         ILogger<OrderExecutor> logger)
     {
         _binanceClient = binanceClient;
         _walletService = walletService;
         _positionService = positionService;
         _tradeHistory = tradeHistory;
+        _tradingLog = tradingLog ?? throw new ArgumentNullException(nameof(tradingLog));
         _logger = logger;
     }
 
@@ -93,6 +96,19 @@ public class OrderExecutor
 
                 _positionService.OpenPosition(userId, symbol, quantity, executedPrice, order.Rationale ?? string.Empty, 0, 0, triggerSource ?? "MANUAL");
                 _walletService.UpdateBalance(userId, -totalCost);
+                _tradingLog.AddEntry(new TradingLogEntry
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    UserId = userId,
+                    EventType = "ALIM",
+                    Symbol = symbol,
+                    Title = "ALIM: " + symbol,
+                    Reason = order.Rationale ?? triggerSource ?? "MANUAL",
+                    Side = "BUY",
+                    Quantity = quantity,
+                    Price = executedPrice,
+                    CalculationSummary = "Miktar=" + quantity + ", Fiyat=" + executedPrice + ", Komisyon=" + (quantity * executedPrice * CommissionRate)
+                });
             }
             else
             {
@@ -126,6 +142,25 @@ public class OrderExecutor
                 _tradeHistory.AddTrade(trade);
                 _positionService.ClosePosition(position.Id);
                 _walletService.UpdateBalance(userId, revenue - commission);
+                _tradingLog.AddEntry(new TradingLogEntry
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    UserId = userId,
+                    EventType = "SATIM",
+                    Symbol = symbol,
+                    Title = "SATIM: " + symbol + " (" + (closeReason ?? "MANUAL") + ")",
+                    Reason = closeReason ?? "MANUAL",
+                    Side = "SELL",
+                    Quantity = quantity,
+                    Price = executedPrice,
+                    OldValue = position.EntryPrice,
+                    NewValue = executedPrice,
+                    OldValueLabel = "Giriş=" + position.EntryPrice,
+                    NewValueLabel = "Çıkış=" + executedPrice,
+                    CloseReason = closeReason,
+                    CalculationSummary = "PnL=" + trade.RealizedPnL + " (" + trade.RealizedPnLPercent + "%), Komisyon=" + commission,
+                    DetailJson = System.Text.Json.JsonSerializer.Serialize(new { position.EntryPrice, executedPrice, quantity, trade.RealizedPnL, trade.RealizedPnLPercent, commission })
+                });
             }
 
             order.ExecutedPrice = executedPrice;
@@ -147,6 +182,67 @@ public class OrderExecutor
             order.ErrorMessage = ex.Message;
             SafeLogExecution(LogLevel.Error, ex, "Market order failed: {Symbol}", symbol);
             return order;
+        }
+    }
+
+    /// <summary>TP1 veya diğer kısmi satış: pozisyondan miktar düşer, trade kaydı eklenir, bakiye güncellenir. Pozisyon tam kapanmaz.</summary>
+    public async Task<bool> ExecutePartialSellAsync(string userId, string symbol, decimal quantityToSell, decimal executedPrice, string closeReason)
+    {
+        if (quantityToSell <= 0) return false;
+        var position = _positionService.GetPositionBySymbol(userId, symbol);
+        if (position == null || position.Status != PositionStatus.OPEN || position.Quantity < quantityToSell)
+        {
+            SafeLogExecution(LogLevel.Warning, "ExecutePartialSellAsync: no position or insufficient quantity {Symbol} qty={Qty}", symbol, quantityToSell);
+            return false;
+        }
+        try
+        {
+            decimal commission = Math.Round(quantityToSell * executedPrice * CommissionRate, TradingBotConstants.PriceDecimalPlaces);
+            decimal revenue = quantityToSell * executedPrice;
+            var trade = new TradeRecord
+            {
+                UserId = userId,
+                Symbol = symbol,
+                Side = OrderSide.SELL,
+                Quantity = quantityToSell,
+                EntryPrice = position.EntryPrice,
+                ExitPrice = executedPrice,
+                Commission = commission,
+                OpenedAt = position.OpenedAt,
+                ClosedAt = DateTime.UtcNow,
+                Duration = DateTime.UtcNow - position.OpenedAt,
+                CloseReason = closeReason
+            };
+            trade.RealizedPnL = revenue - (quantityToSell * position.EntryPrice) - commission;
+            trade.RealizedPnLPercent = position.EntryPrice > 0 ? (trade.RealizedPnL / (quantityToSell * position.EntryPrice)) * 100 : 0;
+            _tradeHistory.AddTrade(trade);
+            _positionService.ReducePosition(position.Id, quantityToSell, executedPrice, closeReason);
+            _walletService.UpdateBalance(userId, revenue - commission);
+            var positionValue = _positionService.GetTotalPositionValue(userId);
+            _walletService.UpdateTotalValue(userId, positionValue);
+            _tradingLog.AddEntry(new TradingLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                UserId = userId,
+                EventType = "KISMI_SATIM",
+                Symbol = symbol,
+                Title = "Kısmi satım: " + symbol + " (" + closeReason + ")",
+                Reason = closeReason == "TP1_PARTIAL" ? "TP1 kısmi satış: fiyat >= InitialTakeProfitPrice" : closeReason,
+                Side = "SELL",
+                Quantity = quantityToSell,
+                Price = executedPrice,
+                CloseReason = closeReason,
+                CalculationSummary = "Miktar=" + quantityToSell + ", PnL=" + trade.RealizedPnL + " (" + trade.RealizedPnLPercent + "%)",
+                DetailJson = System.Text.Json.JsonSerializer.Serialize(new { quantityToSell, executedPrice, position.EntryPrice, trade.RealizedPnL, closeReason })
+            });
+            SafeLogExecution(LogLevel.Information, "Partial sell executed: {Symbol} x{Qty} @ ${Price}, reason={Reason}", symbol, quantityToSell, executedPrice, closeReason);
+            await Task.CompletedTask.ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SafeLogExecution(LogLevel.Error, ex, "Partial sell failed: {Symbol}", symbol);
+            return false;
         }
     }
 
@@ -181,6 +277,8 @@ public class OrderExecutor
 
         var pos = _positionService.GetPositionBySymbol(userId, analysis.Symbol);
         PlaceInitialSLTP(pos, analysis);
+        if (pos != null)
+            _positionService.SetTradeSnapshotFromAnalysis(pos, analysis);
 
         decimal entryPrice = pos?.EntryPrice ?? analysis.CurrentPrice;
         decimal atr = analysis.ATR > 0 ? analysis.ATR : (analysis.CurrentPrice * TradingBotConstants.LadderFillAtrFallbackPercent);
@@ -384,9 +482,69 @@ public class OrderExecutor
 
     #endregion
 
-    #region SL/TP placement (private)
+    #region SL/TP placement
 
-    /// <summary>Sets initial SL, TP, ATR on position from analysis.</summary>
+    /// <summary>Portfolio taraması sonucu: pozisyonun SL/TP'sini canlı analize göre günceller; SL/TP hafızada kalır (aşağı çekilmez).</summary>
+    public void ApplyAnalysisToPosition(string userId, string symbol, CoinAnalysis analysis)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(symbol) || analysis == null) return;
+        var pos = _positionService.GetPositionBySymbol(userId, symbol);
+        if (pos == null) return;
+        ApplySLTPRespectingMemory(pos, analysis);
+    }
+
+    /// <summary>Portfolio taraması sonucu: bu sembole ait bekleyen kademe (ladder) emirlerinin limit fiyatlarını canlı analize göre günceller.</summary>
+    public void ApplyAnalysisToPendingOrders(string userId, string symbol, CoinAnalysis analysis)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(symbol) || analysis?.LadderStagePrices == null || analysis.LadderStagePrices.Count == 0) return;
+        var prices = analysis.LadderStagePrices;
+        foreach (var o in _orders.Values.Where(x => x.UserId == userId && x.Symbol == symbol && x.Status == OrderStatus.PENDING && x.Type == OrderType.LIMIT && x.IsLadderOrder))
+        {
+            decimal? oldLimit = o.LimitPrice;
+            if (o.LadderStage == 2 && prices.Count >= 1)
+            {
+                o.LimitPrice = Math.Round(prices[0], TradingBotConstants.PriceDecimalPlaces);
+                _tradingLog.AddEntry(new TradingLogEntry
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    UserId = userId,
+                    EventType = "KADEME_LIMIT_GUNCELLEME",
+                    Symbol = symbol,
+                    Title = "Kademe 2 limit güncelleme: " + symbol,
+                    Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 2 limit fiyat güncellendi.",
+                    OrderId = o.Id,
+                    Price = o.LimitPrice,
+                    OldValue = oldLimit,
+                    NewValue = o.LimitPrice,
+                    OldValueLabel = oldLimit.HasValue ? "Eski=" + oldLimit : "—",
+                    NewValueLabel = "Yeni=" + o.LimitPrice
+                });
+                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 2 limit price updated to {Price}", o.Id, symbol, o.LimitPrice);
+            }
+            else if (o.LadderStage == 3 && prices.Count >= 2)
+            {
+                o.LimitPrice = Math.Round(prices[1], TradingBotConstants.PriceDecimalPlaces);
+                _tradingLog.AddEntry(new TradingLogEntry
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    UserId = userId,
+                    EventType = "KADEME_LIMIT_GUNCELLEME",
+                    Symbol = symbol,
+                    Title = "Kademe 3 limit güncelleme: " + symbol,
+                    Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 3 limit fiyat güncellendi.",
+                    OrderId = o.Id,
+                    Price = o.LimitPrice,
+                    OldValue = oldLimit,
+                    NewValue = o.LimitPrice,
+                    OldValueLabel = oldLimit.HasValue ? "Eski=" + oldLimit : "—",
+                    NewValueLabel = "Yeni=" + o.LimitPrice
+                });
+                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 3 limit price updated to {Price}", o.Id, symbol, o.LimitPrice);
+            }
+        }
+    }
+
+    /// <summary>Sets initial SL, TP, ATR on position from analysis (first order only).</summary>
     private void PlaceInitialSLTP(Position? pos, CoinAnalysis analysis)
     {
         if (pos == null || analysis.StopLoss <= 0 || analysis.TakeProfit <= 0) return;
@@ -396,7 +554,56 @@ public class OrderExecutor
         pos.InitialStopLoss = sl;
         pos.TakeProfit = tp;
         pos.ATRAtOpen = analysis.ATR > 0 ? Math.Round(analysis.ATR, TradingBotConstants.PriceDecimalPlaces) : 0;
+        _tradingLog.AddEntry(new TradingLogEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            UserId = pos.UserId,
+            EventType = "SL_TP_ILK_ATAMA",
+            Symbol = pos.Symbol,
+            Title = "SL/TP ilk atama: " + pos.Symbol,
+            Reason = "İlk SL/TP analize göre atandı.",
+            OldValueLabel = "—",
+            NewValueLabel = "SL=" + sl + " TP=" + tp,
+            Price = sl,
+            Price2 = tp,
+            CalculationSummary = "SL/TP analizden; ATR=" + pos.ATRAtOpen,
+            DetailJson = System.Text.Json.JsonSerializer.Serialize(new { sl, tp, atrAtOpen = pos.ATRAtOpen })
+        });
         SafeLogExecution(LogLevel.Information, "Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}, ATRAtOpen={ATR}", analysis.Symbol, pos.StopLoss, pos.TakeProfit, pos.ATRAtOpen);
+    }
+
+    /// <summary>SL/TP'yi analize göre günceller; Trade Memory varsa SL/TP asla aşağı çekilmez (sadece yukarı trail).</summary>
+    private void ApplySLTPRespectingMemory(Position pos, CoinAnalysis analysis)
+    {
+        if (pos == null || analysis == null) return;
+        if (analysis.StopLoss <= 0 || analysis.TakeProfit <= 0) return;
+        decimal newSl = Math.Round(analysis.StopLoss, TradingBotConstants.PriceDecimalPlaces);
+        decimal newTp = Math.Round(analysis.TakeProfit, TradingBotConstants.PriceDecimalPlaces);
+        if (pos.SnapshotTakenAt.HasValue)
+        {
+            if (newSl < pos.InitialStopLoss) newSl = pos.InitialStopLoss;
+            decimal minTp = pos.InitialTakeProfitPrice > 0 ? pos.InitialTakeProfitPrice : pos.TakeProfit;
+            if (newTp < minTp) newTp = minTp;
+        }
+        decimal oldSL = pos.StopLoss;
+        decimal oldTP = pos.TakeProfit;
+        pos.StopLoss = newSl;
+        pos.TakeProfit = newTp;
+        if (pos.ATRAtOpen <= 0 && analysis.ATR > 0)
+            pos.ATRAtOpen = Math.Round(analysis.ATR, TradingBotConstants.PriceDecimalPlaces);
+        _tradingLog.AddEntry(new TradingLogEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            UserId = pos.UserId,
+            EventType = "SL_TP_TARAMA_GUNCELLEME",
+            Symbol = pos.Symbol,
+            Title = "SL/TP tarama güncelleme: " + pos.Symbol,
+            Reason = "Tarama sonrası SL/TP güncellendi. Trade Memory: SL/TP aşağı çekilmedi.",
+            OldValueLabel = "SL=" + oldSL + " TP=" + oldTP,
+            NewValueLabel = "SL=" + newSl + " TP=" + newTp,
+            DetailJson = System.Text.Json.JsonSerializer.Serialize(new { oldSL, newSL = newSl, oldTP, newTP = newTp, pos.InitialStopLoss, pos.InitialTakeProfitPrice, memoryRespected = true })
+        });
+        SafeLogExecution(LogLevel.Information, "Position {Symbol} SL/TP (memory-aware): SL=${SL}, TP=${TP}", pos.Symbol, pos.StopLoss, pos.TakeProfit);
     }
 
     #endregion
@@ -410,6 +617,7 @@ public class OrderExecutor
         {
             decimal totalQty = pos.Quantity + order.Quantity;
             if (totalQty <= 0) return;
+            decimal avgEntryBefore = pos.EntryPrice;
             decimal avgEntry = ((pos.Quantity * pos.EntryPrice) + (order.Quantity * fillPrice)) / totalQty;
             avgEntry = Math.Round(avgEntry, TradingBotConstants.PriceDecimalPlaces);
 
@@ -425,6 +633,11 @@ public class OrderExecutor
             }
             newSL = Math.Max(0.00000001m, newSL);
             newTP = Math.Max(avgEntry + 0.00000001m, newTP);
+            if (pos.SnapshotTakenAt.HasValue)
+            {
+                if (pos.InitialStopLoss > 0) newSL = Math.Max(newSL, pos.InitialStopLoss);
+                if (pos.InitialTakeProfitPrice > 0) newTP = Math.Max(newTP, pos.InitialTakeProfitPrice);
+            }
 
             pos.Quantity = totalQty;
             pos.EntryPrice = avgEntry;
@@ -440,6 +653,23 @@ public class OrderExecutor
             if (order.LadderStage == 2) { pos.Stage2Filled = true; pos.FilledStage2Quantity += order.Quantity; }
             if (order.LadderStage == 3) { pos.Stage3Filled = true; pos.FilledStage3Quantity += order.Quantity; }
 
+            _tradingLog.AddEntry(new TradingLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                UserId = order.UserId,
+                EventType = "KADEME_DOLUMU",
+                Symbol = order.Symbol,
+                Title = "Kademe " + order.LadderStage + " doldu: " + order.Symbol,
+                Reason = "Kademe dolumu. Yeni ortalama giriş ve SL/TP güncellendi (Trade Memory'a saygılı).",
+                Quantity = order.Quantity,
+                Price = fillPrice,
+                Price2 = newSL,
+                Price3 = newTP,
+                OldValueLabel = "OrtGiriş=" + avgEntryBefore,
+                NewValueLabel = "OrtGiriş=" + avgEntry + " SL=" + newSL + " TP=" + newTP,
+                CalculationSummary = "avgEntry=(qty1*p1+qty2*p2)/totalQty; newSL=avgEntry-k1*ATR, newTP=avgEntry+k2*ATR",
+                DetailJson = System.Text.Json.JsonSerializer.Serialize(new { stage = order.LadderStage, fillPrice, avgEntryBefore, avgEntryAfter = avgEntry, newSL, newTP })
+            });
             SafeLogExecution(LogLevel.Information, "Ladder filled for {Symbol} Stage {Stage}. AvgEntry=${Avg}, SL=${SL}, TP=${TP}", order.Symbol, order.LadderStage, avgEntry, newSL, newTP);
         }
         else

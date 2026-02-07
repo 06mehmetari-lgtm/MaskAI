@@ -29,6 +29,7 @@ public class WalletService
             CurrentBalance = initialBalance,
             LockedBalance = 0,
             TotalValue = initialBalance,
+            PeakTotalValue = initialBalance,
             TotalPnL = 0,
             TotalPnLPercent = 0
         };
@@ -112,6 +113,10 @@ public class WalletService
         if (wallet == null) return;
 
         wallet.TotalValue = wallet.CurrentBalance + wallet.LockedBalance + positionValue;
+        if (wallet.TotalValue > wallet.PeakTotalValue)
+            wallet.PeakTotalValue = wallet.TotalValue;
+        if (wallet.PeakTotalValue <= 0 && wallet.InitialBalance > 0)
+            wallet.PeakTotalValue = Math.Max(wallet.PeakTotalValue, wallet.InitialBalance);
         wallet.TotalPnL = wallet.TotalValue - wallet.InitialBalance;
         wallet.TotalPnLPercent = wallet.InitialBalance > 0 
             ? (wallet.TotalPnL / wallet.InitialBalance) * 100 

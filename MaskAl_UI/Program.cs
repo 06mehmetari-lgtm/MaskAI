@@ -87,6 +87,7 @@ builder.Services.AddHostedService<MaskAl_UI.Services.TradingBackgroundService>()
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();
             builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.PositionService>();
             builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradeHistoryService>();
+            builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradingLogService>();
             builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.OrderExecutor>();
 
 // ─── Build application ─────────────────────────────────────────────────────

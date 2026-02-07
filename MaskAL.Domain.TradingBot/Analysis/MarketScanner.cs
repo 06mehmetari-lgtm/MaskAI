@@ -160,4 +160,79 @@ public class MarketScanner
             return new List<CoinAnalysis>();
         }
     }
+
+    /// <summary>
+    /// Sadece verilen sembolleri tarar (Portfolio: açık pozisyon + bekleyen emirler).
+    /// OnCoinAnalyzed / OnOpportunityFound tetiklenir; dönen liste ham analiz sonuçlarıdır.
+    /// </summary>
+    public async Task<List<CoinAnalysis>> ScanSymbolsAsync(IReadOnlyList<string> symbols)
+    {
+        if (symbols == null || symbols.Count == 0)
+        {
+            _logger.LogInformation("[Portfolio Scan] Sembol listesi boş.");
+            return new List<CoinAnalysis>();
+        }
+
+        var symbolSet = symbols.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim().ToUpperInvariant()).Distinct().ToHashSet();
+        if (symbolSet.Count == 0) return new List<CoinAnalysis>();
+
+        _logger.LogInformation("[Portfolio Scan] {Count} sembol taranıyor: {Symbols}", symbolSet.Count, string.Join(", ", symbolSet.Take(10)) + (symbolSet.Count > 10 ? "..." : ""));
+
+        try
+        {
+            var allTickers = await _binanceClient.Get24hTickerAsync();
+            var tickers = allTickers.Where(t => symbolSet.Contains(t.Symbol)).ToList();
+            if (tickers.Count == 0)
+            {
+                _logger.LogWarning("[Portfolio Scan] Ticker listesinde eşleşen sembol bulunamadı.");
+                return new List<CoinAnalysis>();
+            }
+
+            if (OnCoinAnalyzed != null)
+                await OnCoinAnalyzed.Invoke("__TOTAL__", true, (decimal)tickers.Count, 0);
+
+            var results = new ConcurrentBag<CoinAnalysis>();
+            var analysisBlock = new TransformBlock<Ticker, CoinAnalysis?>(async ticker =>
+            {
+                try
+                {
+                    if (OnCoinAnalyzed != null) await OnCoinAnalyzed.Invoke(ticker.Symbol, false, 0, 0);
+                    await Task.Delay(25);
+                    var analysis = await _analyzer.AnalyzeAsync(ticker.Symbol);
+                    if (analysis != null && OnCoinAnalyzed != null)
+                        await OnCoinAnalyzed.Invoke(ticker.Symbol, analysis.PassesFilters, analysis.ZScore, analysis.RegressionSlope);
+                    return analysis;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "[Portfolio Scan] {Symbol} analiz hatası.", ticker.Symbol);
+                    return null;
+                }
+            }, new ExecutionDataflowBlockOptions { MaxDegreeOfParallelism = 10, EnsureOrdered = false });
+
+            var resultBlock = new ActionBlock<CoinAnalysis?>(async analysis =>
+            {
+                if (analysis != null)
+                {
+                    results.Add(analysis);
+                    if (OnOpportunityFound != null)
+                        await OnOpportunityFound.Invoke(analysis);
+                }
+            });
+
+            analysisBlock.LinkTo(resultBlock, new DataflowLinkOptions { PropagateCompletion = true });
+            foreach (var t in tickers) analysisBlock.Post(t);
+            analysisBlock.Complete();
+            await resultBlock.Completion;
+
+            var list = results.OrderByDescending(r => r.Score).ToList();
+            _logger.LogInformation("[Portfolio Scan] Bitti: {Count} analiz.", list.Count);
+            return list;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[Portfolio Scan] Hata.");
+            return new List<CoinAnalysis>();
+        }
+    }
 }

@@ -162,6 +162,17 @@ public sealed class TradingBackgroundService : BackgroundService
             {
                 SafeLogCycle(LogLevel.Error, ex, "Background: Failed to close position {Id} on {Trigger}", pos.Id, trigger);
             }
+        }, (pos, qtyToSell, price) =>
+        {
+            SafeLogCycle(LogLevel.Information, "Background: Position {Id} {Symbol} TP1 partial sell {Qty} @ {Price}.", pos.Id, pos.Symbol, qtyToSell, price);
+            try
+            {
+                orderExecutor.ExecutePartialSellAsync(userId, pos.Symbol, qtyToSell, price, "TP1_PARTIAL").GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                SafeLogCycle(LogLevel.Error, ex, "Background: TP1 partial sell failed for {Id} {Symbol}", pos.Id, pos.Symbol);
+            }
         }).ConfigureAwait(false);
     }
 
