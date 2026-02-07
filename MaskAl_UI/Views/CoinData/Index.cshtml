@@ -1,0 +1,280 @@
+@{
+    ViewData["Title"] = "Coin Veri Servisi";
+}
+@section Styles {
+<style>
+    :root {
+        --cd-bg: #0d1117;
+        --cd-card: #161b22;
+        --cd-border: #30363d;
+        --cd-green: #00ff9d;
+        --cd-red: #ff4d4d;
+        --cd-muted: #8b949e;
+    }
+    body { background: var(--cd-bg); color: #f0f6fc; font-family: 'Inter', sans-serif; }
+    .coin-data-page { max-width: 1600px; margin: 0 auto; padding: 1.5rem; }
+    .coin-data-page h1 { font-size: 1.5rem; font-weight: 700; color: var(--cd-green); margin-bottom: 0.5rem; }
+    .coin-data-page .subtitle { color: var(--cd-muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .card-servis { background: var(--cd-card); border: 1px solid var(--cd-border); border-radius: 12px; overflow: hidden; }
+    .card-servis .card-header { background: rgba(0,0,0,0.2); border-bottom: 1px solid var(--cd-border); padding: 0.75rem 1rem; font-weight: 600; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin-bottom: 1rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.25rem; }
+    .form-group label { font-size: 0.75rem; color: var(--cd-muted); text-transform: uppercase; }
+    .form-group input, .form-group select { background: var(--cd-bg); border: 1px solid var(--cd-border); color: #fff; padding: 0.5rem 0.75rem; border-radius: 6px; min-width: 120px; }
+    .btn-servis { padding: 0.5rem 1rem; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; transition: all 0.2s; }
+    .btn-servis.btn-ticker { background: #238636; color: #fff; }
+    .btn-servis.btn-klines { background: #1f6feb; color: #fff; }
+    .btn-servis.btn-depth { background: #8957e5; color: #fff; }
+    .btn-servis.btn-trades { background: #bf8700; color: #000; }
+    .btn-servis.btn-full { background: var(--cd-green); color: #000; }
+    .btn-servis:hover { filter: brightness(1.15); transform: translateY(-1px); }
+    .btn-servis:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    #resultPanel { margin-top: 1.5rem; }
+    .result-section { margin-bottom: 1.5rem; }
+    .result-section h5 { color: var(--cd-green); margin-bottom: 0.5rem; font-size: 0.95rem; }
+    .result-raw { background: #0d1117; border: 1px solid var(--cd-border); border-radius: 8px; padding: 1rem; font-family: 'Consolas', monospace; font-size: 0.8rem; overflow-x: auto; max-height: 400px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+    .result-table { width: 100%; font-size: 0.8rem; border-collapse: collapse; }
+    .result-table th, .result-table td { border: 1px solid var(--cd-border); padding: 0.5rem 0.75rem; text-align: left; }
+    .result-table th { background: rgba(0,0,0,0.3); color: var(--cd-muted); }
+    .result-table tr:hover { background: rgba(255,255,255,0.03); }
+    .text-up { color: var(--cd-green); }
+    .text-down { color: var(--cd-red); }
+    .loading-spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid var(--cd-muted); border-top-color: var(--cd-green); border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 0.5rem; vertical-align: middle; }
+    @@keyframes spin { to { transform: rotate(360deg); } }
+    .api-badge { font-size: 0.7rem; background: var(--cd-border); color: var(--cd-muted); padding: 0.2rem 0.5rem; border-radius: 4px; margin-left: 0.5rem; }
+    .error-msg { color: var(--cd-red); padding: 0.5rem; background: rgba(255,77,77,0.1); border-radius: 6px; margin-top: 0.5rem; }
+</style>
+}
+
+<div class="coin-data-page">
+    <h1><i class="fas fa-database me-2"></i>Coin Veri Servisi</h1>
+    <p class="subtitle">Binance verilerine parametre ile erişin: ticker, mum (grafik), emir defteri, işlem geçmişi ve tek istekte hepsi (Full).</p>
+
+    <div class="card-servis">
+        <div class="card-header">Parametreler</div>
+        <div class="card-body p-3">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Sembol</label>
+                    <input type="text" id="paramSymbol" value="BTCUSDT" placeholder="BTCUSDT" />
+                </div>
+                <div class="form-group">
+                    <label>Mum aralığı</label>
+                    <select id="paramInterval">
+                        <option value="1m">1m</option>
+                        <option value="3m">3m</option>
+                        <option value="5m">5m</option>
+                        <option value="15m">15m</option>
+                        <option value="30m">30m</option>
+                        <option value="1h" selected>1h</option>
+                        <option value="2h">2h</option>
+                        <option value="4h">4h</option>
+                        <option value="6h">6h</option>
+                        <option value="8h">8h</option>
+                        <option value="12h">12h</option>
+                        <option value="1d">1d</option>
+                        <option value="3d">3d</option>
+                        <option value="1w">1w</option>
+                        <option value="1M">1M</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Mum sayısı</label>
+                    <input type="number" id="paramKlineLimit" value="100" min="1" max="1000" />
+                </div>
+                <div class="form-group">
+                    <label>Derinlik (order book)</label>
+                    <select id="paramDepthLimit">
+                        <option value="5">5</option>
+                        <option value="10">10</option>
+                        <option value="20">20</option>
+                        <option value="50" selected>50</option>
+                        <option value="100">100</option>
+                        <option value="500">500</option>
+                        <option value="1000">1000</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>İşlem sayısı</label>
+                    <input type="number" id="paramTradeLimit" value="100" min="1" max="1000" />
+                </div>
+                <div class="form-group">
+                    <label>&nbsp;</label>
+                    <button type="button" class="btn-servis btn-ticker" id="btnSymbols" title="Sembol listesini getir">Semboller</button>
+                </div>
+            </div>
+            <div class="form-row flex-wrap">
+                <button type="button" class="btn-servis btn-ticker" id="btnTicker">Ticker (24s)</button>
+                <button type="button" class="btn-servis btn-ticker" id="btnTickerAll">Ticker Tümü</button>
+                <button type="button" class="btn-servis btn-ticker" id="btnPrice">Fiyat</button>
+                <button type="button" class="btn-servis btn-klines" id="btnKlines">Mum (Klines)</button>
+                <button type="button" class="btn-servis btn-depth" id="btnOrderBook">Emir Defteri</button>
+                <button type="button" class="btn-servis btn-trades" id="btnTrades">Son İşlemler</button>
+                <button type="button" class="btn-servis btn-full" id="btnFull">Full (hepsi)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultPanel" class="mt-4" style="display: none;">
+        <div class="card-servis">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><span id="resultTitle">Sonuç</span> <span class="api-badge" id="resultApiUrl"></span></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCopyJson">JSON Kopyala</button>
+            </div>
+            <div class="card-body p-3">
+                <div id="resultError" class="error-msg" style="display: none;"></div>
+                <div id="resultContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    const base = '/CoinData/Api';
+    function sym() { return document.getElementById('paramSymbol').value.trim().toUpperCase() || 'BTCUSDT'; }
+    function qs(params) { return new URLSearchParams(params).toString(); }
+    function showLoading(btn, on) {
+        if (!btn) return;
+        btn.disabled = on;
+        btn.innerHTML = on ? '<span class="loading-spinner"></span>Yükleniyor...' : btn.dataset.originalText || btn.textContent;
+        if (!on) btn.dataset.originalText = null;
+    }
+    function showResult(title, apiUrl, contentHtml, rawJson, isError) {
+        const panel = document.getElementById('resultPanel');
+        const titleEl = document.getElementById('resultTitle');
+        const urlEl = document.getElementById('resultApiUrl');
+        const contentEl = document.getElementById('resultContent');
+        const errEl = document.getElementById('resultError');
+        panel.style.display = 'block';
+        titleEl.textContent = title;
+        urlEl.textContent = apiUrl || '';
+        contentEl.innerHTML = contentHtml || '';
+        errEl.style.display = isError ? 'block' : 'none';
+        errEl.textContent = isError ? contentHtml : '';
+        window._lastResultJson = rawJson;
+    }
+    function tableFromArray(arr, columns) {
+        if (!arr || !arr.length) return '<p class="text-muted small">Veri yok.</p>';
+        const cols = columns || Object.keys(arr[0]);
+        let th = cols.map(c => '<th>' + c + '</th>').join('');
+        let rows = arr.slice(0, 200).map(row => {
+            return '<tr>' + cols.map(c => {
+                let v = row[c];
+                if (v === undefined) v = row[c.replace(/([A-Z])/g, m => m.toLowerCase())];
+                if (typeof v === 'number' && v > 1e6) v = v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+                if (typeof v === 'object' && v !== null) v = JSON.stringify(v);
+                return '<td>' + (v == null ? '—' : String(v)) + '</td>';
+            }).join('') + '</tr>';
+        }).join('');
+        return '<div class="table-responsive"><table class="result-table"><thead><tr>' + th + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+    function renderTicker(data) {
+        if (!data) return '';
+        const d = data.data || data;
+        const p = d.priceChangePercent != null ? d.priceChangePercent : d.priceChangePercent;
+        const pc = (p != null && p !== 0) ? (p >= 0 ? '<span class="text-up">+' + Number(p).toFixed(2) + '%</span>' : '<span class="text-down">' + Number(p).toFixed(2) + '%</span>') : '—';
+        return '<div class="result-section"><h5>24s Özet</h5><table class="result-table"><tr><th>Sembol</th><th>Son Fiyat</th><th>Değişim %</th><th>Yüksek</th><th>Düşük</th><th>Hacim</th></tr><tr><td>' + (d.symbol || d.Symbol) + '</td><td>' + (d.lastPrice ?? d.LastPrice) + '</td><td>' + pc + '</td><td>' + (d.highPrice ?? d.HighPrice) + '</td><td>' + (d.lowPrice ?? d.LowPrice) + '</td><td>' + (d.volume ?? d.Volume) + '</td></tr></table></div>';
+    }
+    function renderKlines(data) {
+        const list = data.data || data.klines || [];
+        return '<div class="result-section"><h5>Mum verisi (grafik davranışı)</h5>' + tableFromArray(list, ['openTimeUtc', 'open', 'high', 'low', 'close', 'volume', 'numberOfTrades']) + '</div>';
+    }
+    function renderOrderBook(data) {
+        const d = (data.data || data).orderBook || data.data || data;
+        const bids = d.bids || [];
+        const asks = (d.asks || []).slice().reverse();
+        let html = '<div class="result-section"><h5>Alış (Bids)</h5>' + tableFromArray(bids.map(b => ({ Price: b.price ?? b.Price, Quantity: b.quantity ?? b.Quantity }))) + '</div>';
+        html += '<div class="result-section"><h5>Satış (Asks)</h5>' + tableFromArray(asks.map(a => ({ Price: a.price ?? a.Price, Quantity: a.quantity ?? a.Quantity }))) + '</div>';
+        if (d.imbalance != null) html = '<p class="small text-muted">Bid/Ask dengesizlik oranı: <b>' + Number(d.imbalance).toFixed(4) + '</b></p>' + html;
+        return html;
+    }
+    function renderTrades(data) {
+        const list = data.data || data.trades || [];
+        return '<div class="result-section"><h5>Son işlemler</h5>' + tableFromArray(list, ['id', 'price', 'quantity', 'side', 'timeUtc']) + '</div>';
+    }
+    function renderFull(data) {
+        let html = '';
+        if (data.ticker) html += renderTicker({ data: data.ticker });
+        if (data.klines && data.klines.length) html += renderKlines({ data: data.klines });
+        if (data.orderBook) html += renderOrderBook({ data: data.orderBook });
+        if (data.trades && data.trades.length) html += renderTrades({ data: data.trades });
+        return html || '<pre class="result-raw">' + JSON.stringify(data, null, 2) + '</pre>';
+    }
+    function renderSymbols(data) {
+        const list = data.data || [];
+        return '<div class="result-section"><h5>Semboller (' + list.length + ')</h5><p class="small text-muted">İlk 500. Tam liste JSON\'da.</p>' + tableFromArray(list.slice(0, 500).map(s => ({ symbol: s })), ['symbol']) + '</div>';
+    }
+    async function call(url, btn, title, renderFn) {
+        showLoading(btn, true);
+        const fullUrl = url.startsWith('http') ? url : (window.location.origin + url);
+        try {
+            const res = await fetch(url);
+            const json = await res.json();
+            if (!res.ok) {
+                showResult(title, fullUrl, json.error || res.statusText, json, true);
+                return;
+            }
+            const content = renderFn ? renderFn(json) : ('<pre class="result-raw">' + JSON.stringify(json, null, 2) + '</pre>');
+            showResult(title, fullUrl, content, json, false);
+        } catch (e) {
+            showResult(title, fullUrl, e.message, null, true);
+        } finally {
+            showLoading(btn, false);
+        }
+    }
+    document.getElementById('btnTicker').dataset.originalText = document.getElementById('btnTicker').textContent;
+    document.getElementById('btnTicker').addEventListener('click', function() {
+        call(base + '/Ticker?symbol=' + encodeURIComponent(sym()), this, 'Ticker (24s)', function(j) {
+            return j.data ? renderTicker(j) : ('<pre class="result-raw">' + JSON.stringify(j, null, 2) + '</pre>');
+        });
+    });
+    document.getElementById('btnTickerAll').addEventListener('click', function() {
+        const quote = document.getElementById('paramSymbol').value.trim();
+        const q = quote && quote.length <= 6 ? '&quote=' + encodeURIComponent(quote) : '';
+        call(base + '/TickerAll?' + q.replace(/^&/, ''), this, 'Ticker Tümü', function(j) {
+            const list = j.data || [];
+            return '<div class="result-section"><h5>Toplam ' + list.length + ' sembol</h5>' + tableFromArray(list.slice(0, 100), ['symbol', 'lastPrice', 'priceChangePercent', 'highPrice', 'lowPrice', 'volume']) + '</div>';
+        });
+    });
+    document.getElementById('btnPrice').addEventListener('click', function() {
+        call(base + '/Price?symbol=' + encodeURIComponent(sym()), this, 'Fiyat', function(j) {
+            return '<p class="mb-0"><strong>' + (j.symbol || sym()) + '</strong> = <span class="text-warning">' + (j.price ?? '—') + '</span></p>';
+        });
+    });
+    document.getElementById('btnKlines').addEventListener('click', function() {
+        const interval = document.getElementById('paramInterval').value;
+        const limit = document.getElementById('paramKlineLimit').value;
+        call(base + '/Klines?symbol=' + encodeURIComponent(sym()) + '&interval=' + encodeURIComponent(interval) + '&limit=' + limit, this, 'Klines', renderKlines);
+    });
+    document.getElementById('btnOrderBook').addEventListener('click', function() {
+        const limit = document.getElementById('paramDepthLimit').value;
+        call(base + '/OrderBook?symbol=' + encodeURIComponent(sym()) + '&limit=' + limit, this, 'Emir Defteri', function(j) {
+            const d = j.data || j;
+            return renderOrderBook({ data: d });
+        });
+    });
+    document.getElementById('btnTrades').addEventListener('click', function() {
+        const limit = document.getElementById('paramTradeLimit').value;
+        call(base + '/Trades?symbol=' + encodeURIComponent(sym()) + '&limit=' + limit, this, 'Son İşlemler', renderTrades);
+    });
+    document.getElementById('btnFull').addEventListener('click', function() {
+        const interval = document.getElementById('paramInterval').value;
+        const klineLimit = document.getElementById('paramKlineLimit').value;
+        const depthLimit = document.getElementById('paramDepthLimit').value;
+        const tradeLimit = document.getElementById('paramTradeLimit').value;
+        const url = base + '/Full?symbol=' + encodeURIComponent(sym()) + '&interval=' + interval + '&klineLimit=' + klineLimit + '&depthLimit=' + depthLimit + '&tradeLimit=' + tradeLimit;
+        call(url, this, 'Full', function(j) {
+            return renderFull(j);
+        });
+    });
+    document.getElementById('btnSymbols').addEventListener('click', function() {
+        call(base + '/Symbols?quote=USDT', this, 'Semboller', renderSymbols);
+    });
+    document.getElementById('btnCopyJson').addEventListener('click', function() {
+        const j = window._lastResultJson;
+        if (!j) return;
+        navigator.clipboard.writeText(JSON.stringify(j, null, 2)).then(function() { alert('JSON kopyalandı.'); });
+    });
+})();
+</script>

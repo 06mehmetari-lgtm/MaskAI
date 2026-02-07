@@ -119,6 +119,10 @@
         .depth-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #00ff9d; animation: depthPulse 0.8s ease-in-out infinite; }
         @@keyframes depthPulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,157,0.5); } 50% { opacity: 0.7; } }
         @@keyframes botBuyFlash { 0% { background: rgba(0,255,157,0.35); } 60% { background: rgba(0,255,157,0.15); } 100% { background: transparent; } }
+        .opportunity-row-updated { animation: opportunityRowUpdated 1s ease-out; }
+        @@keyframes opportunityRowUpdated { 0% { background: rgba(255, 193, 7, 0.25) !important; } 100% { background: transparent; } }
+        .tech-value-flash { animation: techValueFlash 0.6s ease-out; }
+        @@keyframes techValueFlash { 0% { background: rgba(255, 193, 7, 0.4) !important; box-shadow: 0 0 8px rgba(255,193,7,0.4); } 100% { background: transparent; box-shadow: none; } }
         #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
         .toast-bot-buy { background: linear-gradient(135deg, rgba(0,80,50,0.95), rgba(0,50,80,0.9)); border: 1px solid var(--accent-green); color: #fff; border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,255,157,0.2); }
     </style>
@@ -405,6 +409,9 @@
         let opportunities = [];
         let priceSocket;
         let renderTimeout;
+        let previousBullishOrder = [];
+        let previousBearishOrder = [];
+        let previousScoresBySymbol = {};
 
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
@@ -416,6 +423,9 @@
                 document.getElementById('consoleStatus').innerText = `SCANNING ${data.progress}`;
             }
             addOrUpdateOpportunity(data);
+            if (chartModalSymbol && data.symbol === chartModalSymbol) {
+                refreshChartModalTechValues(chartModalSymbol);
+            }
         });
 
         connection.on("ReceiveBotBuy", (data) => {
@@ -545,8 +555,8 @@
                 opportunities.push(item);
             }
             
-            // Veri değiştiği an (Rating veya Score bile olsa) tabloyu hemen güncelle
-            renderTables();
+            // Veri değiştiği an tabloyu anında güncelle (yükselen/düşen tarama canlı kalsın)
+            renderTables(true);
         }
 
         function renderTables(immediate = false) {
@@ -560,6 +570,7 @@
                     return matchesSearch && matchesTab;
                 });
 
+                // Sürekli tarama: her güncellemede derece + AI puanına göre yeniden sırala; değişen satır yerini alır.
                 const bullish = filtered
                     .filter(o => {
                         const ratingArr = currentBullishRatingTab.split(',');
@@ -595,14 +606,34 @@
                 document.getElementById('bullishCountBadge').innerText = `TOPLAM: ${bullish.length}`;
                 document.getElementById('bearishCountBadge').innerText = `TOPLAM: ${bearish.length}`;
 
-                // Akıllı Genişleme: 10 vs Tümü
                 const bDisplay = bullishExpanded ? bullish : bullish.slice(0, 10);
                 const dDisplay = bearishExpanded ? bearish : bearish.slice(0, 10);
 
-                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay);
-                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay);
-                
-                // Buton textlerini güncelle
+                // Puan veya sıra değişen satırları vurgula (anlık güncelleme geri bildirimi)
+                const flashBullish = new Set();
+                const flashBearish = new Set();
+                bDisplay.forEach((o, i) => {
+                    const prevScore = previousScoresBySymbol[o.symbol];
+                    const prevIdx = previousBullishOrder.indexOf(o.symbol);
+                    if (prevScore !== undefined && (prevScore !== (o.score || 0) || prevIdx !== i)) flashBullish.add(o.symbol);
+                });
+                dDisplay.forEach((o, i) => {
+                    const prevScore = previousScoresBySymbol[o.symbol];
+                    const prevIdx = previousBearishOrder.indexOf(o.symbol);
+                    if (prevScore !== undefined && (prevScore !== (o.score || 0) || prevIdx !== i)) flashBearish.add(o.symbol);
+                });
+                previousBullishOrder = bDisplay.map(o => o.symbol);
+                previousBearishOrder = dDisplay.map(o => o.symbol);
+                bDisplay.forEach(o => { previousScoresBySymbol[o.symbol] = o.score || 0; });
+                dDisplay.forEach(o => { previousScoresBySymbol[o.symbol] = o.score || 0; });
+
+                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay, flashBullish);
+                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay, flashBearish);
+
+                setTimeout(function() {
+                    document.querySelectorAll('#bullishTable tbody tr.opportunity-row-updated, #bearishTable tbody tr.opportunity-row-updated').forEach(function(r) { r.classList.remove('opportunity-row-updated'); });
+                }, 1100);
+
                 document.getElementById('bullishExpandBtn').innerText = bullishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bullish.length})`;
                 document.getElementById('bearishExpandBtn').innerText = bearishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bearish.length})`;
             };
@@ -615,9 +646,11 @@
         }
 
 
-        function renderToTbody(tbody, items) {
+        function renderToTbody(tbody, items, flashSymbols) {
+            if (!flashSymbols) flashSymbols = new Set();
             let html = '';
             items.forEach(item => {
+                const rowFlash = flashSymbols.has(item.symbol) ? ' opportunity-row-updated' : '';
                 let quote = "";
                 const quotes = ["USDT", "TRY", "FDUSD", "BTC", "ETH", "BNB", "USDC", "TUSD", "EUR"];
                 for (const q of quotes) { if (item.symbol.endsWith(q)) { quote = q; break; } }
@@ -629,7 +662,7 @@
                 const evClass = item.ev >= 0 ? 'text-success' : 'text-danger';
                 
                 html += `
-                    <tr class="opportunity-row" data-symbol="${item.symbol}" onclick="showQuantModal('${item.symbol}')">
+                    <tr class="opportunity-row${rowFlash}" data-symbol="${item.symbol}" onclick="showQuantModal('${item.symbol}')">
                         <td class="fw-bold"><span class="text-warning">${sym}</span> <small class="text-muted d-block">${quote}</small></td>
                         <td class="${priceClass}">
                             <div>${formatPrice(item.currentPrice || 0, quote)}</div>
@@ -772,6 +805,7 @@
 
         let chartInstance = null;
         let chartModalSymbol = null;
+        let chartModalLastTechValues = {};
         let chartDepthRefreshTimer = null;
         let chartKlinesRefreshTimer = null;
         let chartDepthPrevious = null;
@@ -899,20 +933,12 @@
                 });
         }
 
-        function showChartModal(symbol) {
+        function refreshChartModalTechValues(symbol) {
+            const techEl = document.getElementById('chartModalTechValues');
+            if (!techEl) return;
             const item = opportunities.find(o => o.symbol === symbol);
             if (!item) return;
-            chartModalSymbol = symbol;
-            document.getElementById('chartModalSymbol').innerText = item.symbol;
-
-            document.querySelectorAll('#chartIntervalGroup .chart-interval-btn').forEach(btn => {
-                btn.classList.remove('active');
-                if ((btn.dataset.interval || '') === '1h') btn.classList.add('active');
-            });
-            document.getElementById('chartIntervalLabel').textContent = 'Saatlik mumlar (Binance)';
-            document.getElementById('chartTitleLabel').textContent = 'Fiyat — saatlik (son 48 mum)';
-
-            const techEl = document.getElementById('chartModalTechValues');
+            const prev = chartModalLastTechValues[symbol] || {};
             const techPairs = [
                 { label: 'AI Puanı', value: (item.score != null ? item.score : 0).toFixed(1) + '%', cls: (item.score || 0) >= 50 ? 'text-success' : 'text-danger' },
                 { label: 'Derece', value: item.institutionalRating || '—' },
@@ -949,14 +975,39 @@
                 { label: 'Gerekçe özeti', value: (item.rationaleSummary || item.rationale || '—').substring(0, 60) + ((item.rationaleSummary || item.rationale || '').length > 60 ? '…' : '') },
                 { label: 'Gerekçe', value: (item.rationale || '—').substring(0, 80) + (item.rationale && item.rationale.length > 80 ? '…' : '') }
             ];
-            techEl.innerHTML = techPairs.map(p => `
-                <div class="col-6 col-md-4 col-lg-3">
-                    <div class="d-flex justify-content-between border border-secondary rounded px-2 py-1 bg-dark">
+            chartModalLastTechValues[symbol] = {};
+            techPairs.forEach(function(p) { chartModalLastTechValues[symbol][p.label] = p.value; });
+            // Her satır başlık + değer birlikte güncellenir; her SignalR güncellemesinde tüm alanlar güncel kalır, değişen hücre yanıp söner.
+            techEl.innerHTML = techPairs.map(p => {
+                var changed = prev[p.label] !== undefined && prev[p.label] !== p.value;
+                return `
+                <div class="col-6 col-md-4 col-lg-3" data-live-tech-row="1">
+                    <div class="d-flex justify-content-between border border-secondary rounded px-2 py-1 bg-dark${changed ? ' tech-value-flash' : ''}" data-tech-label="${p.label.replace(/"/g, '&quot;')}">
                         <span class="text-muted">${p.label}:</span>
                         <b class="${p.cls || ''}">${p.value}</b>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
+            setTimeout(function() {
+                techEl.querySelectorAll('.tech-value-flash').forEach(function(el) { el.classList.remove('tech-value-flash'); });
+            }, 650);
+        }
+
+        function showChartModal(symbol) {
+            const item = opportunities.find(o => o.symbol === symbol);
+            if (!item) return;
+            chartModalSymbol = symbol;
+            document.getElementById('chartModalSymbol').innerText = item.symbol;
+
+            document.querySelectorAll('#chartIntervalGroup .chart-interval-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if ((btn.dataset.interval || '') === '1h') btn.classList.add('active');
+            });
+            document.getElementById('chartIntervalLabel').textContent = 'Saatlik mumlar (Binance)';
+            document.getElementById('chartTitleLabel').textContent = 'Fiyat — saatlik (son 48 mum)';
+
+            refreshChartModalTechValues(symbol);
 
             const canvas = document.getElementById('chartCanvas');
             const ctx = canvas.getContext('2d');
