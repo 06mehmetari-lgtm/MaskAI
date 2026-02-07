@@ -118,4 +118,9 @@ public class TestCoinAwareBinanceDecorator : IBinanceRestClient
             return Task.FromResult(new List<Trade>());
         return _inner.GetRecentTradesAsync(symbol, limit);
     }
+
+    public Task<List<Ticker>> Get24hFuturesTickerAsync()
+    {
+        return _inner.Get24hFuturesTickerAsync();
+    }
 }
