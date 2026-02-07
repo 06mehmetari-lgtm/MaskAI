@@ -529,9 +529,14 @@ public class TradingBotController : Controller
                 analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
                 if (analysis == null)
                 {
-                    analysis = await BuildLiveAnalysisForSymbolAsync(request.Symbol!).ConfigureAwait(false);
-                    if (analysis == null)
-                        return Json(new { success = false, error = "Fiyat alınamadı veya sembol geçersiz.", timestamp });
+                    if (request.AllowLiveAnalysis)
+                    {
+                        analysis = await BuildLiveAnalysisForSymbolAsync(request.Symbol!).ConfigureAwait(false);
+                        if (analysis == null)
+                            return Json(new { success = false, error = "Fiyat alınamadı veya sembol geçersiz.", timestamp });
+                    }
+                    else
+                        return Json(new { success = false, error = "Sinyal artık geçerli değil. (Quantum Execute yalnızca sayfa sinyali sağlandığında çalışır.)", timestamp });
                 }
             }
 
@@ -766,6 +771,8 @@ public class TradingBotController : Controller
         public string? Symbol { get; set; }
         public OrderSide Side { get; set; }
         public decimal Quantity { get; set; }
+        /// <summary>true = Al butonu (cache yoksa canlı fiyat ile alım); false = Quantum Execute (yalnızca sinyal/cache geçerliyse).</summary>
+        public bool AllowLiveAnalysis { get; set; }
     }
 }
 #endregion
