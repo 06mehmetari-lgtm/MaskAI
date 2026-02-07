@@ -119,6 +119,8 @@
         .depth-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #00ff9d; animation: depthPulse 0.8s ease-in-out infinite; }
         @@keyframes depthPulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,157,0.5); } 50% { opacity: 0.7; } }
         @@keyframes botBuyFlash { 0% { background: rgba(0,255,157,0.35); } 60% { background: rgba(0,255,157,0.15); } 100% { background: transparent; } }
+        .opportunity-row-updated { animation: opportunityRowUpdated 1s ease-out; }
+        @@keyframes opportunityRowUpdated { 0% { background: rgba(255, 193, 7, 0.25) !important; } 100% { background: transparent; } }
         .tech-value-flash { animation: techValueFlash 0.6s ease-out; }
         @@keyframes techValueFlash { 0% { background: rgba(255, 193, 7, 0.4) !important; box-shadow: 0 0 8px rgba(255,193,7,0.4); } 100% { background: transparent; box-shadow: none; } }
         #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
@@ -407,6 +409,9 @@
         let opportunities = [];
         let priceSocket;
         let renderTimeout;
+        let previousBullishOrder = [];
+        let previousBearishOrder = [];
+        let previousScoresBySymbol = {};
 
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
@@ -565,6 +570,7 @@
                     return matchesSearch && matchesTab;
                 });
 
+                // Sürekli tarama: her güncellemede derece + AI puanına göre yeniden sırala; değişen satır yerini alır.
                 const bullish = filtered
                     .filter(o => {
                         const ratingArr = currentBullishRatingTab.split(',');
@@ -600,14 +606,34 @@
                 document.getElementById('bullishCountBadge').innerText = `TOPLAM: ${bullish.length}`;
                 document.getElementById('bearishCountBadge').innerText = `TOPLAM: ${bearish.length}`;
 
-                // Akıllı Genişleme: 10 vs Tümü
                 const bDisplay = bullishExpanded ? bullish : bullish.slice(0, 10);
                 const dDisplay = bearishExpanded ? bearish : bearish.slice(0, 10);
 
-                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay);
-                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay);
-                
-                // Buton textlerini güncelle
+                // Puan veya sıra değişen satırları vurgula (anlık güncelleme geri bildirimi)
+                const flashBullish = new Set();
+                const flashBearish = new Set();
+                bDisplay.forEach((o, i) => {
+                    const prevScore = previousScoresBySymbol[o.symbol];
+                    const prevIdx = previousBullishOrder.indexOf(o.symbol);
+                    if (prevScore !== undefined && (prevScore !== (o.score || 0) || prevIdx !== i)) flashBullish.add(o.symbol);
+                });
+                dDisplay.forEach((o, i) => {
+                    const prevScore = previousScoresBySymbol[o.symbol];
+                    const prevIdx = previousBearishOrder.indexOf(o.symbol);
+                    if (prevScore !== undefined && (prevScore !== (o.score || 0) || prevIdx !== i)) flashBearish.add(o.symbol);
+                });
+                previousBullishOrder = bDisplay.map(o => o.symbol);
+                previousBearishOrder = dDisplay.map(o => o.symbol);
+                bDisplay.forEach(o => { previousScoresBySymbol[o.symbol] = o.score || 0; });
+                dDisplay.forEach(o => { previousScoresBySymbol[o.symbol] = o.score || 0; });
+
+                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay, flashBullish);
+                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay, flashBearish);
+
+                setTimeout(function() {
+                    document.querySelectorAll('#bullishTable tbody tr.opportunity-row-updated, #bearishTable tbody tr.opportunity-row-updated').forEach(function(r) { r.classList.remove('opportunity-row-updated'); });
+                }, 1100);
+
                 document.getElementById('bullishExpandBtn').innerText = bullishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bullish.length})`;
                 document.getElementById('bearishExpandBtn').innerText = bearishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bearish.length})`;
             };
@@ -620,9 +646,11 @@
         }
 
 
-        function renderToTbody(tbody, items) {
+        function renderToTbody(tbody, items, flashSymbols) {
+            if (!flashSymbols) flashSymbols = new Set();
             let html = '';
             items.forEach(item => {
+                const rowFlash = flashSymbols.has(item.symbol) ? ' opportunity-row-updated' : '';
                 let quote = "";
                 const quotes = ["USDT", "TRY", "FDUSD", "BTC", "ETH", "BNB", "USDC", "TUSD", "EUR"];
                 for (const q of quotes) { if (item.symbol.endsWith(q)) { quote = q; break; } }
@@ -634,7 +662,7 @@
                 const evClass = item.ev >= 0 ? 'text-success' : 'text-danger';
                 
                 html += `
-                    <tr class="opportunity-row" data-symbol="${item.symbol}" onclick="showQuantModal('${item.symbol}')">
+                    <tr class="opportunity-row${rowFlash}" data-symbol="${item.symbol}" onclick="showQuantModal('${item.symbol}')">
                         <td class="fw-bold"><span class="text-warning">${sym}</span> <small class="text-muted d-block">${quote}</small></td>
                         <td class="${priceClass}">
                             <div>${formatPrice(item.currentPrice || 0, quote)}</div>
