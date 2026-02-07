@@ -41,6 +41,35 @@ public class TradingBotOptions
     public decimal TrailingActivationPercent { get; set; } = 1.0m;
     public decimal TrailingPercentBelowPeak { get; set; } = 1.5m;
 
-    // ─── Arka plan ───
+    // ─── Arka plan (FAZ 7 — rapor B.3, C.7, §3.2, §4.2) ───
+    /// <summary>Arka plan risk/kademe döngüsü aralığı (saniye).</summary>
     public int BackgroundRiskIntervalSec { get; set; } = 20;
+    /// <summary>Arka plan görevinin çalıştığı kullanıcı (ProcessPendingLadderOrdersAsync, UpdateAllPositionPricesAsync, UpdatePositionsRiskAsync).</summary>
+    public string BackgroundUserId { get; set; } = "demo_user";
+    /// <summary>İlk çalıştırmadan önce beklenecek süre (saniye); uygulama ayağa kalktıktan sonra.</summary>
+    public int BackgroundInitialDelaySec { get; set; } = 5;
+
+    // ─── FAZ 9 — Kar odaklı (F.1, F.4, F.6, F.7) ───
+    /// <summary>Maksimum eşzamanlı açık pozisyon.</summary>
+    public int MaxOpenPositions { get; set; } = 20;
+    /// <summary>Cooling-off: bu sembolde son X dakikada kapanan varsa alım yapılmaz.</summary>
+    public int CoolingOffMinutes { get; set; } = 60;
+    /// <summary>Giriş kalitesi: 1h/4h skor minimum.</summary>
+    public decimal ScoreMultiTimeframeMin { get; set; } = 65m;
+    /// <summary>Hacim onayı oranı (recent/avg).</summary>
+    public decimal VolumeConfirmRatio { get; set; } = 1.2m;
+    /// <summary>Z-Score üst sınırı (aşırı tepe filtresi).</summary>
+    public decimal ZScoreMaxForEntry { get; set; } = 2.0m;
+    /// <summary>AA için minimum ADX.</summary>
+    public decimal ADXMinForAa { get; set; } = 20m;
+
+    // ─── FAZ 10 — Kar odaklı: Günlük zarar limiti, nATR risk (F.2, F.3) ───
+    /// <summary>Günlük maksimum kayıp (USDT); aşılırsa o gün yeni otomatik alım yapılmaz.</summary>
+    public decimal DailyLossLimitUsdt { get; set; } = 500m;
+    /// <summary>Günlük zarar limiti alternatifi: bakiyenin bu yüzdesi (örn. 5).</summary>
+    public decimal DailyLossLimitPercentOfBalance { get; set; } = 5m;
+    /// <summary>nATR bu eşiği aştığında risk tutarı düşürülür (volatil coinlerde 50 USDT).</summary>
+    public decimal nATRThresholdForReducedRisk { get; set; } = 5m;
+    /// <summary>Yüksek nATR (volatil) coinlerde işlem başına risk (USDT).</summary>
+    public decimal RiskPerTradeHighVolatilityUsdt { get; set; } = 50m;
 }

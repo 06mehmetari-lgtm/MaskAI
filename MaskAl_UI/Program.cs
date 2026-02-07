@@ -81,6 +81,8 @@ builder.Services.AddSingleton<MaskAl_UI.Services.MarketCache>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.CoinAnalyzer>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();
 builder.Services.AddHostedService<MaskAl_UI.Services.CryptoAIService>();
+// FAZ 7 (rapor B.3, C.7): Arka planda periyodik kademe dolumu + SL/TP/trailing; GetPortfolio'dan bağımsız
+builder.Services.AddHostedService<MaskAl_UI.Services.TradingBackgroundService>();
 
 // Trading Bot - Paper Trading Services
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();

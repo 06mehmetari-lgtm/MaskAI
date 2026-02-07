@@ -30,8 +30,11 @@ public class Position
     public bool TrailingStopEnabled { get; set; }         // İz süren stop aktif mi?
     public decimal LastPeakPrice { get; set; }            // Trailing stop takibi için görülen en yüksek fiyat
     public double R2 { get; set; }                        // İşlemin güven skoru (Scanner'dan gelir)
-    /// <summary>MANUAL = kullanıcı butonu, BOT_DISCOVERED = Scanner A/AA/AAA otomatik alım</summary>
+    /// <summary>MANUAL = kullanıcı butonu, BOT_DISCOVERED = Scanner A/AA/AAA otomatik alım, LADDER_FILL = kademe 2/3 dolumu ile açıldı.</summary>
     public string TriggerSource { get; set; } = "MANUAL";
+
+    /// <summary>FAZ 6 (rapor B.3, 6.2): Açılışta veya kademe dolumunda SL/TP hesaplamak için kullanılan ATR. 0 ise fallback (EntryPrice * %2) kullanılır.</summary>
+    public decimal ATRAtOpen { get; set; }
 
     /// <summary>
     /// Pozisyon süresini hesapla

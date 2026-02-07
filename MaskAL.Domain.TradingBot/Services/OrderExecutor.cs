@@ -206,7 +206,7 @@ public class OrderExecutor
         if (order1.Status != OrderStatus.FILLED)
             return null;
 
-        // Pozisyona SL/TP ata; FAZ 5: InitialStopLoss = StopLoss (trailing orijinal stop'u ezmez); borsa hassasiyetinde yuvarla
+        // Pozisyona SL/TP ata; FAZ 5: InitialStopLoss = StopLoss; FAZ 6: ATRAtOpen saklanır (kademe dolumunda SL/TP için)
         var pos = _positionService.GetPositionBySymbol(userId, analysis.Symbol);
         if (pos != null && analysis.StopLoss > 0 && analysis.TakeProfit > 0)
         {
@@ -215,40 +215,49 @@ public class OrderExecutor
             pos.StopLoss = sl;
             pos.InitialStopLoss = sl;
             pos.TakeProfit = tp;
-            _logger.LogInformation("Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}", analysis.Symbol, pos.StopLoss, pos.TakeProfit);
+            pos.ATRAtOpen = analysis.ATR > 0 ? Math.Round(analysis.ATR, TradingBotConstants.PriceDecimalPlaces) : 0;
+            _logger.LogInformation("Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}, ATRAtOpen={ATR}", analysis.Symbol, pos.StopLoss, pos.TakeProfit, pos.ATRAtOpen);
         }
 
-        // Kademe 2: OTE Mid (%30 miktar - Limit)
-        decimal price2 = analysis.CurrentPrice * 0.995m; // %0.5 geri çekilme
+        // FAZ 6 (6.1 — rapor B.3, C.6): Kademe 2/3 limit fiyatları ATR bazlı; geçersizse fallback yüzde
+        decimal entryPrice = pos?.EntryPrice ?? analysis.CurrentPrice;
+        decimal atr = analysis.ATR > 0 ? analysis.ATR : (analysis.CurrentPrice * 0.02m);
+        decimal price2 = TradingBotConstants.GetLadderStage2Price(entryPrice, atr);
+        decimal price3 = TradingBotConstants.GetLadderStage3Price(entryPrice, atr);
+        price2 = Math.Round(price2, TradingBotConstants.PriceDecimalPlaces);
+        price3 = Math.Round(price3, TradingBotConstants.PriceDecimalPlaces);
+
+        // Kademe 2: OTE Mid (%30 — Limit, ATR bazlı)
         var order2 = new Order {
             Id = _nextOrderId++,
             UserId = userId,
             Symbol = analysis.Symbol,
             Type = OrderType.LIMIT,
             Side = OrderSide.BUY,
-            Quantity = analysis.RecommendedQuantity * 0.3m,
+            Quantity = analysis.RecommendedQuantity * TradingBotConstants.LadderStage2QuantityRatio,
             LimitPrice = price2,
             IsLadderOrder = true,
             LadderStage = 2,
             Rationale = "OTE Mid-Point Entry",
-            Status = OrderStatus.PENDING
+            Status = OrderStatus.PENDING,
+            CreatedAt = DateTime.UtcNow
         };
         _orders[order2.Id] = order2;
 
-        // Kademe 3: OTE Deep (%30 miktar - Limit)
-        decimal price3 = analysis.CurrentPrice * 0.985m; // %1.5 geri çekilme
+        // Kademe 3: OTE Deep (%30 — Limit, ATR bazlı)
         var order3 = new Order {
             Id = _nextOrderId++,
             UserId = userId,
             Symbol = analysis.Symbol,
             Type = OrderType.LIMIT,
             Side = OrderSide.BUY,
-            Quantity = analysis.RecommendedQuantity * 0.3m,
+            Quantity = analysis.RecommendedQuantity * TradingBotConstants.LadderStage3QuantityRatio,
             LimitPrice = price3,
             IsLadderOrder = true,
             LadderStage = 3,
             Rationale = "OTE Deep-Point Entry",
-            Status = OrderStatus.PENDING
+            Status = OrderStatus.PENDING,
+            CreatedAt = DateTime.UtcNow
         };
         _orders[order3.Id] = order3;
 
@@ -257,36 +266,89 @@ public class OrderExecutor
     }
 
     /// <summary>
-    /// Bekleyen limit emirlerini gerçekleşen fiyatlara göre simüle et
+    /// Bekleyen limit emirlerini gerçekleşen fiyatlara göre simüle eder. FAZ 6 (B.3, C.8): Dolumda ortalama giriş + SL/TP güncellemesi; yeni pozisyonda asla 0/0 ile açılmaz.
     /// </summary>
     public async Task ProcessPendingLadderOrdersAsync()
     {
-        var pendingOrders = _orders.Values.Where(o => o.Status == OrderStatus.PENDING && o.Type == OrderType.LIMIT).ToList();
+        var pendingOrders = _orders.Values
+            .Where(o => o.Status == OrderStatus.PENDING && o.Type == OrderType.LIMIT && o.LimitPrice.HasValue)
+            .ToList();
+
         foreach (var order in pendingOrders)
         {
-            try {
+            try
+            {
                 var currentPrice = await _binanceClient.GetPriceAsync(order.Symbol);
-                if ((order.Side == OrderSide.BUY && currentPrice <= order.LimitPrice) ||
-                    (order.Side == OrderSide.SELL && currentPrice >= order.LimitPrice))
+                bool buyFilled = order.Side == OrderSide.BUY && currentPrice <= order.LimitPrice!.Value;
+                bool sellFilled = order.Side == OrderSide.SELL && currentPrice >= order.LimitPrice!.Value;
+                if (!buyFilled && !sellFilled)
+                    continue;
+
+                order.Status = OrderStatus.FILLED;
+                order.ExecutedPrice = currentPrice;
+                order.ExecutedAt = DateTime.UtcNow;
+
+                var pos = _positionService.GetPositionBySymbol(order.UserId, order.Symbol);
+                decimal fillPrice = currentPrice;
+
+                if (pos != null)
                 {
-                    // Emri gerçekleştir
-                    order.Status = OrderStatus.FILLED;
-                    order.ExecutedPrice = currentPrice;
-                    order.ExecutedAt = DateTime.UtcNow;
-                    
-                    // Pozisyonu güncelle veya yeni ekle
-                    var pos = _positionService.GetPositionBySymbol(order.UserId, order.Symbol);
-                    if (pos != null) {
-                        // Ortalama maliyet hesapla (Mevcut logic basitleştirilmiş)
-                        decimal totalQty = pos.Quantity + order.Quantity;
-                        pos.EntryPrice = ((pos.Quantity * pos.EntryPrice) + (order.Quantity * currentPrice)) / totalQty;
-                        pos.Quantity = totalQty;
-                        _logger.LogInformation("Ladder filled for {Symbol} Stage {Stage}. New Avg Price: ${Price}", order.Symbol, order.LadderStage, pos.EntryPrice);
-                    } else {
-                        _positionService.OpenPosition(order.UserId, order.Symbol, order.Quantity, currentPrice, order.Rationale, 0, 0);
+                    // FAZ 6 (6.3): Mevcut pozisyona ekle — ortalama giriş, sonra SL/TP = avgEntry ± k*ATR; InitialStopLoss = newSL
+                    decimal totalQty = pos.Quantity + order.Quantity;
+                    decimal avgEntry = ((pos.Quantity * pos.EntryPrice) + (order.Quantity * fillPrice)) / totalQty;
+                    avgEntry = Math.Round(avgEntry, TradingBotConstants.PriceDecimalPlaces);
+
+                    decimal atr = pos.ATRAtOpen > 0 ? pos.ATRAtOpen : (pos.EntryPrice * TradingBotConstants.LadderFillAtrFallbackPercent);
+                    decimal k1 = TradingBotConstants.LadderFillDefaultK1;
+                    decimal k2 = TradingBotConstants.LadderFillDefaultK2;
+                    decimal newSL = Math.Round(avgEntry - (k1 * atr), TradingBotConstants.PriceDecimalPlaces);
+                    decimal newTP = Math.Round(avgEntry + (k2 * atr), TradingBotConstants.PriceDecimalPlaces);
+                    if (newSL <= 0 || newTP <= avgEntry)
+                    {
+                        newSL = Math.Round(avgEntry * 0.98m, TradingBotConstants.PriceDecimalPlaces);
+                        newTP = Math.Round(avgEntry * 1.03m, TradingBotConstants.PriceDecimalPlaces);
                     }
+                    newSL = Math.Max(0.00000001m, newSL);
+                    newTP = Math.Max(avgEntry + 0.00000001m, newTP);
+
+                    pos.Quantity = totalQty;
+                    pos.EntryPrice = avgEntry;
+                    pos.InvestedAmount = totalQty * avgEntry;
+                    pos.CurrentPrice = fillPrice;
+                    pos.CurrentValue = totalQty * fillPrice;
+                    pos.UnrealizedPnL = pos.CurrentValue - pos.InvestedAmount;
+                    pos.UnrealizedPnLPercent = pos.InvestedAmount > 0 ? (pos.UnrealizedPnL / pos.InvestedAmount) * 100 : 0;
+                    pos.StopLoss = newSL;
+                    pos.InitialStopLoss = newSL;
+                    pos.TakeProfit = newTP;
+                    pos.LastPeakPrice = pos.LastPeakPrice < avgEntry ? avgEntry : pos.LastPeakPrice;
+
+                    _logger.LogInformation("Ladder filled for {Symbol} Stage {Stage}. AvgEntry=${Avg}, SL=${SL}, TP=${TP}", order.Symbol, order.LadderStage, avgEntry, newSL, newTP);
                 }
-            } catch (Exception ex) {
+                else
+                {
+                    // FAZ 6 (6.4): Kademe 2/3 önce doldu — yeni pozisyon SL/TP > 0 ile aç (asla 0/0 değil)
+                    decimal avgEntry = fillPrice;
+                    decimal atr = avgEntry * TradingBotConstants.LadderFillAtrFallbackPercent;
+                    decimal k1 = TradingBotConstants.LadderFillDefaultK1;
+                    decimal k2 = TradingBotConstants.LadderFillDefaultK2;
+                    decimal newSL = Math.Round(avgEntry - (k1 * atr), TradingBotConstants.PriceDecimalPlaces);
+                    decimal newTP = Math.Round(avgEntry + (k2 * atr), TradingBotConstants.PriceDecimalPlaces);
+                    if (newSL <= 0 || newTP <= avgEntry)
+                    {
+                        newSL = Math.Round(avgEntry * 0.98m, TradingBotConstants.PriceDecimalPlaces);
+                        newTP = Math.Round(avgEntry * 1.03m, TradingBotConstants.PriceDecimalPlaces);
+                    }
+                    newSL = Math.Max(0.00000001m, newSL);
+                    newTP = Math.Max(avgEntry + 0.00000001m, newTP);
+
+                    decimal atrRounded = Math.Round(atr, TradingBotConstants.PriceDecimalPlaces);
+                    _positionService.OpenPosition(order.UserId, order.Symbol, order.Quantity, avgEntry, order.Rationale ?? "Ladder fill", newSL, newTP, "LADDER_FILL", atrRounded);
+                    _logger.LogInformation("Ladder opened new position {Symbol} Stage {Stage}. Entry=${Entry}, SL=${SL}, TP=${TP}", order.Symbol, order.LadderStage, avgEntry, newSL, newTP);
+                }
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error processing limit order {OrderId}", order.Id);
             }
         }

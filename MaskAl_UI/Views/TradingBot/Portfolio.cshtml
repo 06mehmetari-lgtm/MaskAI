@@ -102,6 +102,8 @@
 
         .glow-text-green { text-shadow: 0 0 10px var(--accent-green); color: var(--accent-green); }
         .glow-text-red { text-shadow: 0 0 10px var(--accent-red); color: var(--accent-red); }
+        /* FAZ 8: Klavye erişilebilirliği — sekme odağı belirgin */
+        #positionTabs .nav-link:focus-visible { outline: 2px solid var(--accent-green); outline-offset: 2px; border-radius: 6px; }
         .quantum-monitor-flash { animation: quantumGreenFlash 1.5s ease-out; }
         @@keyframes quantumGreenFlash {
             0% { box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.08); }
@@ -212,20 +214,23 @@
                 <div class="d-flex justify-content-between align-items-center mb-4 px-3 flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
-                        <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs">
-                            <li class="nav-item"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
-                            <li class="nav-item"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
+                        <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs" role="tablist" aria-label="Pozisyon filtreleri: Tümü, Scanner tetiklenen, Manuel veya Bot">
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" role="tab" aria-selected="true" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" role="tab" aria-selected="false" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="manual" id="tabManual" role="tab" aria-selected="false" style="color: #000;" title="Scanner dışı: manuel veya kademe dolumu ile açılan pozisyonlar">Manuel / Bot (<span id="countManual">0</span>)</a></li>
                         </ul>
                     </div>
                     <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
                         <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
                     </button>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-quantum" id="positionsTable">
+                <p id="positionFilterSummary" class="small text-muted mb-2 px-3" aria-live="polite">Scanner: 0 pozisyon | Scanner dışı (Manuel/Bot): 0 pozisyon</p>
+                <div class="table-responsive" id="positionsTablePanel" role="region" aria-labelledby="positionFilterSummary">
+                    <table class="table table-quantum" id="positionsTable" aria-label="Açık pozisyonlar listesi">
                         <thead>
                             <tr>
                                 <th>VARLIK</th>
+                                <th>KAYNAK</th>
                                 <th>MİKTAR</th>
                                 <th>GİRİŞ FİYATI</th>
                                 <th>GÜNCEL FİYAT</th>
@@ -493,6 +498,12 @@
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
+        // FAZ 8 (rapor B.5): Tetikleyici kaynak sabitleri — tek kaynak; filtre ve etiketler buna göre
+        const TRIGGER_SOURCE_SCANNER = 'BOT_DISCOVERED';
+        const TRIGGER_SOURCE_LADDER = 'LADDER_FILL';
+        const POSITION_TAB_KEY = 'portfolioPositionTab';
+        const VALID_TABS = ['all', 'scanner', 'manual'];
+
         let currentSymbol = null;
         let portfolioData = null;
         let nearMissSetups = [];
@@ -521,17 +532,62 @@
 
         connection.start().catch(err => console.error("SignalR Connection Error: ", err));
 
+        function setPositionTab(tab) {
+            tab = VALID_TABS.includes(tab) ? tab : 'all';
+            currentPositionTab = tab;
+            try { localStorage.setItem(POSITION_TAB_KEY, tab); } catch (e) {}
+            if (typeof location !== 'undefined' && location.hash !== '#' + tab) location.hash = '#' + tab;
+            document.querySelectorAll('#positionTabs .nav-link').forEach(l => {
+                const isActive = (l.dataset.tab || 'all') === tab;
+                l.classList.toggle('active', isActive);
+                l.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                l.setAttribute('tabindex', isActive ? '0' : '-1');
+            });
+            if (portfolioData && portfolioData.positions) renderPositions(portfolioData.positions);
+            updatePositionFilterSummary(portfolioData ? portfolioData.positions || [] : []);
+        }
+
+        function updatePositionFilterSummary(positions) {
+            const el = document.getElementById('positionFilterSummary');
+            if (!el) return;
+            positions = positions || [];
+            const scannerCount = positions.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER).length;
+            const manualCount = positions.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER).length;
+            el.textContent = 'Scanner: ' + scannerCount + ' pozisyon | Scanner dışı (Manuel/Bot): ' + manualCount + ' pozisyon';
+        }
+
+        function initPositionTabFromState() {
+            const hash = (typeof location !== 'undefined' && location.hash) ? location.hash.slice(1) : '';
+            const fromHash = VALID_TABS.includes(hash) ? hash : null;
+            let tab = fromHash;
+            if (!tab) { try { tab = localStorage.getItem(POSITION_TAB_KEY); } catch (e) {} }
+            if (!VALID_TABS.includes(tab)) tab = 'all';
+            setPositionTab(tab);
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            initPositionTabFromState();
+            window.addEventListener('hashchange', () => {
+                const hash = (location.hash || '').slice(1);
+                if (VALID_TABS.includes(hash) && hash !== currentPositionTab) setPositionTab(hash);
+            });
             loadPortfolio();
             setInterval(loadPortfolio, 2000);
-            document.querySelectorAll('#positionTabs .nav-link').forEach(link => {
+            document.querySelectorAll('#positionTabs .nav-link').forEach((link) => {
                 link.addEventListener('click', (e) => {
                     e.preventDefault();
-                    currentPositionTab = link.dataset.tab;
-                    document.querySelectorAll('#positionTabs .nav-link').forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-                    if (portfolioData && portfolioData.positions) renderPositions(portfolioData.positions);
+                    setPositionTab(link.dataset.tab || 'all');
                 });
+            });
+            document.getElementById('positionTabs')?.addEventListener('keydown', (e) => {
+                const tabs = Array.from(document.querySelectorAll('#positionTabs .nav-link'));
+                const curr = tabs.findIndex(t => (t.dataset.tab || 'all') === currentPositionTab);
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const next = e.key === 'ArrowLeft' ? (curr <= 0 ? tabs.length - 1 : curr - 1) : (curr >= tabs.length - 1 ? 0 : curr + 1);
+                    setPositionTab(tabs[next].dataset.tab || 'all');
+                    tabs[next].focus();
+                }
             });
         });
 
@@ -736,13 +792,19 @@
             }
         }
 
+        // FAZ 8 (rapor B.5, §5.3): Scanner dışı = triggerSource !== 'BOT_DISCOVERED' (Manuel / Bot sekmesi)
         function updatePositionTabCounts(positions) {
-            const all = (positions && positions.length) || 0;
-            const scanner = (positions && positions.filter(p => p.triggerSource === 'BOT_DISCOVERED').length) || 0;
+            positions = positions || [];
+            const all = positions.length;
+            const scanner = positions.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER).length;
+            const manual = positions.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER).length;
             const elAll = document.getElementById('countAll');
             const elScanner = document.getElementById('countScanner');
+            const elManual = document.getElementById('countManual');
             if (elAll) elAll.textContent = all;
             if (elScanner) elScanner.textContent = scanner;
+            if (elManual) elManual.textContent = manual;
+            updatePositionFilterSummary(positions);
         }
 
         function safeNumber(val, defaultVal) {
@@ -834,23 +896,31 @@
             tbody.innerHTML = '';
             let list = positions || [];
             if (currentPositionTab === 'scanner')
-                list = list.filter(p => p.triggerSource === 'BOT_DISCOVERED');
+                list = list.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER);
+            else if (currentPositionTab === 'manual')
+                list = list.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER);
 
             if(list.length === 0) {
                 const hasOrders = portfolioData && portfolioData.orders && portfolioData.orders.some(o => o.status === 'PENDING');
                 let msg = currentPositionTab === 'scanner'
                     ? 'Bu sekmede sadece Scanner (A/AA/AAA) ile otomatik alınan pozisyonlar listelenir. Bot alım yaptıysa "Tümü" sekmesinde de kontrol edin; bekleyen emirler gerçekleşince pozisyon burada görünür.'
+                    : currentPositionTab === 'manual'
+                    ? 'Bu sekmede Scanner dışı (manuel veya kademe dolumu ile açılan) pozisyonlar listelenir. Manuel alım veya LADDER_FILL ile açılan pozisyonlar burada görünür.'
                     : 'Açık pozisyon yok. Scanner A/AA/AAA bulduğunda otomatik alım yapılır veya Scanner sayfasından "Quantum Execute" ile manuel başlatabilirsiniz.';
-                if (hasOrders) msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
+                if (hasOrders && currentPositionTab !== 'manual') msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
                 return;
             }
 
             list.forEach(pos => {
                 const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const src = (pos.triggerSource || '').toUpperCase();
+                const sourceLabel = src === TRIGGER_SOURCE_SCANNER ? 'Scanner' : src === TRIGGER_SOURCE_LADDER ? 'Kademe' : 'Manuel';
+                const sourceBadgeClass = src === TRIGGER_SOURCE_SCANNER ? 'bg-success' : src === TRIGGER_SOURCE_LADDER ? 'bg-info text-dark' : 'bg-secondary';
                 const row = `
                     <tr role="button" class="position-row" onclick="showTradeDetails('${pos.symbol}')" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
+                        <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
                         <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
                         <td>${formatCurrencyNoSymbol(pos.currentPrice)}</td>
@@ -919,12 +989,16 @@
             const pos = portfolioData.positions.find(p => p.symbol === symbol);
             if(!pos) return;
 
-            const isScanner = (pos.triggerSource || '').toUpperCase() === 'BOT_DISCOVERED';
-            const kaynakText = isScanner ? 'Scanner A/AA/AAA sinyali ile otomatik alım' : 'Manuel kademeli giriş';
+            const src = (pos.triggerSource || '').toUpperCase();
+            const isScanner = src === TRIGGER_SOURCE_SCANNER;
+            const isLadderFill = src === TRIGGER_SOURCE_LADDER;
+            const triggerLabel = isScanner ? 'SCANNER TETİKLENEN' : isLadderFill ? 'KADEME DOLUMU' : 'MANUEL';
+            const triggerClass = isScanner ? 'badge bg-success' : isLadderFill ? 'badge bg-info text-dark' : 'badge bg-secondary';
 
             document.getElementById('modalSymbolBadge').innerText = symbol;
-            document.getElementById('modalTriggerSource').textContent = isScanner ? 'SCANNER TETİKLENEN' : 'MANUEL';
-            document.getElementById('modalTriggerSource').className = isScanner ? 'badge bg-success' : 'badge bg-secondary';
+            document.getElementById('modalTriggerSource').textContent = triggerLabel;
+            document.getElementById('modalTriggerSource').className = triggerClass;
+            document.getElementById('modalTriggerSource').setAttribute('title', pos.triggerSource || 'MANUAL');
             document.getElementById('modalNedenAlıyoruz').innerHTML = isScanner
                 ? 'Bot, Scanner\'ın bu varlık için verdiği <strong>A/AA/AAA</strong> sinyalini gördü ve otomatik kademeli alım başlattı. Amaç: yükseliş potansiyelinden faydalanmak ve ortalama maliyeti OTE seviyelerinde düşürmek.'
                 : 'Bu pozisyon manuel olarak (Quantum Execute) başlatıldı. Bot, kademeli giriş ile ortalama maliyeti düşürmeyi hedefliyor.';

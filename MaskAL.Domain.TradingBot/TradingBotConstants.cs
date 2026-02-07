@@ -47,14 +47,14 @@ public static class TradingBotConstants
     /// <summary>AAA için minimum skor.</summary>
     public static readonly decimal MinScoreAaa = 85m;
 
-    /// <summary>AAA için minimum R² (regresyon güvenilirliği).</summary>
-    public static readonly decimal MinR2Aaa = 0.75m;
+    /// <summary>AAA için minimum R² (Faz 9 / F.7: 0.78).</summary>
+    public static readonly decimal MinR2Aaa = 0.78m;
 
     /// <summary>AA için minimum skor.</summary>
     public static readonly decimal MinScoreAa = 75m;
 
-    /// <summary>AA için minimum R².</summary>
-    public static readonly decimal MinR2Aa = 0.60m;
+    /// <summary>AA için minimum R² (Faz 9 / F.7: 0.65).</summary>
+    public static readonly decimal MinR2Aa = 0.65m;
 
     /// <summary>A için minimum skor (otomatik alımda kullanılmaz; listeleme için).</summary>
     public static readonly decimal MinScoreA = 70m;
@@ -92,8 +92,8 @@ public static class TradingBotConstants
     /// <summary>Yüksek volatilite SL çarpanı.</summary>
     public static readonly decimal K1HighVol = 2.5m;
 
-    /// <summary>TP/SL oranı alt sınırı (k2/k1 ≥ bu değer; beklenen değer lehine).</summary>
-    public static readonly decimal MinRewardRiskRatio = 1.5m;
+    /// <summary>TP/SL oranı alt sınırı (Faz 9 / F.7: 2.0 — k2/k1 ≥ bu değer).</summary>
+    public static readonly decimal MinRewardRiskRatio = 2.0m;
 
     /// <summary>Düşük volatilite TP çarpanı (k2).</summary>
     public static readonly decimal K2LowVol = 2.0m;
@@ -167,6 +167,9 @@ public static class TradingBotConstants
     /// <summary>Kademe dolumunda SL/TP hesaplamak için varsayılan k2.</summary>
     public static readonly decimal LadderFillDefaultK2 = 3.0m;
 
+    /// <summary>FAZ 6 (6.2 Seçenek C): ATR yoksa kademe dolumunda kullanılan fallback — entry fiyatının bu oranı (örn. %2).</summary>
+    public static readonly decimal LadderFillAtrFallbackPercent = 0.02m;
+
     /// <summary>Kademe 2 limit fiyatı: entryPrice - LadderStage2AtrMult*atr; geçersizse entryPrice * LadderStage2FallbackPercent.</summary>
     public static decimal GetLadderStage2Price(decimal entryPrice, decimal atr)
     {
@@ -183,10 +186,10 @@ public static class TradingBotConstants
         return price > 0 ? price : entryPrice * LadderStage3FallbackPercent;
     }
 
-    // ─── Trailing stop ───
+    // ─── Trailing stop (Faz 9 / F.7: 1.5) ───
 
     /// <summary>Trailing stop'un devreye girmesi için minimum kâr % (girişe göre).</summary>
-    public static readonly decimal TrailingActivationPercent = 1.0m;
+    public static readonly decimal TrailingActivationPercent = 1.5m;
 
     /// <summary>Zirveden % aşağı trailing mesafesi.</summary>
     public static readonly decimal TrailingPercentBelowPeak = 1.5m;
@@ -212,6 +215,89 @@ public static class TradingBotConstants
 
     /// <summary>Arka plan risk/kademe kontrolü aralığı (saniye).</summary>
     public const int BackgroundRiskIntervalSec = 20;
+
+    // ─── FAZ 9 — Kar odaklı (F.1, F.4, F.6, F.7) ───
+
+    /// <summary>Maksimum eşzamanlı açık pozisyon; aşılırsa yeni otomatik alım yapılmaz.</summary>
+    public static readonly int MaxOpenPositions = 20;
+
+    /// <summary>Cooling-off: Bu sembolde son X dakikada kapanan işlem varsa otomatik alım yapılmaz.</summary>
+    public static readonly int CoolingOffMinutes = 60;
+
+    /// <summary>Giriş kalitesi: 1h ve 4h skorları en az bu değer (F.1).</summary>
+    public static readonly decimal ScoreMultiTimeframeMin = 65m;
+
+    /// <summary>Hacim onayı: recentVol/avgVol >= bu oran (son 5 mum / 20 mum).</summary>
+    public static readonly decimal VolumeConfirmRatio = 1.2m;
+
+    /// <summary>Z-Score üst sınırı; aşırı tepede alım yapılmaz (ZScore &lt; bu değer).</summary>
+    public static readonly decimal ZScoreMaxForEntry = 2.0m;
+
+    /// <summary>AA için minimum ADX(1h, 14); trend yoksa AA verilmez (F.4).</summary>
+    public static readonly decimal ADXMinForAa = 20m;
+
+    /// <summary>ADX &lt; bu değer ise sadece AAA kabul; AA verilmez (F.4).</summary>
+    public static readonly decimal ADXMinForAaFloor = 15m;
+
+    /// <summary>FAZ 9 (F.1): Hacim onayı — recentVol/avgVol >= VolumeConfirmRatio; avgVol &gt; 0 gerekli.</summary>
+    public static bool PassesVolumeConfirm(decimal recentVol, decimal avgVol)
+    {
+        if (avgVol <= 0) return false;
+        return (recentVol / avgVol) >= VolumeConfirmRatio;
+    }
+
+    /// <summary>FAZ 9 (F.1): Çok zaman dilimi — Score1h ve Score4h >= eşik, slope pozitif.</summary>
+    public static bool PassesMultiTimeframeScore(decimal score1h, decimal score4h, decimal regressionSlope1h)
+    {
+        return score1h >= ScoreMultiTimeframeMin && score4h >= ScoreMultiTimeframeMin && regressionSlope1h > 0;
+    }
+
+    /// <summary>FAZ 9 (F.1): Z-Score giriş filtresi — aşırı tepede alım yapılmaz.</summary>
+    public static bool PassesZScoreForEntry(decimal zScore)
+    {
+        return zScore < ZScoreMaxForEntry;
+    }
+
+    // ─── FAZ 10 — Kar odaklı: Günlük zarar limiti, risk başına nATR (F.2, F.3) ───
+
+    /// <summary>Günlük maksimum kayıp (USDT); bu tutar aşılırsa o gün yeni otomatik alım yapılmaz (F.3).</summary>
+    public static readonly decimal DailyLossLimitUsdt = 500m;
+
+    /// <summary>Günlük zarar limiti alternatifi: bakiyenin bu yüzdesi aşılırsa da alım durdurulur (örn. %5).</summary>
+    public static readonly decimal DailyLossLimitPercentOfBalance = 5m;
+
+    /// <summary>nATR bu eşiği aştığında risk tutarı düşürülür (volatil coinlerde daha az risk — F.3).</summary>
+    public static readonly decimal nATRThresholdForReducedRisk = 5m;
+
+    /// <summary>Yüksek nATR (volatil) coinlerde işlem başına risk (USDT); nATR &gt; eşik iken kullanılır.</summary>
+    public static readonly decimal RiskPerTradeHighVolatilityUsdt = 50m;
+
+    /// <summary>FAZ 10 (F.3): nATR'ye göre işlem başına risk tutarı — yüksek volatilitede 50, normalde 100 USDT. nATR ≤ 0 veya anlamsızsa normal risk kullanılır.</summary>
+    public static decimal GetRiskPerTradeUsdtByNATR(decimal nATR)
+    {
+        if (nATR <= 0 || nATR > 100m) return RiskPerTradeUsdt; // Anormal nATR koruması
+        return nATR > nATRThresholdForReducedRisk ? RiskPerTradeHighVolatilityUsdt : RiskPerTradeUsdt;
+    }
+
+    /// <summary>Günlük toplam zarar (realized + unrealized) limiti aşıldı mı? (F.3). Limit aşımı: toplam zarar &gt; sabit USDT limiti VEYA (bakiye&gt;0 ve toplam zarar &gt; bakiyenin %X'i).</summary>
+    /// <param name="totalDailyLossUsdt">Bugünkü gerçekleşen zarar + açık pozisyonlardaki gerçekleşmemiş zarar (pozitif büyüklük).</param>
+    /// <param name="referenceBalanceUsdt">Bakiye (0 ise yüzde kontrolü yapılmaz).</param>
+    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt = 0)
+    {
+        return IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalanceUsdt, null, null);
+    }
+
+    /// <summary>Günlük zarar limiti kontrolü — config override destekli (FAZ 10 F.3). limitUsdt veya percentOfBalance null ise sabit değer kullanılır.</summary>
+    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt, decimal? limitUsdt, decimal? percentOfBalance)
+    {
+        if (totalDailyLossUsdt <= 0) return false;
+        decimal limit = limitUsdt ?? DailyLossLimitUsdt;
+        decimal pct = percentOfBalance ?? DailyLossLimitPercentOfBalance;
+        if (limit > 0 && totalDailyLossUsdt > limit) return true;
+        if (referenceBalanceUsdt > 0 && pct > 0 && totalDailyLossUsdt > referenceBalanceUsdt * (pct / 100m))
+            return true;
+        return false;
+    }
 
     /// <summary>Arka plan aralığını geçerli sınırlara sıkıştırır.</summary>
     public static int ClampBackgroundIntervalSec(int seconds)

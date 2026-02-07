@@ -152,6 +152,17 @@ public class CoinAnalyzer
                 analysis.IsAboveCloud = analysis.CurrentPrice > Math.Max(ichi1h.senkouA, ichi1h.senkouB);
             else
                 analysis.IsAboveCloud = false;
+
+            // FAZ 9 (F.4): ADX(1h, 14) ve 4h IsAboveCloud — rating ve otomatik alım kriterleri
+            analysis.ADX = TechnicalIndicators.CalculateADX(k1h, 14);
+            if (k4h.Count >= 52)
+            {
+                var ichi4h = TechnicalIndicators.CalculateIchimoku(k4h);
+                decimal close4h = k4h.Last().Close;
+                analysis.IsAboveCloud4h = close4h > Math.Max(ichi4h.senkouA, ichi4h.senkouB);
+            }
+            else
+                analysis.IsAboveCloud4h = false;
             
             // 6.7. SMC & FVG INTEGRATION (ULTRA ADDITION)
             var (smcType, smcPrice, isShift) = TechnicalIndicators.DetectSMC(k1h);
@@ -173,9 +184,9 @@ public class CoinAnalyzer
             // 6.6. INSTITUTIONAL RATING (AAA-C) — sabitler: TradingBotConstants (rapor B.2)
             analysis.InstitutionalRating = CalculateRating(analysis);
 
-            // ─── FAZ 4 — RecommendedQuantity tavanı (rapor B.2 adım 9, C.4): min(cashToRisk/riskPerUnit, MAX_POSITION_SIZE_USDT/CurrentPrice) ───
-            // Sadece geçerli SL/TP varken anlamlı; aksi halde 0 (otomatik alım zaten PassesFilters ile engellenir).
-            decimal cashToRisk = TradingBotConstants.RiskPerTradeUsdt;
+            // ─── FAZ 4 + FAZ 10 (F.3) — RecommendedQuantity: risk başına nATR'ye göre (nATR>5 → 50 USDT volatil, aksi halde 100 USDT); tavan MAX_POSITION_SIZE_USDT/CurrentPrice; anormal nATR korumalı ───
+            decimal cashToRisk = TradingBotConstants.GetRiskPerTradeUsdtByNATR(analysis.nATR);
+            analysis.EffectiveRiskPerTradeUsdt = cashToRisk;
             if (riskPerUnit > 0 && analysis.CurrentPrice > 0 && analysis.StopLoss > 0)
             {
                 decimal qtyFromRisk = cashToRisk / riskPerUnit;
@@ -291,13 +302,15 @@ public class CoinAnalyzer
         return Math.Round(score * 100, 2);
     }
 
-    /// <summary>InstitutionalRating (AAA/AA/A/B/C) — rapor B.2, C.3; sabitler TradingBotConstants.</summary>
+    /// <summary>InstitutionalRating (AAA/AA/A/B/C) — rapor B.2, C.3; Faz 9 (F.4): AA için ADX≥20 ve 4h bulut üstü; ADX&lt;15 ise sadece AAA.</summary>
     private string CalculateRating(CoinAnalysis a)
     {
         bool smcConfirmed = a.AuditLog?.Contains("BOS_BULLISH") == true;
-        
+        decimal adx = a.ADX;
+
         if (a.Score >= TradingBotConstants.MinScoreAaa && a.R2 >= TradingBotConstants.MinR2Aaa && a.ExpectedValue > 0 && a.IsAboveCloud && smcConfirmed) return "AAA";
-        if (a.Score >= TradingBotConstants.MinScoreAa && a.R2 >= TradingBotConstants.MinR2Aa && a.ExpectedValue > 0) return "AA";
+        // AA: Faz 9 — ADX >= 20 ve 4h bulut üstü; ADX < 15 ise AA verilmez
+        if (adx >= TradingBotConstants.ADXMinForAa && a.IsAboveCloud4h && a.Score >= TradingBotConstants.MinScoreAa && a.R2 >= TradingBotConstants.MinR2Aa && a.ExpectedValue > 0) return "AA";
         if (a.Score >= TradingBotConstants.MinScoreA && a.R2 >= TradingBotConstants.MinR2A && a.ExpectedValue > 0) return "A";
         if (a.Score >= TradingBotConstants.MinScoreB) return "B";
         return "C";
@@ -312,10 +325,13 @@ public class CoinAnalyzer
         if (a.ZScore < -1.5m) { reasons.Add("İstatistiksel Dip Onayı"); audit.Add($"Z-Score ({a.ZScore:F2}) < -1.5: Mean-reversion olasılığı yüksek."); }
         if (r2 > 0.8m) { reasons.Add("Lineer Trend Güveni"); audit.Add($"R2 ({r2:F2}) > 0.8: Trend matematiksel olarak pürüzsüz."); }
 
-        // 2. Hacim ve Balina Gerekçeleri
-        var recentVol = klines.TakeLast(3).Average(k => k.Volume);
-        var avgVol = klines.Average(k => k.Volume);
+        // 2. Hacim ve Balina Gerekçeleri (FAZ 9 F.1: hacim onayı son 5/20 mum; en az 20 mum gerekli)
+        decimal recentVol = klines.Count >= 5 ? klines.TakeLast(5).Average(k => k.Volume) : 0;
+        decimal avgVol = klines.Count >= 20 ? klines.TakeLast(20).Average(k => k.Volume) : 0;
         decimal rvol = avgVol > 0 ? recentVol / avgVol : 0;
+        bool volumeConfirmed = klines.Count >= 20 && TradingBotConstants.PassesVolumeConfirm(recentVol, avgVol);
+        bool multiTimeframeOk = TradingBotConstants.PassesMultiTimeframeScore(a.Score1h, a.Score4h, a.RegressionSlope);
+        bool zScoreOk = TradingBotConstants.PassesZScoreForEntry(a.ZScore);
         if (rvol > 1.8m) { reasons.Add("Kurumsal Hacim Girişi"); audit.Add($"RVOL ({rvol:F2}) > 1.8: Anormal hacim artışı tespit edildi."); }
         // On-Chain Balina: WhaleTransfers placeholder kaldırıldı (rapor C.5); gerçek veri gelene kadar rationale'da kullanılmıyor
 
@@ -358,15 +374,23 @@ public class CoinAnalyzer
                 ev = a.ExpectedValue,
                 kelly = a.KellyFraction,
                 divScore = a.DivergenceScore,
-                dw = a.DurbinWatson
+                dw = a.DurbinWatson,
+                adx = a.ADX,
+                isAboveCloud4h = a.IsAboveCloud4h,
+                volumeConfirmed = volumeConfirmed,
+                multiTimeframeOk = multiTimeframeOk,
+                zScoreOk = zScoreOk,
+                riskPerTradeUsdt = a.EffectiveRiskPerTradeUsdt,
+                nATR = a.nATR
             },
             evidence = audit,
             timestamp = DateTime.UtcNow
         });
         
-        // PassesFilters = otomatik alım kriteri ile aynı (rapor B.2 adım 7, C.1); SL/TP geçersizse alım yok (B.2 adım 4)
+        // PassesFilters = otomatik alım kriteri (B.2 adım 7); FAZ 9: giriş kalitesi (hacim, çok zaman dilimi, Z-Score)
         a.PassesFilters = (a.InstitutionalRating == "AA" || a.InstitutionalRating == "AAA") && a.ExpectedValue > 0 && a.R2 >= TradingBotConstants.PassesFiltersMinR2
-            && a.StopLoss > 0 && a.TakeProfit > 0;
+            && a.StopLoss > 0 && a.TakeProfit > 0
+            && zScoreOk && volumeConfirmed && multiTimeframeOk;
     }
 
     private decimal CalculateDivergenceScore(List<Kline> klines)

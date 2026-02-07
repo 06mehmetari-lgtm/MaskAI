@@ -26,14 +26,15 @@ public class PositionService
     }
 
     /// <summary>
-    /// Yeni pozisyon aç (Rationale ve SL/TP ile). triggerSource: MANUAL | BOT_DISCOVERED
+    /// Yeni pozisyon aç (Rationale ve SL/TP ile). triggerSource: MANUAL | BOT_DISCOVERED | LADDER_FILL. FAZ 6: atrAtOpen kademe dolumunda SL/TP için saklanır.
     /// </summary>
-    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp, string triggerSource = "MANUAL")
+    public Position OpenPosition(string userId, string symbol, decimal quantity, decimal entryPrice, string rationale, decimal sl, decimal tp, string triggerSource = "MANUAL", decimal atrAtOpen = 0)
     {
         // FAZ 5 (rapor B.4): Açılışta StopLoss = InitialStopLoss; trailing ileride bu değerin altına inmez. Fiyatlar borsa hassasiyetinde.
         decimal entryRounded = Math.Round(entryPrice, TradingBotConstants.PriceDecimalPlaces);
         decimal slRounded = sl > 0 ? Math.Round(sl, TradingBotConstants.PriceDecimalPlaces) : sl;
         decimal tpRounded = tp > 0 ? Math.Round(tp, TradingBotConstants.PriceDecimalPlaces) : tp;
+        decimal atrRounded = atrAtOpen > 0 ? Math.Round(atrAtOpen, TradingBotConstants.PriceDecimalPlaces) : 0;
         var position = new Position
         {
             Id = _nextId++,
@@ -51,7 +52,8 @@ public class PositionService
             LastPeakPrice = entryRounded,
             TrailingStopEnabled = true,
             Status = PositionStatus.OPEN,
-            TriggerSource = triggerSource ?? "MANUAL"
+            TriggerSource = triggerSource ?? "MANUAL",
+            ATRAtOpen = atrRounded
         };
 
         _positions[position.Id] = position;
@@ -208,5 +210,17 @@ public class PositionService
     public decimal GetTotalUnrealizedPnL(string userId)
     {
         return GetOpenPositions(userId).Sum(p => p.UnrealizedPnL);
+    }
+
+    /// <summary>
+    /// FAZ 10 (F.3): Açık pozisyonlardaki gerçekleşmemiş zararın toplam büyüklüğü (USDT, pozitif). Sadece UnrealizedPnL &lt; 0 olanlar dahil.
+    /// Günlük zarar limiti hesabında kullanılır; fiyatlar güncel olmalı (UpdateAllPositionPricesAsync sonrası çağrılmalı).
+    /// </summary>
+    public decimal GetTotalUnrealizedLossMagnitude(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return 0;
+        return GetOpenPositions(userId)
+            .Where(p => p.UnrealizedPnL < 0)
+            .Sum(p => -p.UnrealizedPnL);
     }
 }
