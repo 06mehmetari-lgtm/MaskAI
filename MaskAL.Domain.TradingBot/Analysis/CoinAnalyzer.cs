@@ -91,6 +91,7 @@ public class CoinAnalyzer
             analysis.InstitutionalRating = CalculateRating(analysis, smcType);
             ApplyRecommendedQuantity(analysis);
             ApplyExecutionType(analysis, depth);
+            ApplyDepthMetrics(analysis, depth);
             rawScore = ApplyRegimeAndPenalties(rawScore, regime, volatilityPenalty, liquidityPenalty, isPump, isDump);
             analysis.Score = Math.Round(Math.Clamp(rawScore, 0m, 100m), 2);
             analysis.RegimeType = regime;
@@ -415,6 +416,26 @@ public class CoinAnalyzer
         }
         else
             analysis.SuggestedEntryType = "Market";
+    }
+
+    /// <summary>Plan 3.2: Derinlik metrikleri — spread bps, pressure, depth USDT (0.5%).</summary>
+    private static void ApplyDepthMetrics(CoinAnalysis analysis, OrderBook depth)
+    {
+        if (depth == null || !depth.Bids.Any() || !depth.Asks.Any()) return;
+        decimal bestBid = depth.Bids.First().Price;
+        decimal bestAsk = depth.Asks.First().Price;
+        decimal mid = (bestBid + bestAsk) / 2;
+        if (mid <= 0) return;
+        analysis.SpreadBps = Math.Round((bestAsk - bestBid) / mid * 10000m, 2);
+        decimal bidVol = depth.Bids.Sum(b => b.Quantity);
+        decimal askVol = depth.Asks.Sum(a => a.Quantity);
+        decimal totalVol = bidVol + askVol;
+        analysis.OrderBookPressure = totalVol > 0 ? Math.Round((bidVol - askVol) / totalVol, 4) : 0;
+        decimal low = mid * 0.995m;
+        decimal high = mid * 1.005m;
+        decimal depthUsdt = depth.Bids.Where(b => b.Price >= low).Sum(b => b.Price * b.Quantity)
+            + depth.Asks.Where(a => a.Price <= high).Sum(a => a.Price * a.Quantity);
+        analysis.DepthUsdt05Pct = Math.Round(depthUsdt, 2);
     }
 
     private static void ApplyTrailingAndLadder(CoinAnalysis analysis, decimal atr)

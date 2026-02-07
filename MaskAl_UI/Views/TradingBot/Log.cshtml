@@ -1,0 +1,319 @@
+@{
+    ViewData["Title"] = "Alım / Satım Log";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+@section Styles {
+<style>
+    :root {
+        --deep-night: #05070a;
+        --card-bg: #0d1117;
+        --accent-green: #00ff9d;
+        --accent-red: #ff4d4d;
+        --accent-amber: #f59e0b;
+        --accent-blue: #3b82f6;
+        --text-main: #f0f6fc;
+        --text-muted: #8b949e;
+        --border-color: #30363d;
+    }
+    body { background: var(--deep-night); font-family: 'Inter', -apple-system, sans-serif; color: var(--text-main); }
+    .log-page { padding: 1.5rem 0; }
+    .log-card {
+        border-radius: 12px;
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        overflow: hidden;
+    }
+    .log-table { font-size: 0.8rem; color: var(--text-main); }
+    .log-table thead th {
+        border-bottom: 2px solid var(--border-color);
+        color: #fff !important;
+        text-transform: uppercase;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 10px 8px;
+        white-space: nowrap;
+    }
+    .log-table td {
+        vertical-align: middle;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+        padding: 8px;
+    }
+    .log-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+    .event-badge {
+        font-size: 0.65rem;
+        font-weight: 700;
+        padding: 3px 6px;
+        border-radius: 4px;
+        white-space: nowrap;
+    }
+    .event-ALIM { background: rgba(0,255,157,0.2); color: var(--accent-green); }
+    .event-ALIM_ATLANDI { background: rgba(139,148,158,0.3); color: var(--text-muted); }
+    .event-SATIM { background: rgba(245,158,11,0.25); color: var(--accent-amber); }
+    .event-KISMI_SATIM { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .event-KADEME_DOLUMU { background: rgba(59,130,246,0.25); color: var(--accent-blue); }
+    .event-KADEME_LIMIT_GUNCELLEME { background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .event-SL_TETIKLENDI { background: rgba(255,77,77,0.25); color: var(--accent-red); }
+    .event-TP_TETIKLENDI { background: rgba(0,255,157,0.2); color: var(--accent-green); }
+    .event-TP1_KISMI_TETIKLENDI { background: rgba(0,255,157,0.15); color: #6ee7b7; }
+    .event-TRAILING_GUNCELLEME { background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .event-SL_TP_ILK_ATAMA,
+    .event-SL_TP_TARAMA_GUNCELLEME,
+    .event-KADEME_SL_TP_YENIDEN,
+    .event-TRADE_MEMORY_SNAPSHOT { background: rgba(139,148,158,0.2); color: var(--text-muted); }
+    .detail-toggle { cursor: pointer; color: var(--accent-blue); font-size: 0.75rem; }
+    .detail-json { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; background: #0a0d12; padding: 8px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto; }
+    .reason-cell { max-width: 220px; white-space: normal; word-break: break-word; }
+    .calc-cell { max-width: 180px; white-space: normal; font-size: 0.72rem; color: var(--text-muted); }
+    .old-new-cell { white-space: nowrap; }
+    .filter-row { padding: 1rem; border-bottom: 1px solid var(--border-color); }
+    .pagination-wrap { padding: 0.75rem 1rem; border-top: 1px solid var(--border-color); }
+</style>
+}
+<div class="log-page">
+    <div class="container-fluid">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h4 class="mb-0 fw-bold text-white"><i class="fas fa-clipboard-list me-2 text-info"></i>Alım / Satım Log</h4>
+            <a asp-controller="TradingBot" asp-action="Portfolio" class="btn btn-sm btn-outline-light"><i class="fas fa-wallet me-1"></i>Portföy</a>
+        </div>
+        <p class="text-muted small mb-3">Tüm alım, satım, kademe dolumu, SL/TP ve trailing değişimleri ile alım atlama sebepleri burada listelenir. Filtreleyip detayları inceleyebilirsiniz.</p>
+
+        <div class="log-card">
+            <div class="filter-row">
+                <div class="row g-2 align-items-end">
+                    <div class="col-auto">
+                        <label class="form-label small text-muted mb-0">Başlangıç</label>
+                        <input type="datetime-local" id="filterFrom" class="form-control form-control-sm" style="max-width:180px;" />
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small text-muted mb-0">Bitiş</label>
+                        <input type="datetime-local" id="filterTo" class="form-control form-control-sm" style="max-width:180px;" />
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small text-muted mb-0">Olay tipi</label>
+                        <select id="filterEventType" class="form-select form-select-sm" style="max-width:200px;">
+                            <option value="">Tümü</option>
+                            <option value="ALIM">Alım</option>
+                            <option value="ALIM_ATLANDI">Alım atlandı</option>
+                            <option value="SATIM">Satım</option>
+                            <option value="KISMI_SATIM">Kısmi satım</option>
+                            <option value="KADEME_DOLUMU">Kademe dolumu</option>
+                            <option value="KADEME_LIMIT_GUNCELLEME">Kademe limit güncelleme</option>
+                            <option value="SL_TP_ILK_ATAMA">SL/TP ilk atama</option>
+                            <option value="SL_TP_TARAMA_GUNCELLEME">SL/TP tarama güncelleme</option>
+                            <option value="SL_TETIKLENDI">SL tetiklendi</option>
+                            <option value="TP_TETIKLENDI">TP tetiklendi</option>
+                            <option value="TP1_KISMI_TETIKLENDI">TP1 kısmi tetiklendi</option>
+                            <option value="KADEME_SL_TP_YENIDEN">Kademe SL/TP yeniden</option>
+                            <option value="TRAILING_GUNCELLEME">Trailing güncelleme</option>
+                            <option value="TRADE_MEMORY_SNAPSHOT">Trade Memory snapshot</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small text-muted mb-0">Sembol</label>
+                        <input type="text" id="filterSymbol" class="form-control form-control-sm" placeholder="örn. BTCUSDT" style="max-width:120px;" />
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-sm btn-success" id="btnApplyFilter"><i class="fas fa-filter me-1"></i>Uygula</button>
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetFilter">Sıfırla</button>
+                    </div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table log-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Olay</th>
+                            <th>Sembol</th>
+                            <th>Başlık</th>
+                            <th>Neden</th>
+                            <th>Hesaplama</th>
+                            <th>Eski → Yeni</th>
+                            <th>Detay</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logBody">
+                        <tr><td colspan="8" class="text-center text-muted py-4">Yükleniyor…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination-wrap d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted" id="paginationInfo">0 kayıt</span>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light" id="btnPrev" disabled>Önceki</button>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="btnNext" disabled>Sonraki</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function() {
+    var userId = 'demo_user';
+    var pageSize = 50;
+    var currentSkip = 0;
+    var totalCount = 0;
+    var filterFrom = null;
+    var filterTo = null;
+    var filterEventType = '';
+    var filterSymbol = '';
+
+    function formatDate(utcStr) {
+        if (!utcStr) return '—';
+        var d = new Date(utcStr);
+        return d.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' });
+    }
+
+    function eventClass(eventType) {
+        if (!eventType) return '';
+        return 'event-' + (eventType + '').toUpperCase().replace(/\s/g, '_');
+    }
+
+    function eventLabel(eventType) {
+        var labels = {
+            'ALIM': 'Alım',
+            'ALIM_ATLANDI': 'Alım atlandı',
+            'SATIM': 'Satım',
+            'KISMI_SATIM': 'Kısmi satım',
+            'KADEME_DOLUMU': 'Kademe dolumu',
+            'KADEME_LIMIT_GUNCELLEME': 'Kademe limit',
+            'SL_TP_ILK_ATAMA': 'SL/TP ilk',
+            'SL_TP_TARAMA_GUNCELLEME': 'SL/TP tarama',
+            'SL_TETIKLENDI': 'SL tetik',
+            'TP_TETIKLENDI': 'TP tetik',
+            'TP1_KISMI_TETIKLENDI': 'TP1 kısmi',
+            'KADEME_SL_TP_YENIDEN': 'Kademe SL/TP',
+            'TRAILING_GUNCELLEME': 'Trailing',
+            'TRADE_MEMORY_SNAPSHOT': 'Snapshot'
+        };
+        return labels[eventType] || eventType;
+    }
+
+    function buildQuery() {
+        var q = '?userId=' + encodeURIComponent(userId) + '&skip=' + currentSkip + '&take=' + pageSize;
+        if (filterFrom) q += '&fromUtc=' + encodeURIComponent(filterFrom);
+        if (filterTo) q += '&toUtc=' + encodeURIComponent(filterTo);
+        if (filterEventType) q += '&eventType=' + encodeURIComponent(filterEventType);
+        if (filterSymbol) q += '&symbol=' + encodeURIComponent(filterSymbol);
+        return q;
+    }
+
+    function renderRow(e) {
+        var detailHtml = '';
+        if (e.detailJson) {
+            var id = 'detail-' + e.id;
+            try {
+                var parsed = JSON.parse(e.detailJson);
+                var pretty = JSON.stringify(parsed, null, 2);
+                detailHtml = '<a class="detail-toggle" data-bs-toggle="collapse" href="#' + id + '" role="button">Göster</a>' +
+                    '<div class="collapse mt-1" id="' + id + '"><div class="detail-json">' + escapeHtml(pretty) + '</div></div>';
+            } catch (err) {
+                detailHtml = '<span class="text-muted small">' + escapeHtml((e.detailJson || '').substring(0, 80)) + '</span>';
+            }
+        } else {
+            detailHtml = '<span class="text-muted">—</span>';
+        }
+        var oldNew = '';
+        if (e.oldValueLabel || e.newValueLabel)
+            oldNew = (e.oldValueLabel || '—') + ' → ' + (e.newValueLabel || '—');
+        else if (e.oldValue != null || e.newValue != null)
+            oldNew = (e.oldValue != null ? e.oldValue : '—') + ' → ' + (e.newValue != null ? e.newValue : '—');
+        else
+            oldNew = '—';
+        return '<tr>' +
+            '<td class="text-nowrap">' + formatDate(e.timestampUtc) + '</td>' +
+            '<td><span class="event-badge ' + eventClass(e.eventType) + '">' + eventLabel(e.eventType) + '</span></td>' +
+            '<td>' + (e.symbol || '—') + '</td>' +
+            '<td>' + escapeHtml(e.title || '') + '</td>' +
+            '<td class="reason-cell">' + escapeHtml(e.reason || '') + '</td>' +
+            '<td class="calc-cell">' + escapeHtml((e.calculationSummary || '').substring(0, 120)) + ((e.calculationSummary || '').length > 120 ? '…' : '') + '</td>' +
+            '<td class="old-new-cell small">' + escapeHtml(oldNew) + '</td>' +
+            '<td>' + detailHtml + '</td>' +
+            '</tr>';
+    }
+
+    function escapeHtml(s) {
+        if (!s) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    function loadLog() {
+        var tbody = document.getElementById('logBody');
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">Yükleniyor…</td></tr>';
+        var url = '/TradingBot/GetLogEntries' + buildQuery();
+        fetch(url)
+            .then(function(r) {
+                return r.json().then(function(data) {
+                    if (!r.ok) {
+                        var msg = (data && data.error) ? data.error : ('HTTP ' + r.status);
+                        throw new Error(msg);
+                    }
+                    return data;
+                });
+            })
+            .then(function(data) {
+                if (!data || data.success === false) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">Sunucu hatası: ' + escapeHtml((data && data.error) ? data.error : 'Bilinmeyen') + '</td></tr>';
+                    totalCount = 0;
+                } else if (!data.entries || data.entries.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Filtreye uyan kayıt yok. Filtreleri kaldırıp tekrar deneyin veya işlem yapıldıkça log burada görünecek.</td></tr>';
+                    totalCount = data.total || 0;
+                } else {
+                    tbody.innerHTML = data.entries.map(renderRow).join('');
+                    totalCount = data.total || 0;
+                }
+                document.getElementById('paginationInfo').textContent = (totalCount || 0) + ' kayıt (gösterilen: ' + (data.entries ? data.entries.length : 0) + ')';
+                document.getElementById('btnPrev').disabled = currentSkip === 0;
+                document.getElementById('btnNext').disabled = currentSkip + pageSize >= totalCount;
+            })
+            .catch(function(err) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">Yüklenemedi: ' + escapeHtml(err && err.message ? err.message : 'Ağ hatası') + '</td></tr>';
+                document.getElementById('paginationInfo').textContent = '0 kayıt';
+                document.getElementById('btnPrev').disabled = true;
+                document.getElementById('btnNext').disabled = true;
+            });
+    }
+
+    document.getElementById('btnApplyFilter').addEventListener('click', function() {
+        var fromEl = document.getElementById('filterFrom');
+        var toEl = document.getElementById('filterTo');
+        try {
+            filterFrom = fromEl.value ? new Date(fromEl.value).toISOString() : null;
+            filterTo = toEl.value ? new Date(toEl.value).toISOString() : null;
+        } catch (dErr) {
+            filterFrom = filterTo = null;
+        }
+        filterEventType = (document.getElementById('filterEventType').value || '').trim();
+        filterSymbol = (document.getElementById('filterSymbol').value || '').trim();
+        currentSkip = 0;
+        loadLog();
+    });
+    document.getElementById('btnResetFilter').addEventListener('click', function() {
+        document.getElementById('filterFrom').value = '';
+        document.getElementById('filterTo').value = '';
+        document.getElementById('filterEventType').value = '';
+        document.getElementById('filterSymbol').value = '';
+        filterFrom = filterTo = null;
+        filterEventType = filterSymbol = '';
+        currentSkip = 0;
+        loadLog();
+    });
+    document.getElementById('btnPrev').addEventListener('click', function() {
+        if (currentSkip > 0) { currentSkip = Math.max(0, currentSkip - pageSize); loadLog(); }
+    });
+    document.getElementById('btnNext').addEventListener('click', function() {
+        if (currentSkip + pageSize < totalCount) { currentSkip += pageSize; loadLog(); }
+    });
+
+    loadLog();
+})();
+</script>
+}

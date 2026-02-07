@@ -881,10 +881,10 @@
                         if (loadingPercent) loadingPercent.textContent = Math.round(pct) + '%';
                     }, 180);
                 }
-
-                fetch('/TradingBot/AutoTrade', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+            
+            fetch('/TradingBot/AutoTrade', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
                 })
                 .then(function(res) { return res.json(); })
@@ -899,7 +899,7 @@
                             if (data.success) showScannerAlert('İşlem tamamlandı', symbol + ' için kademeli alım başlatıldı.');
                             else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
                         }, 1200);
-                    } else {
+                } else {
                         if (data.success) {
                             showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı. Portfolio sayfasına yönlendiriliyorsunuz…');
                             setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 2500);

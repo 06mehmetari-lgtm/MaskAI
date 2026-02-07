@@ -1,10 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.SignalR;
 using MaskAL.Domain.TradingBot;
 using MaskAL.Domain.TradingBot.Interfaces;
 using MaskAL.Domain.TradingBot.Analysis;
 using MaskAL.Domain.TradingBot.Services;
 using MaskAL.Domain.TradingBot.Models;
+using MaskAL.CloudPlatform.Infrastructure.Messaging;
 using MaskAl_UI.Options;
 using MaskAl_UI.Services;
 
@@ -22,9 +25,12 @@ public class TradingBotController : Controller
     private readonly PositionService _positionService;
     private readonly OrderExecutor _orderExecutor;
     private readonly TradeHistoryService _tradeHistory;
+    private readonly TradingLogService _tradingLog;
     private readonly MarketCache _marketCache;
     private readonly TestCoinService _testCoinService;
     private readonly IOptions<TradingBotOptions> _options;
+    private readonly IServiceProvider _serviceProvider;
+    private readonly IHubContext<TradingHub> _hubContext;
     private readonly ILogger<TradingBotController> _logger;
 
     public TradingBotController(
@@ -34,9 +40,12 @@ public class TradingBotController : Controller
         PositionService positionService,
         OrderExecutor orderExecutor,
         TradeHistoryService tradeHistory,
+        TradingLogService tradingLog,
         MarketCache marketCache,
         TestCoinService testCoinService,
         IOptions<TradingBotOptions> options,
+        IServiceProvider serviceProvider,
+        IHubContext<TradingHub> hubContext,
         ILogger<TradingBotController> logger)
     {
         _binanceClient = binanceClient;
@@ -45,9 +54,12 @@ public class TradingBotController : Controller
         _positionService = positionService;
         _orderExecutor = orderExecutor;
         _tradeHistory = tradeHistory;
+        _tradingLog = tradingLog;
         _marketCache = marketCache;
         _testCoinService = testCoinService;
         _options = options;
+        _serviceProvider = serviceProvider;
+        _hubContext = hubContext;
         _logger = logger;
     }
 
@@ -67,6 +79,9 @@ public class TradingBotController : Controller
 
     /// <summary>LivePrices view.</summary>
     public IActionResult LivePrices() => View();
+
+    /// <summary>Alım/satım ve kademe log sayfası.</summary>
+    public IActionResult Log() => View();
 
     #endregion
 
@@ -158,6 +173,17 @@ public class TradingBotController : Controller
                 {
                     SafeLog(LogLevel.Error, ex, "GetPortfolio: Failed to close position {Id} on {Trigger}", pos.Id, trigger);
                 }
+            }, (pos, qtyToSell, price) =>
+            {
+                SafeLog(LogLevel.Information, "GetPortfolio: Position {Id} {Symbol} TP1 partial sell {Qty} @ {Price}.", pos.Id, pos.Symbol, qtyToSell, price);
+                try
+                {
+                    _orderExecutor.ExecutePartialSellAsync(userId, pos.Symbol, qtyToSell, price, "TP1_PARTIAL").GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Error, ex, "GetPortfolio: TP1 partial sell failed for {Id} {Symbol}", pos.Id, pos.Symbol);
+                }
             }).ConfigureAwait(false);
             }
 
@@ -167,6 +193,28 @@ public class TradingBotController : Controller
 
             var positionValue = _positionService.GetTotalPositionValue(userId);
             _walletService.UpdateTotalValue(userId, positionValue);
+
+            var opts = _options.Value;
+            int openPositionCount = positions.Count;
+            int maxOpenPositions = opts.MaxOpenPositions > 0 ? opts.MaxOpenPositions : 20;
+            decimal todayRealizedLossMagnitude = _tradeHistory.GetTodayRealizedLossMagnitude(userId);
+            decimal unrealizedLossOpenPositionsUsdt = positions
+                .Where(p => p.CurrentValue < p.InvestedAmount)
+                .Sum(p => p.InvestedAmount - p.CurrentValue);
+            decimal totalLossSoFar = todayRealizedLossMagnitude + unrealizedLossOpenPositionsUsdt;
+            decimal limitUsdt = opts.DailyLossLimitUsdt > 0 ? opts.DailyLossLimitUsdt : 500m;
+            decimal limitPct = opts.DailyLossLimitPercentOfBalance > 0 ? opts.DailyLossLimitPercentOfBalance : 5m;
+            decimal referenceBalance = wallet.TotalValue > 0 ? wallet.TotalValue : wallet.InitialBalance;
+            bool isDailyLossLimitExceeded = TradingBotConstants.IsDailyLossLimitExceeded(totalLossSoFar, referenceBalance, limitUsdt, limitPct);
+            decimal remainingByUsdt = limitUsdt - totalLossSoFar;
+            decimal remainingByPct = (referenceBalance * (limitPct / 100m)) - totalLossSoFar;
+            decimal remainingLossBudgetUsdt = Math.Max(0, Math.Min(remainingByUsdt, remainingByPct));
+            decimal riskPerTradeUsdt = opts.RiskPerTradeUsdt > 0 ? opts.RiskPerTradeUsdt : 100m;
+            int estimatedRemainingTrades = riskPerTradeUsdt > 0 ? (int)Math.Max(0, Math.Floor(remainingLossBudgetUsdt / riskPerTradeUsdt)) : 0;
+            decimal peakVal = wallet.PeakTotalValue > 0 ? wallet.PeakTotalValue : Math.Max(wallet.TotalValue, wallet.InitialBalance);
+            decimal currentDrawdownPercent = peakVal > 0 ? ((peakVal - wallet.TotalValue) / peakVal) * 100 : 0;
+            decimal maxDrawdownAllowedPercent = opts.MaxDrawdownPct > 0 ? opts.MaxDrawdownPct : 15m;
+            bool isDrawdownLimitExceeded = currentDrawdownPercent >= maxDrawdownAllowedPercent;
 
             return Json(new
             {
@@ -197,6 +245,7 @@ public class TradingBotController : Controller
                     rationale = p.Rationale,
                     sl = p.StopLoss,
                     tp = p.TakeProfit,
+                    initialStopLoss = p.InitialStopLoss,
                     r2 = p.R2,
                     triggerSource = p.TriggerSource ?? "MANUAL",
                     trailingStopEnabled = p.TrailingStopEnabled,
@@ -211,7 +260,19 @@ public class TradingBotController : Controller
                     plannedEntryPrice3 = p.PlannedEntryPrice3,
                     trailingActivationPercent = p.TrailingActivationPercent,
                     trailingStepPercent = p.TrailingStepPercent,
-                    lastTrailingUpdateAt = p.LastTrailingUpdateAt
+                    lastTrailingUpdateAt = p.LastTrailingUpdateAt,
+                    snapshotTakenAt = p.SnapshotTakenAt,
+                    initialTakeProfitPrice = p.InitialTakeProfitPrice,
+                    snapshotTP2 = p.SnapshotTP2,
+                    snapshotTP3 = p.SnapshotTP3,
+                    snapshotRating = p.SnapshotRating,
+                    stopLossReason = p.StopLossReason,
+                    snapshotHasBOS = p.SnapshotHasBOS,
+                    snapshotHasCHoCH = p.SnapshotHasCHoCH,
+                    snapshotHasFVG = p.SnapshotHasFVG,
+                    snapshotTrendDirection = p.SnapshotTrendDirection,
+                    partialSellAtTP1Percent = p.PartialSellAtTP1Percent,
+                    tp1PartialSoldAt = p.TP1PartialSoldAt
                 }),
                 orders = _orderExecutor.GetOrders(userId).Select(o => new
                 {
@@ -224,7 +285,9 @@ public class TradingBotController : Controller
                     status = o.Status.ToString(),
                     rationale = o.Rationale,
                     isLadder = o.IsLadderOrder,
-                    stage = o.LadderStage
+                    stage = o.LadderStage,
+                    executedAt = o.ExecutedAt,
+                    createdAt = o.CreatedAt
                 }),
                 recentTrades = recentTrades.Select(t => new
                 {
@@ -259,6 +322,22 @@ public class TradingBotController : Controller
                     currentLossStreak = stats.CurrentLossStreak,
                     maxWinStreak = stats.MaxWinStreak,
                     maxLossStreak = stats.MaxLossStreak
+                },
+                riskSummary = new
+                {
+                    openPositionCount,
+                    maxOpenPositions,
+                    canOpenNewPosition = openPositionCount < maxOpenPositions,
+                    todayRealizedLossUsdt = -todayRealizedLossMagnitude,
+                    unrealizedLossOpenPositionsUsdt,
+                    dailyLossLimitUsdt = limitUsdt,
+                    dailyLossLimitPercentOfBalance = limitPct,
+                    isDailyLossLimitExceeded,
+                    remainingLossBudgetUsdt,
+                    estimatedRemainingTrades,
+                    currentDrawdownPercent = Math.Round(currentDrawdownPercent, 2),
+                    maxDrawdownAllowedPercent,
+                    isDrawdownLimitExceeded
                 }
             });
         }
@@ -268,6 +347,66 @@ public class TradingBotController : Controller
             return Json(new { success = false, error = ex.Message, timestamp = timestamp });
         }
     }
+
+    #region Log (Alım/Satım/Kademe takip)
+
+    /// <summary>Log sayfası için filtreli ve sayfalanmış kayıtlar.</summary>
+    [HttpGet]
+    public IActionResult GetLogEntries(
+        [FromQuery] string userId = "demo_user",
+        [FromQuery] string? fromUtc = null,
+        [FromQuery] string? toUtc = null,
+        [FromQuery] string? eventType = null,
+        [FromQuery] string? symbol = null,
+        [FromQuery] int skip = 0,
+        [FromQuery] int take = 100)
+    {
+        take = Math.Clamp(take, 1, 500);
+        DateTime? from = null;
+        DateTime? to = null;
+        if (!string.IsNullOrWhiteSpace(fromUtc) && DateTime.TryParse(fromUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var f))
+            from = f;
+        if (!string.IsNullOrWhiteSpace(toUtc) && DateTime.TryParse(toUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var t))
+            to = t;
+        var entries = _tradingLog.GetEntries(userId, from, to, eventType, symbol, skip, take);
+        var total = _tradingLog.GetCount(userId, from, to, eventType, symbol);
+        return Json(new
+        {
+            success = true,
+            entries = entries.Select(e => new
+            {
+                e.Id,
+                timestampUtc = e.TimestampUtc,
+                e.UserId,
+                e.EventType,
+                e.Symbol,
+                e.Title,
+                e.Reason,
+                e.CalculationSummary,
+                e.DetailJson,
+                e.Side,
+                e.Quantity,
+                e.Price,
+                e.Price2,
+                e.Price3,
+                e.OldValue,
+                e.NewValue,
+                e.OldValueLabel,
+                e.NewValueLabel,
+                e.Rating,
+                e.Score,
+                e.PositionId,
+                e.OrderId,
+                e.CloseReason,
+                e.Extra
+            }),
+            total,
+            skip,
+            take
+        });
+    }
+
+    #endregion
 
     /// <summary>API: Cüzdan oluştur.</summary>
     [HttpPost]
@@ -457,6 +596,139 @@ public class TradingBotController : Controller
         }
     }
 
+    /// <summary>API: Portfolio taraması başlat – sadece açık pozisyon + bekleyen emirdeki semboller taranır; SL/TP canlı güncellenir.</summary>
+    [HttpPost]
+    public IActionResult StartPortfolioScan([FromBody] PortfolioScanRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        var userId = request?.UserId?.Trim() ?? "demo_user";
+        if (string.IsNullOrEmpty(userId)) userId = "demo_user";
+
+        var positions = _positionService.GetOpenPositions(userId);
+        var orders = _orderExecutor.GetOrders(userId).Where(o => o.Status == OrderStatus.PENDING).ToList();
+        var symbols = positions.Select(p => p.Symbol)
+            .Concat(orders.Select(o => o.Symbol))
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s!.Trim().ToUpperInvariant())
+            .Distinct()
+            .ToList();
+
+        if (symbols.Count == 0)
+        {
+            return Json(new { success = true, message = "No symbols to scan.", timestamp, symbolsScanned = 0 });
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var scope = _serviceProvider.CreateScope();
+                var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
+                var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
+                var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
+                var hub = scope.ServiceProvider.GetRequiredService<IHubContext<TradingHub>>();
+                var logger = scope.ServiceProvider.GetRequiredService<ILogger<TradingBotController>>();
+                await RunPortfolioScanAsync(scanner, orderExecutor, positionService, hub, logger, userId, symbols).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                SafeLog(LogLevel.Error, ex, "Portfolio scan background task failed.");
+            }
+        });
+
+        return Json(new { success = true, message = "Portfolio scan started.", timestamp, symbolsToScan = symbols.Count });
+    }
+
+    private static async Task RunPortfolioScanAsync(MarketScanner scanner, OrderExecutor orderExecutor, PositionService positionService, IHubContext<TradingHub> hub, ILogger<TradingBotController> logger, string userId, List<string> symbols)
+    {
+        int scanned = 0;
+        int total = symbols.Count;
+        scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
+        {
+            try
+            {
+                if (symbol == "__TOTAL__") return;
+                scanned++;
+                await hub.Clients.All.SendAsync("ReceivePortfolioScanProgress", new
+                {
+                    symbol,
+                    isApproved,
+                    zScore,
+                    regSlope,
+                    time = DateTime.Now.ToString("HH:mm:ss.fff"),
+                    scanned,
+                    total
+                }).ConfigureAwait(false);
+            }
+            catch (Exception) { /* best effort */ }
+        };
+
+        try
+        {
+            var results = await scanner.ScanSymbolsAsync(symbols).ConfigureAwait(false);
+            var changesList = new List<object>();
+            foreach (var analysis in results)
+            {
+                if (string.IsNullOrWhiteSpace(analysis.Symbol)) continue;
+                var symbol = analysis.Symbol;
+                try
+                {
+                    var posBefore = positionService.GetPositionBySymbol(userId, symbol);
+                    if (posBefore != null && PositionService.DetectDumpCondition(posBefore, analysis.CurrentPrice, analysis, analysis.OrderBookPressure))
+                    {
+                        await orderExecutor.ExecuteMarketOrderAsync(userId, symbol, OrderSide.SELL, posBefore.Quantity, null, "EMERGENCY_DUMP").ConfigureAwait(false);
+                        logger.LogWarning("EMERGENCY_DUMP exit for {Symbol} (score/RSI/price risk).", symbol);
+                        continue;
+                    }
+                    if (posBefore != null && !posBefore.SnapshotTakenAt.HasValue)
+                        positionService.SetTradeSnapshotFromAnalysis(posBefore, analysis);
+
+                    var ordersBefore = orderExecutor.GetOrders(userId).Where(o => o.Symbol == symbol && o.Status == OrderStatus.PENDING && o.IsLadderOrder).ToList();
+                    decimal? oldSL = posBefore?.StopLoss;
+                    decimal? oldTP = posBefore?.TakeProfit;
+                    decimal? oldStage2 = ordersBefore.FirstOrDefault(o => o.LadderStage == 2)?.LimitPrice;
+                    decimal? oldStage3 = ordersBefore.FirstOrDefault(o => o.LadderStage == 3)?.LimitPrice;
+
+                    orderExecutor.ApplyAnalysisToPosition(userId, symbol, analysis);
+                    orderExecutor.ApplyAnalysisToPendingOrders(userId, symbol, analysis);
+
+                    var posAfter = positionService.GetPositionBySymbol(userId, symbol);
+                    var ordersAfter = orderExecutor.GetOrders(userId).Where(o => o.Symbol == symbol && o.Status == OrderStatus.PENDING && o.IsLadderOrder).ToList();
+                    decimal? newSL = posAfter?.StopLoss;
+                    decimal? newTP = posAfter?.TakeProfit;
+                    decimal? newStage2 = ordersAfter.FirstOrDefault(o => o.LadderStage == 2)?.LimitPrice;
+                    decimal? newStage3 = ordersAfter.FirstOrDefault(o => o.LadderStage == 3)?.LimitPrice;
+
+                    var symbolChanges = new List<object>();
+                    if (oldSL.HasValue && newSL.HasValue && oldSL.Value != newSL.Value)
+                        symbolChanges.Add(new { type = "PositionSL", label = "Stop Loss", oldValue = oldSL.Value, newValue = newSL.Value });
+                    if (oldTP.HasValue && newTP.HasValue && oldTP.Value != newTP.Value)
+                        symbolChanges.Add(new { type = "PositionTP", label = "Take Profit", oldValue = oldTP.Value, newValue = newTP.Value });
+                    if (oldStage2.HasValue && newStage2.HasValue && oldStage2.Value != newStage2.Value)
+                        symbolChanges.Add(new { type = "OrderStage2", label = "Kademe 2 limit emir", oldValue = oldStage2.Value, newValue = newStage2.Value });
+                    if (oldStage3.HasValue && newStage3.HasValue && oldStage3.Value != newStage3.Value)
+                        symbolChanges.Add(new { type = "OrderStage3", label = "Kademe 3 limit emir", oldValue = oldStage3.Value, newValue = newStage3.Value });
+                    if (symbolChanges.Count > 0)
+                        changesList.Add(new { symbol, before = new { sl = oldSL, tp = oldTP, stage2 = oldStage2, stage3 = oldStage3 }, changes = symbolChanges });
+                }
+                catch (Exception) { /* skip failed update */ }
+            }
+
+            await hub.Clients.All.SendAsync("ReceivePortfolioScanProgress", new
+            {
+                symbol = "SYSTEM",
+                isApproved = true,
+                message = ">>> PORTFOLIO SCAN COMPLETED <<<",
+                time = DateTime.Now.ToString("HH:mm:ss"),
+                changes = changesList
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "RunPortfolioScanAsync failed.");
+        }
+    }
+
     /// <summary>API: İşlem yap (al/sat).</summary>
     [HttpPost]
     public async Task<IActionResult> ExecuteTrade([FromBody] TradeRequest request)
@@ -472,7 +744,7 @@ public class TradingBotController : Controller
                 return Json(new { success = false, error = guardError ?? "Execution not allowed.", timestamp });
 
             SafeLog(LogLevel.Information, "Manual ExecuteTrade: {UserId} {Side} {Symbol} qty={Qty}", userId, request.Side, request.Symbol, request.Quantity);
-
+            
             var order = await _orderExecutor.ExecuteMarketOrderAsync(
                 userId,
                 request.Symbol!,
@@ -762,6 +1034,11 @@ public class TradingBotController : Controller
     {
         public int? TopN { get; set; }
         public decimal? MinScore { get; set; }
+    }
+
+    public class PortfolioScanRequest
+    {
+        public string? UserId { get; set; }
     }
 
     public class CreateWalletRequest

@@ -154,6 +154,17 @@ public class CoinAnalysis
 
     #endregion
 
+    #region Order book / depth analytics (Plan 3.2)
+
+    /// <summary>Spread in basis points: (bestAsk - bestBid) / mid × 10^4.</summary>
+    public decimal SpreadBps { get; set; }
+    /// <summary>Order book pressure (bidVol - askVol) / (bidVol + askVol) ∈ [-1, 1].</summary>
+    public decimal OrderBookPressure { get; set; }
+    /// <summary>Depth in USDT within 0.5% of mid (bid+ask side).</summary>
+    public decimal DepthUsdt05Pct { get; set; }
+
+    #endregion
+
     #region Quantum score expansion (additive)
 
     /// <summary>Risk score 0–100 (higher = riskier).</summary>

@@ -500,6 +500,58 @@
         </div>
     </div>
 
+    <!-- Risk Özeti (Zarar Etmeme) - Plan 2.5 -->
+    <div class="row g-4 mb-4" id="riskSummaryRow">
+        <div class="col-12">
+            <div class="glass-table-container p-4" id="riskSummaryCard">
+                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-shield-alt text-warning me-2"></i>Risk Özeti (Zarar Etmeme)</h5>
+                <div class="row g-3 small">
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Açık pozisyon</div>
+                        <div class="fw-bold" id="riskOpenCount" style="color: #000;">0</div>
+                        <div class="text-muted" style="font-size: 0.7rem;">maks. <span id="riskMaxPositions">20</span></div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Yeni alım açılabilir</div>
+                        <div class="fw-bold" id="riskCanOpen"><span class="badge bg-success">Evet</span></div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Bugünkü gerçekleşen zarar</div>
+                        <div class="fw-bold text-danger" id="riskTodayRealized">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Açık poz. gerçekleşmemiş zarar</div>
+                        <div class="fw-bold text-danger" id="riskUnrealizedLoss">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Kalan zarar bütçesi (USDT)</div>
+                        <div class="fw-bold text-success" id="riskRemainingBudget">$0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Tahmini kalan işlem sayısı</div>
+                        <div class="fw-bold" id="riskEstimatedRemainingTrades">0</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Günlük limit aşıldı mı?</div>
+                        <div class="fw-bold" id="riskDailyLimitExceeded"><span class="badge bg-secondary">Hayır</span></div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Mevcut çekilme (%)</div>
+                        <div class="fw-bold" id="riskDrawdownPct">0%</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Maks. çekilme izni (%)</div>
+                        <div class="fw-bold" id="riskMaxDrawdownPct">15%</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Çekilme limiti aşıldı mı?</div>
+                        <div class="fw-bold" id="riskDrawdownExceeded"><span class="badge bg-secondary">Hayır</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-4">
         <!-- Active Positions -->
         <div class="col-lg-8">
@@ -529,12 +581,14 @@
                             <tr>
                                 <th>Varlık</th>
                                 <th>Kaynak</th>
+                                <th>Rating</th>
                                 <th>Miktar</th>
                                 <th>Giriş Fiyatı</th>
                                 <th>Güncel Fiyat</th>
                                 <th>Kar/Zarar</th>
                                 <th>Süre</th>
                                 <th>Analiz</th>
+                                <th>Detay</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -644,15 +698,38 @@
                     <div class="text-center py-4 small text-muted">Açık pozisyon yok.</div>
                 </div>
             </div>
-            <!-- CANLI VERİ HATTI -->
+            <!-- CANLI VERİ HATTI (sadece açık pozisyon + bekleyen emir coinleri) -->
             <div class="quantum-card mb-4 p-0 overflow-hidden" id="quantumMonitorCard" style="background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border);">
                 <div class="d-flex justify-content-between align-items-center px-3 py-2" style="background: rgba(0, 255, 157, 0.1); border-bottom: 1px solid rgba(0, 255, 157, 0.2);">
-                    <span class="small fw-bold text-success"><i class="fas fa-microchip me-1"></i>Kuantum Veri Hattı</span>
-                    <span class="badge px-2 py-1 fw-bold status-pill-live" style="font-size: 0.6rem;" id="consoleStatus">Sinyal hattı aktif</span>
+                    <div>
+                        <span class="small fw-bold text-success"><i class="fas fa-microchip me-1"></i>Kuantum Veri Hattı</span>
+                        <p class="mb-0 mt-1 small text-muted" style="font-size: 0.65rem;">Sadece açık pozisyonlar ve bekleyen emirlerdeki coinler taranır. Tarama otomatik başlar; sinyal farklıysa açık pozisyonun SL/TP’si ve bekleyen kademe emirlerinin limit fiyatları canlı sinyale göre güncellenir.</p>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-info py-1 px-2 d-none" id="btnScanDetail" title="Tarama sonrası yapılan güncellemeler">Detay</button>
+                        <button type="button" class="btn btn-sm btn-outline-success py-1 px-2" id="btnStartPortfolioScan" title="Açık pozisyon ve bekleyen emir coinlerini tara">Tarayı başlat</button>
+                        <span class="badge px-2 py-1 fw-bold status-pill-live" style="font-size: 0.6rem;" id="consoleStatus">Sinyal hattı aktif</span>
+                    </div>
                 </div>
                 <div id="scanConsole" style="height: 200px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: #000;">
-                    <div class="text-muted italic small">Sinyal hattı senkronizasyonu bekleniyor...</div>
+                    <div class="text-muted italic small">Portfolio taraması otomatik başlayacak (sayfa açılışında ve periyodik). Açık pozisyon ve bekleyen emirdeki coinler taranır; sinyal değişirse SL/TP güncellenir.</div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tarama değişiklikleri modal -->
+<div class="modal fade" id="scanDetailModal" tabindex="-1" aria-labelledby="scanDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="scanDetailModalLabel"><i class="fas fa-sync-alt me-2"></i>Tarama sonrası güncellemeler</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="scanDetailModalBody">
+                <p class="text-muted small">Hangi fiyattan hangi kademelere emir verildi ve taramada hangi düzeltmeler yapıldı.</p>
+                <div id="scanDetailContent"></div>
             </div>
         </div>
     </div>
@@ -728,6 +805,14 @@
                                 <span class="text-muted">Trailing adım %</span>
                                 <span id="modalTrailingStep" class="small">—</span>
                             </div>
+                            <div class="border-top mt-2 pt-2" id="modalTradeMemoryWrap">
+                                <div class="card-label mb-2 small">Trade Memory (İlk emir hafızası)</div>
+                                <div class="d-flex justify-content-between mb-1 small"><span class="text-muted">Orijinal SL</span><span id="modalInitialSL" class="text-danger">—</span></div>
+                                <div class="d-flex justify-content-between mb-1 small"><span class="text-muted">İlk hedef (TP1)</span><span id="modalInitialTP" class="text-success">—</span></div>
+                                <div class="d-flex justify-content-between mb-1 small"><span class="text-muted">İlk rating</span><span id="modalSnapshotRating">—</span></div>
+                                <div class="d-flex justify-content-between mb-1 small"><span class="text-muted">BOS / CHoCH / FVG</span><span id="modalSnapshotSMC">—</span></div>
+                                <div class="d-flex justify-content-between small"><span class="text-muted">Trend / TP1 kısmi satış %</span><span id="modalSnapshotTrendPartial">—</span></div>
+                            </div>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -748,6 +833,10 @@
                             <div class="d-flex justify-content-between">
                                 <span class="text-muted">Kaynak</span>
                                 <span id="modalTriggerSource" class="badge bg-secondary">MANUAL</span>
+                            </div>
+                            <div class="border-top mt-2 pt-2" id="modalLiveDepthWrap">
+                                <div class="card-label mb-1 small">Anlık derinlik (emir defteri)</div>
+                                <div id="modalLiveDepth" class="small text-muted">—</div>
                             </div>
                             <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">Giriş stratejisi</span>
@@ -904,12 +993,18 @@
             }
         });
 
-        connection.on("ReceiveScanProgress", (data) => {
+        connection.on("ReceivePortfolioScanProgress", (data) => {
             updateLiveMonitor(data);
+            if (data && data.symbol === "SYSTEM" && data.changes && data.changes.length > 0) {
+                window.lastPortfolioScanChanges = data.changes;
+                var btn = document.getElementById('btnScanDetail');
+                if (btn) { btn.classList.remove('d-none'); }
+            }
         });
 
         connection.on("ReceiveBotBuy", () => {
             loadPortfolio(true);
+            startPortfolioScan();
         });
 
         connection.start().catch(err => console.error("SignalR Connection Error: ", err));
@@ -957,6 +1052,8 @@
             setTimeout(function() { loadPortfolio(true); }, 500);
             setInterval(function() { loadPortfolio(false); }, 2000);
             setInterval(function() { loadPortfolio(true); }, 15000);
+            setTimeout(function() { startPortfolioScan(); }, 1000);
+            setInterval(function() { startPortfolioScan(); }, 60000);
             document.querySelectorAll('#positionTabs .nav-link').forEach((link) => {
                 link.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -1014,7 +1111,70 @@
                     setRecentTradesTab(link.dataset.tab || 'last10');
                 });
             });
+            var btnPortfolioScan = document.getElementById('btnStartPortfolioScan');
+            if (btnPortfolioScan) {
+                btnPortfolioScan.addEventListener('click', function() {
+                    startPortfolioScan();
+                });
+            }
+            var btnScanDetail = document.getElementById('btnScanDetail');
+            if (btnScanDetail) {
+                btnScanDetail.addEventListener('click', function() {
+                    showScanDetailModal();
+                });
+            }
         });
+
+        function startPortfolioScan() {
+            fetch('/TradingBot/StartPortfolioScan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: 'demo_user' })
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success) {
+                    var statusEl = document.getElementById('consoleStatus');
+                    if (statusEl) statusEl.textContent = data.symbolsToScan > 0 ? 'Tarama başlatıldı (' + data.symbolsToScan + ' sembol)' : 'Tarama yok';
+                }
+            })
+            .catch(function() {});
+        }
+
+        function showScanDetailModal(symbolFilter) {
+            var changes = window.lastPortfolioScanChanges;
+            var content = document.getElementById('scanDetailContent');
+            if (!content) return;
+            if (!changes || changes.length === 0) {
+                content.innerHTML = '<p class="text-muted small">Son taramada güncelleme yapılmadı.</p>';
+            } else {
+                var list = symbolFilter ? changes.filter(function(item) { return (item.symbol || '').toUpperCase() === (symbolFilter || '').toUpperCase(); }) : changes;
+                if (list.length === 0) {
+                    content.innerHTML = '<p class="text-muted small">Bu varlık için tarama güncellemesi yok.</p>';
+                } else {
+                var html = '';
+                list.forEach(function(item) {
+                    var sym = item.symbol || '—';
+                    var before = item.before || {};
+                    html += '<div class="border rounded p-3 mb-3">';
+                    html += '<h6 class="fw-bold text-dark mb-2">' + sym + '</h6>';
+                    html += '<div class="small mb-2"><span class="text-muted">Önceki (hangi fiyattan / kademelere emir verildi):</span>';
+                    html += ' SL=' + (before.sl != null ? formatCurrencyNoSymbol(before.sl) : '—') + ', TP=' + (before.tp != null ? formatCurrencyNoSymbol(before.tp) : '—');
+                    html += ', Kademe 2=' + (before.stage2 != null ? formatCurrencyNoSymbol(before.stage2) : '—') + ', Kademe 3=' + (before.stage3 != null ? formatCurrencyNoSymbol(before.stage3) : '—') + '</div>';
+                    html += '<div class="small"><span class="text-success fw-bold">Taramada düzeltilen işlemler:</span><table class="table table-sm table-bordered mt-1 mb-0"><thead><tr><th>Kalem</th><th>Önceki</th><th>Yeni</th></tr></thead><tbody>';
+                    (item.changes || []).forEach(function(c) {
+                        html += '<tr><td>' + (c.label || c.type) + '</td><td>' + formatCurrencyNoSymbol(c.oldValue) + '</td><td class="text-success fw-bold">' + formatCurrencyNoSymbol(c.newValue) + '</td></tr>';
+                    });
+                    html += '</tbody></table></div></div>';
+                });
+                content.innerHTML = html;
+                }
+            }
+            var titleEl = document.getElementById('scanDetailModalLabel');
+            if (titleEl) titleEl.innerHTML = symbolFilter ? '<i class="fas fa-sync-alt me-2"></i>Tarama güncellemeleri: ' + symbolFilter : '<i class="fas fa-sync-alt me-2"></i>Tarama sonrası güncellemeler';
+            var modal = new bootstrap.Modal(document.getElementById('scanDetailModal'));
+            modal.show();
+        }
 
         function loadPortfolio(fullUpdate) {
             var skip = (fullUpdate === true) ? 'false' : 'true';
@@ -1030,15 +1190,22 @@
                         renderWallet(data.wallet || {}, data.positions || []);
                         renderStats(data.stats);
                         renderSessionSummary(data.wallet || {}, data.stats);
+                        if (data.riskSummary) renderRiskSummary(data.riskSummary);
                         updatePositionTabCounts(data.positions || []);
                         renderPositions(data.positions || []);
                         renderPendingOrders(data.orders || []);
                         renderLivePositionsSummary(data.positions || []);
                         renderLiveMarketTable(data.positions || []);
-                        renderRecentTrades(data.recentTrades || []);
+                        data.recentActivity = buildRecentActivity(data.recentTrades || [], data.orders || []);
+                        renderRecentTrades(data.recentActivity);
                         var lastSync = document.getElementById('lastSyncTime');
                         if (lastSync) lastSync.innerText = new Date().toLocaleTimeString();
                         updateModalIfOpen();
+                        var hasSymbols = (data.positions && data.positions.length > 0) || (data.orders && data.orders.length > 0);
+                        if (hasSymbols && (!window.lastPortfolioScanTime || (Date.now() - window.lastPortfolioScanTime > 50000))) {
+                            window.lastPortfolioScanTime = Date.now();
+                            startPortfolioScan();
+                        }
                     } else {
                         var errMsg = (data && data.error) ? data.error : 'Portfolio yüklenemedi.';
                         var lastSync = document.getElementById('lastSyncTime');
@@ -1098,31 +1265,55 @@
             el.innerHTML = html;
         }
 
-        function renderRecentTrades(trades) {
+        function buildRecentActivity(recentTrades, orders) {
+            var list = [];
+            (recentTrades || []).forEach(function(t) {
+                list.push({ type: 'sell', sortAt: t.closedAt ? new Date(t.closedAt).getTime() : 0, symbol: t.symbol, side: 'SELL', quantity: t.quantity, entryPrice: t.entryPrice, exitPrice: t.exitPrice, realizedPnL: t.realizedPnL, realizedPnLPercent: t.realizedPnLPercent, commission: t.commission, closedAt: t.closedAt, closeReason: t.closeReason });
+            });
+            (orders || []).forEach(function(o) {
+                if (o.status !== 'FILLED' || o.side !== 'BUY') return;
+                var at = (o.executedAt && new Date(o.executedAt).getTime()) || (o.createdAt && new Date(o.createdAt).getTime()) || 0;
+                list.push({ type: 'buy', sortAt: at, symbol: o.symbol, side: 'BUY', quantity: o.qty, executedPrice: o.price, executedAt: o.executedAt || o.createdAt });
+            });
+            list.sort(function(a, b) { return (b.sortAt || 0) - (a.sortAt || 0); });
+            return list;
+        }
+
+        function renderRecentTrades(activity) {
             const tbody = document.getElementById('recentTradesBody');
             const wrap = document.getElementById('recentTradesTableWrap');
             if (!tbody) return;
-            if (!trades || trades.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
+            if (!activity || activity.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz alım veya satım yok. Alım/satım yaptığınızda burada listelenir.</td></tr>';
                 if (wrap) wrap.style.maxHeight = '320px';
                 return;
             }
-            const list = currentRecentTradesTab === 'last10' ? trades.slice(0, 10) : trades;
+            const list = currentRecentTradesTab === 'last10' ? activity.slice(0, 10) : activity;
             if (wrap) wrap.style.maxHeight = currentRecentTradesTab === 'all' ? '420px' : '320px';
             let html = '';
-            list.forEach(t => {
-                const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
-                const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
-                const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
-                const hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === t.symbol);
-                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${t.symbol}', ${hasPosition ? 'true' : 'false'})">
-                    <td class="fw-bold">${t.symbol}</td>
-                    <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
-                    <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
-                    <td class="${pnlClass}">${formatCurrency(t.realizedPnL)} (${(t.realizedPnLPercent >= 0 ? '+' : '') + t.realizedPnLPercent.toFixed(1)}%)</td>
-                    <td class="small text-muted">${commission}</td>
-                    <td class="small">${reason}</td>
-                </tr>`;
+            list.forEach(function(item) {
+                var hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(function(p) { return p.symbol === item.symbol; });
+                if (item.type === 'buy') {
+                    var priceStr = (item.executedPrice != null) ? formatCurrencyNoSymbol(item.executedPrice) : '—';
+                    html += '<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails(\'' + item.symbol + '\', ' + (hasPosition ? 'true' : 'false') + ')">';
+                    html += '<td class="fw-bold">' + item.symbol + '</td>';
+                    html += '<td><span class="badge bg-success">AL</span></td>';
+                    html += '<td class="small">Alındı &#64; ' + priceStr + '</td>';
+                    html += '<td class="text-muted">—</td>';
+                    html += '<td class="small text-muted">—</td>';
+                    html += '<td class="small">Satın Alındı</td></tr>';
+                } else {
+                    var pnlClass = item.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                    var reason = (item.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (item.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
+                    var commission = (item.commission != null) ? formatCurrency(item.commission) : '—';
+                    html += '<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails(\'' + item.symbol + '\', ' + (hasPosition ? 'true' : 'false') + ')">';
+                    html += '<td class="fw-bold">' + item.symbol + '</td>';
+                    html += '<td><span class="badge bg-danger">SAT</span></td>';
+                    html += '<td class="small">' + formatCurrencyNoSymbol(item.entryPrice) + ' → ' + formatCurrencyNoSymbol(item.exitPrice) + '</td>';
+                    html += '<td class="' + pnlClass + '">' + formatCurrency(item.realizedPnL) + ' (' + (item.realizedPnLPercent >= 0 ? '+' : '') + (Number(item.realizedPnLPercent) || 0).toFixed(1) + '%)</td>';
+                    html += '<td class="small text-muted">' + commission + '</td>';
+                    html += '<td class="small">' + reason + '</td></tr>';
+                }
             });
             tbody.innerHTML = html;
         }
@@ -1132,8 +1323,8 @@
             document.querySelectorAll('#recentTradesTabs .nav-link').forEach(function(link) {
                 link.classList.toggle('active', (link.dataset.tab || '') === tab);
             });
-            if (portfolioData && portfolioData.recentTrades)
-                renderRecentTrades(portfolioData.recentTrades);
+            if (portfolioData && portfolioData.recentActivity)
+                renderRecentTrades(portfolioData.recentActivity);
         }
 
         function updateModalIfOpen() {
@@ -1142,7 +1333,7 @@
             if (!modalEl || !modalEl.classList.contains('show')) return;
             const pos = portfolioData.positions.find(p => p.symbol === currentSymbol);
             if (!pos) return;
-            document.getElementById('modalCurrentPrice').innerText = formatCurrency(pos.currentPrice);
+            document.getElementById('modalCurrentPrice').innerText = formatPriceFull(pos.currentPrice);
             const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
             document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
             document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
@@ -1252,13 +1443,18 @@
             var elBalance = document.getElementById('valBalance');
             var elLocked = document.getElementById('valLocked');
             var elTamBakiye = document.getElementById('valTamBakiye');
-            if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
-            if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
-            if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
-            var tamBakiye = safeNumber(wallet.currentBalance, 0) + safeNumber(wallet.lockedBalance, 0);
+            var balance = safeNumber(wallet.currentBalance, 0);
+            var locked = safeNumber(wallet.lockedBalance, 0);
+            var positionValue = (positions || []).reduce(function(s, p) { return s + safeNumber(p.currentValue, 0); }, 0);
+            var totalValue = balance + locked + positionValue;
+            var initialBalance = safeNumber(wallet.initialBalance, 0);
+            if (elTotal) elTotal.innerText = formatCurrency(totalValue);
+            if (elBalance) elBalance.innerText = formatCurrency(balance);
+            if (elLocked) elLocked.innerText = formatCurrency(locked);
+            var tamBakiye = balance + locked;
             if (elTamBakiye) elTamBakiye.innerText = formatCurrency(tamBakiye);
-            var pnl = safeNumber(wallet.totalPnL, 0);
-            var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
+            var pnl = initialBalance > 0 ? totalValue - initialBalance : safeNumber(wallet.totalPnL, 0);
+            var pnlPercent = initialBalance > 0 ? (pnl / initialBalance) * 100 : safeNumber(wallet.totalPnLPercent, 0);
             pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
             var pnlEl = document.getElementById('valPnL');
             var pnlPercEl = document.getElementById('valPnLPercent');
@@ -1297,6 +1493,34 @@
                 winRatePct = raw * 100;
             winRatePct = Math.max(0, Math.min(100, winRatePct));
             elWinRate.innerText = winRatePct.toFixed(1) + '%';
+        }
+
+        function renderRiskSummary(rs) {
+            if (!rs) return;
+            var elOpen = document.getElementById('riskOpenCount');
+            var elMax = document.getElementById('riskMaxPositions');
+            var elCanOpen = document.getElementById('riskCanOpen');
+            var elToday = document.getElementById('riskTodayRealized');
+            var elUnreal = document.getElementById('riskUnrealizedLoss');
+            var elRemain = document.getElementById('riskRemainingBudget');
+            var elDailyEx = document.getElementById('riskDailyLimitExceeded');
+            var elDd = document.getElementById('riskDrawdownPct');
+            var elMaxDd = document.getElementById('riskMaxDrawdownPct');
+            var elDdEx = document.getElementById('riskDrawdownExceeded');
+            if (elOpen) elOpen.innerText = safeNumber(rs.openPositionCount, 0);
+            if (elMax) elMax.innerText = safeNumber(rs.maxOpenPositions, 20);
+            if (elCanOpen) {
+                elCanOpen.innerHTML = rs.canOpenNewPosition !== false ? '<span class="badge bg-success">Evet</span>' : '<span class="badge bg-danger">Hayır</span>';
+            }
+            if (elToday) { elToday.innerText = formatCurrency(rs.todayRealizedLossUsdt != null ? rs.todayRealizedLossUsdt : 0); elToday.className = (rs.todayRealizedLossUsdt || 0) < 0 ? 'fw-bold text-danger' : 'fw-bold'; }
+            if (elUnreal) { elUnreal.innerText = formatCurrency(rs.unrealizedLossOpenPositionsUsdt != null ? rs.unrealizedLossOpenPositionsUsdt : 0); elUnreal.className = (rs.unrealizedLossOpenPositionsUsdt || 0) > 0 ? 'fw-bold text-danger' : 'fw-bold'; }
+            if (elRemain) { elRemain.innerText = formatCurrency(rs.remainingLossBudgetUsdt != null ? rs.remainingLossBudgetUsdt : 0); elRemain.className = 'fw-bold text-success'; }
+            var elEstTrades = document.getElementById('riskEstimatedRemainingTrades');
+            if (elEstTrades) elEstTrades.innerText = safeNumber(rs.estimatedRemainingTrades, 0);
+            if (elDailyEx) elDailyEx.innerHTML = rs.isDailyLossLimitExceeded ? '<span class="badge bg-danger">Evet</span>' : '<span class="badge bg-secondary">Hayır</span>';
+            if (elDd) elDd.innerText = (safeNumber(rs.currentDrawdownPercent, 0)).toFixed(1) + '%';
+            if (elMaxDd) elMaxDd.innerText = (safeNumber(rs.maxDrawdownAllowedPercent, 15)).toFixed(0) + '%';
+            if (elDdEx) elDdEx.innerHTML = rs.isDrawdownLimitExceeded ? '<span class="badge bg-danger">Evet</span>' : '<span class="badge bg-secondary">Hayır</span>';
         }
 
         function renderSessionSummary(wallet, stats) {
@@ -1357,7 +1581,7 @@
                     ? 'Bu sekmede Scanner dışı (manuel veya kademe dolumu ile açılan) pozisyonlar listelenir.'
                     : 'Açık pozisyon yok. Scanner A/AA/AAA bulduğunda otomatik alım yapılır veya Scanner sayfasından "Quantum Execute" ile manuel başlatabilirsiniz.';
                 if (hasOrders && currentPositionTab !== 'manual') msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
                 return;
             }
 
@@ -1370,6 +1594,7 @@
                     <tr role="button" class="position-row" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
                         <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
+                        <td><span class="badge bg-dark">${(pos.snapshotRating != null && pos.snapshotRating !== '') ? pos.snapshotRating : '—'}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
                         <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
                         <td>${formatCurrencyNoSymbol(pos.currentPrice)}</td>
@@ -1380,6 +1605,11 @@
                         <td onclick="event.stopPropagation();">
                             <button class="btn btn-sm btn-outline-success" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)">
                                 <i class="fas fa-search-plus"></i>
+                            </button>
+                        </td>
+                        <td onclick="event.stopPropagation();">
+                            <button class="btn btn-sm btn-outline-info" onclick="showScanDetailModal('${pos.symbol}')" title="Tarama güncellemeleri">
+                                <i class="fas fa-sync-alt"></i> Detay
                             </button>
                         </td>
                     </tr>
@@ -1398,17 +1628,31 @@
                 list.innerHTML = '<div class="text-center text-muted py-4 small">Aktif bekleyen emir yok. Kademeli alımda 2. ve 3. kademe emirleri burada görünür.</div>';
                 return;
             }
-            pending.forEach(order => {
-                const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
-                const orderId = order.id;
+            var bySymbol = {};
+            pending.forEach(function(o) {
+                var sym = (o.symbol || '').toUpperCase();
+                if (!bySymbol[sym]) bySymbol[sym] = { orders: [], totalQty: 0, sumPriceQty: 0, stages: {} };
+                bySymbol[sym].orders.push(o);
+                var qty = safeNumber(o.qty, 0);
+                var price = safeNumber(o.price, 0);
+                bySymbol[sym].totalQty += qty;
+                bySymbol[sym].sumPriceQty += price * qty;
+                if (o.stage) bySymbol[sym].stages['Kademe ' + o.stage] = price;
+            });
+            Object.keys(bySymbol).forEach(function(sym) {
+                var g = bySymbol[sym];
+                var avgPrice = g.totalQty > 0 ? g.sumPriceQty / g.totalQty : 0;
+                var firstOrderId = g.orders[0] && g.orders[0].id;
+                var stageLines = Object.keys(g.stages).map(function(k) { return k + ': ' + formatPriceFull(g.stages[k]); }).join(' &middot; ');
                 list.innerHTML += `
-                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="currentSymbol='${order.symbol}'; showPendingOrderDetails(${orderId})" data-order-id="${orderId}" data-symbol="${order.symbol}">
-                        <div class="d-flex justify-content-between align-items-center">
+                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="currentSymbol='${g.orders[0].symbol}'; showPendingOrderDetails(${firstOrderId})" data-symbol="${sym}">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <div>
-                                <div class="fw-bold symbol-cell">${order.symbol} ${isLadder}</div>
-                                <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
+                                <div class="fw-bold symbol-cell">${sym}</div>
+                                <div class="small text-muted">Ortalama limit: ${formatPriceFull(avgPrice)} &middot; Toplam miktar: ${g.totalQty.toFixed(4)}</div>
+                                ${stageLines ? '<div class="small mt-1">' + stageLines + '</div>' : ''}
                             </div>
-                            <div class="text-warning small fw-bold">Bekleyen – Tıklayın detay</div>
+                            <div class="text-warning small fw-bold">Bekleyen (${g.orders.length} emir) – Tıklayın detay</div>
                         </div>
                     </div>
                 `;
@@ -1423,13 +1667,13 @@
             document.getElementById('pendingModalSymbol').innerText = order.symbol;
             document.getElementById('pendingModalType').textContent = order.type || 'LIMIT';
             document.getElementById('pendingModalStage').textContent = order.stage ? 'Kademe ' + order.stage : '-';
-            document.getElementById('pendingModalPrice').textContent = formatCurrency(order.price);
+            document.getElementById('pendingModalPrice').textContent = formatPriceFull(order.price);
             document.getElementById('pendingModalQty').textContent = order.qty != null ? order.qty.toFixed(4) : '-';
             document.getElementById('pendingModalRationale').textContent = order.rationale || 'OTE kademeli giriş.';
             document.getElementById('pendingModalNeden').innerHTML = order.rationale
                 ? 'Bot bu emri şu gerekçeyle verdi: <strong>' + order.rationale + '</strong>. Fiyat hedefe düştüğünde ek alım yapılacak.'
                 : 'Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.';
-            document.getElementById('pendingModalStrateji').innerHTML = 'Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat <strong>' + formatCurrency(order.price) + '</strong> seviyesine düştüğünde bu emir otomatik kullanılacak.';
+            document.getElementById('pendingModalStrateji').innerHTML = 'Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat <strong>' + formatPriceFull(order.price) + '</strong> seviyesine düştüğünde bu emir otomatik kullanılacak.';
             new bootstrap.Modal(document.getElementById('pendingOrderModal')).show();
         }
 
@@ -1459,11 +1703,23 @@
                 : 'Bu pozisyon manuel olarak (Quantum Execute) başlatıldı. Bot, kademeli giriş ile ortalama maliyeti düşürmeyi hedefliyor.';
             document.getElementById('modalBotStrateji').innerHTML = (pos.rationale || 'Algoritmik konsensüs sağlandı.') + ' Scanner tahmini ve Portfolio risk kurallarına göre Stop Loss / Take Profit otomatik yönetiliyor.';
             document.getElementById('modalRationale').innerText = pos.rationale || "Algoritmik konsensüs sağlandı.";
-            document.getElementById('modalSL').innerText = formatCurrency(pos.sl);
-            document.getElementById('modalTP').innerText = formatCurrency(pos.tp);
-            document.getElementById('modalEntryPrice').innerText = formatCurrency(pos.entryPrice);
-            document.getElementById('modalTakeProfitLabel').innerText = formatCurrency(pos.tp);
-            document.getElementById('modalStopLossLabel').innerText = formatCurrency(pos.sl);
+            document.getElementById('modalSL').innerText = formatPriceFull(pos.sl);
+            document.getElementById('modalTP').innerText = formatPriceFull(pos.tp);
+            document.getElementById('modalEntryPrice').innerText = formatPriceFull(pos.entryPrice);
+            document.getElementById('modalTakeProfitLabel').innerText = formatPriceFull(pos.tp);
+            document.getElementById('modalStopLossLabel').innerText = formatPriceFull(pos.sl);
+            var elInitialSL = document.getElementById('modalInitialSL');
+            var elInitialTP = document.getElementById('modalInitialTP');
+            var elSnapRating = document.getElementById('modalSnapshotRating');
+            var elSnapSMC = document.getElementById('modalSnapshotSMC');
+            var elSnapTrendPartial = document.getElementById('modalSnapshotTrendPartial');
+            var elMemWrap = document.getElementById('modalTradeMemoryWrap');
+            if (elInitialSL) elInitialSL.innerText = (pos.initialStopLoss != null && pos.initialStopLoss > 0) ? formatPriceFull(pos.initialStopLoss) : '—';
+            if (elInitialTP) elInitialTP.innerText = (pos.initialTakeProfitPrice != null && pos.initialTakeProfitPrice > 0) ? formatPriceFull(pos.initialTakeProfitPrice) : '—';
+            if (elSnapRating) elSnapRating.innerText = pos.snapshotRating || '—';
+            if (elSnapSMC) elSnapSMC.innerText = [pos.snapshotHasBOS ? 'BOS' : '', pos.snapshotHasCHoCH ? 'CHoCH' : '', pos.snapshotHasFVG ? 'FVG' : ''].filter(Boolean).join(' / ') || '—';
+            if (elSnapTrendPartial) elSnapTrendPartial.innerText = (pos.snapshotTrendDirection || '—') + (pos.partialSellAtTP1Percent != null && pos.partialSellAtTP1Percent > 0 ? ' | TP1\'de %' + (pos.partialSellAtTP1Percent * 100) + ' sat' : '');
+            if (elMemWrap) elMemWrap.style.display = (pos.snapshotTakenAt != null) ? '' : 'none';
             document.getElementById('modalTrailingLabel').innerText = (pos.trailingStopEnabled !== false && pos.trailingStopEnabled !== undefined) ? 'Aktif – kâr korunuyor' : (pos.trailingStopEnabled === false ? 'Pasif' : 'Aktif');
             var elEntryStrategy = document.getElementById('modalEntryStrategy');
             var elLifecycle = document.getElementById('modalLifecycleState');
@@ -1475,7 +1731,7 @@
             if (elRisk) elRisk.textContent = (pos.riskPerTradeUsdt != null && pos.riskPerTradeUsdt > 0) ? formatCurrency(pos.riskPerTradeUsdt) : '—';
             if (elTrailAct) elTrailAct.textContent = (pos.trailingActivationPercent != null && pos.trailingActivationPercent > 0) ? (pos.trailingActivationPercent + '%') : '—';
             if (elTrailStep) elTrailStep.textContent = (pos.trailingStepPercent != null && pos.trailingStepPercent > 0) ? (pos.trailingStepPercent + '%') : '—';
-            document.getElementById('modalCurrentPrice').innerText = formatCurrency(pos.currentPrice);
+            document.getElementById('modalCurrentPrice').innerText = formatPriceFull(pos.currentPrice);
             const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
             document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
             document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
@@ -1491,24 +1747,44 @@
                     <div class="step-icon ${s1Done ? 'step-active' : 'step-pending'}"><i class="fas fa-check"></i></div>
                     <div>
                         <div class="fw-bold">Kademe 1: Market ${s1Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
-                        <div class="small text-muted">Giriş: ${formatCurrency(pos.entryPrice)}</div>
+                        <div class="small text-muted">Giriş: ${formatPriceFull(pos.entryPrice)}</div>
                     </div>
                 </div>
                 <div class="ladder-step">
                     <div class="step-icon ${s2Done ? 'step-active' : 'step-pending'}">${s2Done ? '<i class="fas fa-check"></i>' : '2'}</div>
                     <div>
                         <div class="fw-bold">Kademe 2: OTE Orta ${s2Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
-                        <div class="small text-muted">Hedef: ${formatCurrency(price2)}</div>
+                        <div class="small text-muted">Hedef: ${formatPriceFull(price2)}</div>
                     </div>
                 </div>
                 <div class="ladder-step">
                     <div class="step-icon ${s3Done ? 'step-active' : 'step-pending'}">${s3Done ? '<i class="fas fa-check"></i>' : '3'}</div>
                     <div>
                         <div class="fw-bold">Kademe 3: OTE Derin ${s3Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
-                        <div class="small text-muted">Hedef: ${formatCurrency(price3)}</div>
+                        <div class="small text-muted">Hedef: ${formatPriceFull(price3)}</div>
                     </div>
                 </div>
             `;
+
+            var liveDepthEl = document.getElementById('modalLiveDepth');
+            if (liveDepthEl) liveDepthEl.textContent = 'Yükleniyor…';
+            fetch('/CoinData/Api/OrderBook?symbol=' + encodeURIComponent(symbol) + '&limit=20')
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(j) {
+                    if (!liveDepthEl || !j || !j.success || !j.data) { if (liveDepthEl) liveDepthEl.textContent = '—'; return; }
+                    var d = j.data;
+                    var bids = d.bids || [];
+                    var asks = d.asks || [];
+                    if (bids.length === 0 || asks.length === 0) { liveDepthEl.textContent = 'Veri yok'; return; }
+                    var bestBid = parseFloat(bids[0].Price || bids[0].price);
+                    var bestAsk = parseFloat(asks[0].Price || asks[0].price);
+                    var mid = (bestBid + bestAsk) / 2;
+                    var spreadBps = mid > 0 ? ((bestAsk - bestBid) / mid * 10000).toFixed(1) : '—';
+                    var imbalance = d.imbalance != null ? parseFloat(d.imbalance) : null;
+                    var pressureText = imbalance != null ? (imbalance > 1 ? 'Alım baskısı (' + imbalance.toFixed(2) + ')' : (imbalance < 1 ? 'Satım baskısı (' + (1/imbalance).toFixed(2) + ')' : 'Nötr')) : '—';
+                    liveDepthEl.innerHTML = 'Spread: <strong>' + spreadBps + '</strong> bps &nbsp;|&nbsp; Baskı: ' + pressureText;
+                })
+                .catch(function() { if (liveDepthEl) liveDepthEl.textContent = '—'; });
 
             new bootstrap.Modal(document.getElementById('tradeModal')).show();
         }
@@ -1521,6 +1797,11 @@
         function formatCurrencyNoSymbol(val) {
             var n = safeNumber(val, 0);
             return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n);
+        }
+        function formatPriceFull(val) {
+            var n = safeNumber(val, 0);
+            var digits = n >= 1 ? 4 : (n >= 0.01 ? 6 : 8);
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: digits }).format(n);
         }
 
         function closePositionCurrent() {

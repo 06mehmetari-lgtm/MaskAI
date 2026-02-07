@@ -75,6 +75,7 @@ public class CryptoAIService : BackgroundService
         var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
         var tradeHistory = scope.ServiceProvider.GetRequiredService<TradeHistoryService>();
         var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
+        var tradingLog = scope.ServiceProvider.GetRequiredService<TradingLogService>();
         var opts = scope.ServiceProvider.GetRequiredService<IOptions<TradingBotOptions>>().Value;
         string userId = string.IsNullOrWhiteSpace(opts?.BackgroundUserId) ? "demo_user" : opts.BackgroundUserId.Trim();
 
@@ -96,7 +97,7 @@ public class CryptoAIService : BackgroundService
                 await LogSignalToFileAsync(opp).ConfigureAwait(false);
 
             if (TradingBotConstants.IsAutoBuyRating(opp.InstitutionalRating))
-                await TryAutoBuyAsync(opp, userId, opts, positionService, tradeHistory, walletService, orderExecutor, stoppingToken).ConfigureAwait(false);
+                await TryAutoBuyAsync(opp, userId, opts, positionService, tradeHistory, walletService, orderExecutor, tradingLog, stoppingToken).ConfigureAwait(false);
         };
 
         scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
@@ -245,15 +246,32 @@ public class CryptoAIService : BackgroundService
 
     private async Task TryAutoBuyAsync(CoinAnalysis opp, string userId, TradingBotOptions opts,
         PositionService positionService, TradeHistoryService tradeHistory, WalletService walletService,
-        OrderExecutor orderExecutor, CancellationToken stoppingToken)
+        OrderExecutor orderExecutor, TradingLogService tradingLog, CancellationToken stoppingToken)
     {
+        void LogAlimAtlandi(string reason, object? detail = null)
+        {
+            tradingLog.AddEntry(new TradingLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                UserId = userId,
+                EventType = "ALIM_ATLANDI",
+                Symbol = opp.Symbol,
+                Title = "Alım atlandı: " + opp.Symbol,
+                Reason = reason,
+                Rating = opp.InstitutionalRating,
+                Score = opp.Score,
+                DetailJson = detail != null ? System.Text.Json.JsonSerializer.Serialize(detail) : null
+            });
+        }
         if (!opp.PassesFilters)
         {
+            LogAlimAtlandi("PassesFilters=false", new { opp.InstitutionalRating, opp.Score });
             _logger.LogDebug("Auto-buy skipped: {Symbol} [{Rating}] PassesFilters=false.", opp.Symbol, opp.InstitutionalRating);
             return;
         }
         if (opp.StopLoss <= 0 || opp.TakeProfit <= 0)
         {
+            LogAlimAtlandi("Geçersiz SL/TP", new { opp.StopLoss, opp.TakeProfit });
             _logger.LogDebug("Auto-buy skipped: {Symbol} invalid SL/TP (SL={SL}, TP={TP}).", opp.Symbol, opp.StopLoss, opp.TakeProfit);
             return;
         }
@@ -262,32 +280,59 @@ public class CryptoAIService : BackgroundService
             var existingPosition = positionService.GetPositionBySymbol(userId, opp.Symbol);
             if (existingPosition != null)
             {
+                LogAlimAtlandi("Zaten açık pozisyon var");
                 _logger.LogDebug("Zaten açık pozisyon var: {Symbol}, tekrar alım yapılmadı.", opp.Symbol);
                 return;
             }
             if (tradeHistory.HasClosedTradeForSymbolInLastMinutes(userId, opp.Symbol, TradingBotConstants.CoolingOffMinutes))
             {
+                LogAlimAtlandi("Cooling-off: son " + TradingBotConstants.CoolingOffMinutes + " dk içinde kapanmış");
                 _logger.LogDebug("Cooling-off: {Symbol} son {Min} dk içinde kapanmış, otomatik alım atlandı.", opp.Symbol, TradingBotConstants.CoolingOffMinutes);
                 return;
             }
             var openPositions = positionService.GetOpenPositions(userId);
             if (openPositions.Count >= TradingBotConstants.MaxOpenPositions)
             {
+                LogAlimAtlandi("Max açık pozisyon (" + TradingBotConstants.MaxOpenPositions + ") aşıldı", new { openPositionCount = openPositions.Count });
                 _logger.LogDebug("Max açık pozisyon ({Max}) aşıldı, {Symbol} alımı atlandı.", TradingBotConstants.MaxOpenPositions, opp.Symbol);
                 return;
             }
             await positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
+            var positionValue = positionService.GetTotalPositionValue(userId);
+            walletService.UpdateTotalValue(userId, positionValue);
             decimal todayRealizedLoss = tradeHistory.GetTodayRealizedLossMagnitude(userId);
             decimal unrealizedLossMagnitude = positionService.GetTotalUnrealizedLossMagnitude(userId);
             decimal totalDailyLossUsdt = todayRealizedLoss + unrealizedLossMagnitude;
-            decimal referenceBalance = walletService.GetWallet(userId)?.InitialBalance ?? 0;
+            var wallet = walletService.GetWallet(userId);
+            decimal referenceBalance = wallet?.TotalValue > 0 ? wallet.TotalValue : (wallet?.InitialBalance ?? 0);
             decimal limitUsdt = opts?.DailyLossLimitUsdt > 0 ? opts.DailyLossLimitUsdt : TradingBotConstants.DailyLossLimitUsdt;
             decimal limitPct = opts?.DailyLossLimitPercentOfBalance > 0 ? opts.DailyLossLimitPercentOfBalance : TradingBotConstants.DailyLossLimitPercentOfBalance;
             if (TradingBotConstants.IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalance, limitUsdt, limitPct))
             {
+                LogAlimAtlandi("Günlük zarar limiti aşıldı", new { todayRealizedLoss, unrealizedLossMagnitude, totalDailyLossUsdt, limitUsdt, limitPct, referenceBalance });
                 _logger.LogDebug("FAZ 10: Günlük zarar limiti aşıldı | realized={Realized:F2} unrealized={Unrealized:F2} total={Total:F2} USDT | limit={Limit:F0} USDT / {Pct}% bakiye={Balance:F2} | {Symbol} atlandı.",
                     todayRealizedLoss, unrealizedLossMagnitude, totalDailyLossUsdt, limitUsdt, limitPct, referenceBalance, opp.Symbol);
                 return;
+            }
+            decimal remainingLossBudgetUsdt = Math.Max(0, Math.Min(limitUsdt - totalDailyLossUsdt, referenceBalance * (limitPct / 100m) - totalDailyLossUsdt));
+            decimal riskPerTrade = opp.EffectiveRiskPerTradeUsdt > 0 ? opp.EffectiveRiskPerTradeUsdt : TradingBotConstants.RiskPerTradeUsdt;
+            if (remainingLossBudgetUsdt < riskPerTrade)
+            {
+                LogAlimAtlandi("Kalan zarar bütçesi < risk per trade", new { remainingLossBudgetUsdt, riskPerTrade });
+                _logger.LogDebug("Remaining loss budget {Remaining:F2} USDT < risk per trade {Risk:F2} USDT, {Symbol} atlandı.", remainingLossBudgetUsdt, riskPerTrade, opp.Symbol);
+                return;
+            }
+            decimal maxDrawdownPct = opts?.MaxDrawdownPct > 0 ? opts.MaxDrawdownPct : 15m;
+            decimal peakVal = wallet?.PeakTotalValue > 0 ? wallet.PeakTotalValue : referenceBalance;
+            if (peakVal > 0)
+            {
+                decimal currentDrawdownPercent = ((peakVal - referenceBalance) / peakVal) * 100;
+                if (currentDrawdownPercent >= maxDrawdownPct)
+                {
+                    LogAlimAtlandi("Drawdown limiti aşıldı", new { currentDrawdownPercent, maxDrawdownPct });
+                    _logger.LogDebug("Drawdown limiti aşıldı: mevcut çekilme {Drawdown:F1}% >= max {Max}%, {Symbol} atlandı.", currentDrawdownPercent, maxDrawdownPct, opp.Symbol);
+                    return;
+                }
             }
             var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync(userId, opp, "BOT_DISCOVERED").ConfigureAwait(false);
             if (firstOrder != null)

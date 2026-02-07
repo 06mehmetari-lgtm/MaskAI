@@ -16,6 +16,7 @@ public class PositionService
 {
     private readonly ILogger<PositionService> _logger;
     private readonly IBinanceRestClient _binanceClient;
+    private readonly TradingLogService _tradingLog;
     private static readonly ConcurrentDictionary<int, Position> _positions = new();
     private static int _nextId = 0;
     private static readonly object _updateLock = new object();
@@ -23,10 +24,11 @@ public class PositionService
     private const decimal MaxReasonablePrice = 100_000_000m;
     private const decimal MinReasonablePrice = 0.00000001m;
 
-    public PositionService(ILogger<PositionService> logger, IBinanceRestClient binanceClient)
+    public PositionService(ILogger<PositionService> logger, IBinanceRestClient binanceClient, TradingLogService tradingLog)
     {
         _logger = logger;
         _binanceClient = binanceClient;
+        _tradingLog = tradingLog ?? throw new ArgumentNullException(nameof(tradingLog));
     }
 
     #region Public API (signatures unchanged)
@@ -78,8 +80,9 @@ public class PositionService
 
     /// <summary>
     /// Pozisyonları risk kurallarına (SL, TP, Trailing Stop) göre denetler. FAZ 5: Trailing sadece kâr eşiğinden sonra; Stop asla InitialStopLoss altına inmez.
+    /// TP1 kısmi satış: price >= InitialTakeProfitPrice ve henüz kısmi satış yapılmadıysa onPartialTP1 çağrılır.
     /// </summary>
-    public async Task UpdatePositionsRiskAsync(string userId, Action<Position, string> onTrigger)
+    public async Task UpdatePositionsRiskAsync(string userId, Action<Position, string> onTrigger, Action<Position, decimal, decimal>? onPartialTP1 = null)
     {
         var openPositions = GetOpenPositions(userId);
         foreach (var pos in openPositions)
@@ -108,12 +111,63 @@ public class PositionService
                     if (EvaluateStopLoss(currentPos, price))
                     {
                         currentPos.LifecycleState = "Stopped";
+                        _tradingLog.AddEntry(new TradingLogEntry
+                        {
+                            TimestampUtc = DateTime.UtcNow,
+                            UserId = currentPos.UserId,
+                            EventType = "SL_TETIKLENDI",
+                            Symbol = currentPos.Symbol,
+                            Title = "SL tetiklendi: " + currentPos.Symbol,
+                            Reason = "Fiyat SL seviyesine ulaştı. Satış emri verildi.",
+                            Price = price,
+                            OldValueLabel = "SL=" + currentPos.StopLoss,
+                            NewValueLabel = "Fiyat=" + price,
+                            PositionId = currentPos.Id,
+                            Quantity = currentPos.Quantity
+                        });
                         onTrigger(currentPos, "STOP_LOSS");
                         continue;
+                    }
+                    if (onPartialTP1 != null && currentPos.InitialTakeProfitPrice > 0 && !currentPos.TP1PartialSoldAt.HasValue
+                        && currentPos.PartialSellAtTP1Percent > 0 && price >= currentPos.InitialTakeProfitPrice)
+                    {
+                        decimal qtyToSell = Math.Round(currentPos.Quantity * currentPos.PartialSellAtTP1Percent, TradingBotConstants.QuantityDecimalPlaces);
+                        if (qtyToSell > 0 && qtyToSell < currentPos.Quantity)
+                        {
+                            _tradingLog.AddEntry(new TradingLogEntry
+                            {
+                                TimestampUtc = DateTime.UtcNow,
+                                UserId = currentPos.UserId,
+                                EventType = "TP1_KISMI_TETIKLENDI",
+                                Symbol = currentPos.Symbol,
+                                Title = "TP1 kısmi tetiklendi: " + currentPos.Symbol,
+                                Reason = "Fiyat >= InitialTakeProfitPrice. Kısmi satış tetikleniyor.",
+                                Price = price,
+                                Quantity = qtyToSell,
+                                OldValueLabel = "TP1=" + currentPos.InitialTakeProfitPrice,
+                                NewValueLabel = "Fiyat=" + price + " Kısmi%=" + (currentPos.PartialSellAtTP1Percent * 100)
+                            });
+                            onPartialTP1(currentPos, qtyToSell, price);
+                            continue;
+                        }
                     }
                     if (EvaluateTakeProfit(currentPos, price))
                     {
                         currentPos.LifecycleState = "Closed";
+                        _tradingLog.AddEntry(new TradingLogEntry
+                        {
+                            TimestampUtc = DateTime.UtcNow,
+                            UserId = currentPos.UserId,
+                            EventType = "TP_TETIKLENDI",
+                            Symbol = currentPos.Symbol,
+                            Title = "TP tetiklendi: " + currentPos.Symbol,
+                            Reason = "Fiyat TP seviyesine ulaştı. Satış emri verildi.",
+                            Price = price,
+                            OldValueLabel = "TP=" + currentPos.TakeProfit,
+                            NewValueLabel = "Fiyat=" + price,
+                            PositionId = currentPos.Id,
+                            Quantity = currentPos.Quantity
+                        });
                         onTrigger(currentPos, "TAKE_PROFIT");
                         continue;
                     }
@@ -133,6 +187,31 @@ public class PositionService
         ClosePositionSafely(positionId);
     }
 
+    /// <summary>Kısmi satış: pozisyondan miktar düşer; bakiye/trade history OrderExecutor tarafında güncellenir. reason TP1_PARTIAL ise TP1PartialSoldAt set edilir.</summary>
+    public void ReducePosition(int positionId, decimal quantitySold, decimal executedPrice, string reason)
+    {
+        if (quantitySold <= 0) return;
+        lock (_updateLock)
+        {
+            if (!_positions.TryGetValue(positionId, out var pos)) return;
+            if (pos.Quantity < quantitySold) return;
+            pos.Quantity = Math.Round(pos.Quantity - quantitySold, TradingBotConstants.QuantityDecimalPlaces);
+            pos.InvestedAmount = Math.Round(pos.Quantity * pos.EntryPrice, TradingBotConstants.PriceDecimalPlaces);
+            pos.CurrentValue = Math.Round(pos.Quantity * pos.CurrentPrice, TradingBotConstants.PriceDecimalPlaces);
+            UpdateUnrealizedPnL(pos);
+            if (string.Equals(reason, "TP1_PARTIAL", StringComparison.OrdinalIgnoreCase))
+                pos.TP1PartialSoldAt = DateTime.UtcNow;
+            if (pos.Quantity <= 0)
+            {
+                pos.Status = PositionStatus.CLOSED;
+                pos.LifecycleState = "Closed";
+            }
+            else
+                pos.LifecycleState = "Partial";
+            _logger.LogInformation("ReducePosition {Symbol}: sold {Qty}, remaining {Remaining}, reason={Reason}", pos.Symbol, quantitySold, pos.Quantity, reason);
+        }
+    }
+
     /// <summary>Kullanıcının açık pozisyonlarını al.</summary>
     public List<Position> GetOpenPositions(string userId)
     {
@@ -146,6 +225,65 @@ public class PositionService
     {
         return _positions.Values
             .FirstOrDefault(p => p.UserId == userId && string.Equals(p.Symbol, symbol, StringComparison.OrdinalIgnoreCase) && p.Status == PositionStatus.OPEN);
+    }
+
+    /// <summary>İlk emir anında Trade Memory snapshot'ı alır; sadece bir kez doldurulur (akılda kalır).</summary>
+    public void SetTradeSnapshotFromAnalysis(Position position, CoinAnalysis analysis)
+    {
+        if (position == null || analysis == null) return;
+        if (position.SnapshotTakenAt.HasValue) return;
+        lock (_updateLock)
+        {
+            if (position.SnapshotTakenAt.HasValue) return;
+            position.SnapshotTakenAt = DateTime.UtcNow;
+            position.InitialTakeProfitPrice = analysis.TakeProfit > 0 ? Math.Round(analysis.TakeProfit, TradingBotConstants.PriceDecimalPlaces) : position.TakeProfit;
+            position.SnapshotTP2 = analysis.ProfitLadder != null && analysis.ProfitLadder.Count > 0 ? analysis.ProfitLadder[0] : position.InitialTakeProfitPrice;
+            position.SnapshotTP3 = analysis.ProfitLadder != null && analysis.ProfitLadder.Count > 1 ? analysis.ProfitLadder[1] : position.SnapshotTP2;
+            position.SnapshotRating = analysis.InstitutionalRating ?? "B";
+            position.StopLossReason = "ATR";
+            position.SnapshotHasBOS = analysis.HasBOS;
+            position.SnapshotHasCHoCH = analysis.HasCHoCH;
+            position.SnapshotHasFVG = analysis.HasFVG;
+            position.SnapshotTrendDirection = analysis.RegimeType;
+            position.TrailingActivationPointPercent = TradingBotConstants.TrailingActivationPercent;
+            position.PartialSellAtTP1Percent = 0.30m;
+            _tradingLog.AddEntry(new TradingLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                UserId = position.UserId,
+                EventType = "TRADE_MEMORY_SNAPSHOT",
+                Symbol = position.Symbol,
+                Title = "Trade Memory snapshot: " + position.Symbol,
+                Reason = "İlk emir hafızası alındı: InitialSL, InitialTP, Rating, BOS/CHoCH/FVG, TP1 kısmi %.",
+                Rating = position.SnapshotRating,
+                Price = position.InitialStopLoss,
+                Price2 = position.InitialTakeProfitPrice,
+                OldValueLabel = "—",
+                NewValueLabel = "SL=" + position.InitialStopLoss + " TP1=" + position.InitialTakeProfitPrice + " Rating=" + position.SnapshotRating,
+                DetailJson = System.Text.Json.JsonSerializer.Serialize(new { position.InitialStopLoss, position.InitialTakeProfitPrice, position.SnapshotRating, position.PartialSellAtTP1Percent, position.SnapshotTrendDirection })
+            });
+            _logger.LogInformation("Trade Memory snapshot saved for {Symbol}: TP1={TP1}, Rating={Rating}, BOS={BOS}", position.Symbol, position.InitialTakeProfitPrice, position.SnapshotRating, position.SnapshotHasBOS);
+        }
+    }
+
+    /// <summary>Sert düşüş (dump) tespiti: skor çöküşü + fiyat zararda ise true.</summary>
+    public static bool DetectDumpCondition(Position pos, decimal currentPrice, CoinAnalysis analysis)
+    {
+        return DetectDumpCondition(pos, currentPrice, analysis, null);
+    }
+
+    /// <summary>Sert düşüş (dump) tespiti; opsiyonel order book pressure ile (Plan 3.4).</summary>
+    public static bool DetectDumpCondition(Position pos, decimal currentPrice, CoinAnalysis analysis, decimal? orderBookPressure)
+    {
+        if (pos == null || analysis == null) return false;
+        decimal dropFromEntry = pos.EntryPrice > 0 ? (pos.EntryPrice - currentPrice) / pos.EntryPrice * 100 : 0;
+        bool scoreCollapse = (analysis.Score < 45) || string.Equals(analysis.InstitutionalRating, "C", StringComparison.OrdinalIgnoreCase);
+        bool priceInLoss = currentPrice < pos.EntryPrice;
+        bool bigDrop = dropFromEntry >= 3m;
+        if (scoreCollapse && (priceInLoss || bigDrop)) return true;
+        if (analysis.RSI > 0 && analysis.RSI < 28 && priceInLoss) return true;
+        if (orderBookPressure.HasValue && orderBookPressure.Value < -0.3m && priceInLoss) return true;
+        return false;
     }
 
     /// <summary>Tüm açık pozisyonların fiyatlarını güncelle.</summary>
@@ -287,8 +425,24 @@ public class PositionService
         decimal effectiveStop = TradingBotConstants.GetEffectiveTrailingStop(price, pos.InitialStopLoss);
         if (effectiveStop > pos.StopLoss)
         {
+            decimal oldSL = pos.StopLoss;
             pos.StopLoss = effectiveStop;
             pos.LastTrailingUpdateAt = DateTime.UtcNow;
+            _tradingLog.AddEntry(new TradingLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                UserId = pos.UserId,
+                EventType = "TRAILING_GUNCELLEME",
+                Symbol = pos.Symbol,
+                Title = "Trailing güncelleme: " + pos.Symbol,
+                Reason = "Kâr eşiği aşıldı; trailing stop yukarı çekildi. Floor = InitialStopLoss.",
+                Price = price,
+                OldValue = oldSL,
+                NewValue = pos.StopLoss,
+                OldValueLabel = "SL=" + oldSL,
+                NewValueLabel = "SL=" + pos.StopLoss,
+                CalculationSummary = "Unrealized%=" + unrealizedPercent.ToString("F2") + "%, Activation%=" + activationThreshold
+            });
             _logger.LogInformation("Trailing Stop updated for {Symbol}: SL=${Stop} (floor InitialSL=${Floor})", pos.Symbol, pos.StopLoss, pos.InitialStopLoss);
         }
     }
