@@ -25,6 +25,8 @@ public class OrderExecutor
 
     private const decimal CommissionRate = 0.001m;
     private const decimal MaxSpreadPct = 0.5m;
+    /// <summary>İşlem anında en fazla bu kadar kötü fiyat kabul edilir (slippage tavanı). Trade anında aşırı zarar riski azaltılır.</summary>
+    private const decimal MaxSlippagePct = 0.3m;
     private const decimal MinLiquidityFactor = 1.2m;
     private const decimal MaxPositionSizeUsdt = 2000m;
 
@@ -121,7 +123,11 @@ public class OrderExecutor
                     SafeLogExecution(LogLevel.Warning, "Insufficient position for {UserId}: {Symbol}", userId, symbol);
                     return order;
                 }
-
+                if (string.Equals(closeReason, "TAKE_PROFIT", StringComparison.OrdinalIgnoreCase) && executedPrice < position.EntryPrice)
+                {
+                    executedPrice = position.EntryPrice;
+                    commission = quantity * executedPrice * CommissionRate;
+                }
                 var trade = new TradeRecord
                 {
                     UserId = userId,
@@ -425,6 +431,8 @@ public class OrderExecutor
         if (totalDepth < quantity * MinLiquidityFactor) { rejectReason = "Insufficient liquidity."; return false; }
 
         slippage = CalculateSlippage(orderbook, side, quantity, marketPrice);
+        decimal maxSlippageAmount = marketPrice * (MaxSlippagePct / 100m);
+        if (slippage > maxSlippageAmount) slippage = maxSlippageAmount;
         executedPrice = side == OrderSide.BUY ? marketPrice + slippage : marketPrice - slippage;
         if (executedPrice <= 0) executedPrice = marketPrice;
         commission = quantity * executedPrice * CommissionRate;
@@ -508,7 +516,7 @@ public class OrderExecutor
         ApplySLTPRespectingMemory(pos, analysis);
     }
 
-    /// <summary>Portfolio taraması sonucu: bu sembole ait bekleyen kademe (ladder) emirlerinin limit fiyatlarını canlı analize göre günceller.</summary>
+    /// <summary>Portfolio taraması sonucu: bu sembole ait bekleyen kademe (ladder) emirlerinin limit fiyatlarını canlı analize göre günceller. Yeni fiyat mevcut ile aynıysa güncelleme ve log yapılmaz.</summary>
     public void ApplyAnalysisToPendingOrders(string userId, string symbol, CoinAnalysis analysis)
     {
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(symbol) || analysis?.LadderStagePrices == null || analysis.LadderStagePrices.Count == 0) return;
@@ -518,7 +526,10 @@ public class OrderExecutor
             decimal? oldLimit = o.LimitPrice;
             if (o.LadderStage == 2 && prices.Count >= 1)
             {
-                o.LimitPrice = Math.Round(prices[0], TradingBotConstants.PriceDecimalPlaces);
+                decimal newPrice = Math.Round(prices[0], TradingBotConstants.PriceDecimalPlaces);
+                if (oldLimit.HasValue && oldLimit.Value == newPrice)
+                    continue;
+                o.LimitPrice = newPrice;
                 _tradingLog.AddEntry(new TradingLogEntry
                 {
                     TimestampUtc = DateTime.UtcNow,
@@ -527,19 +538,22 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "Kademe 2 limit güncelleme: " + symbol,
                     Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 2 limit fiyat güncellendi.",
-                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 2 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + o.LimitPrice + " USDT. Emir bu fiyata ulaşıldığında dolacak.",
+                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 2 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + newPrice + " USDT. Emir bu fiyata ulaşıldığında dolacak.",
                     OrderId = o.Id,
-                    Price = o.LimitPrice,
+                    Price = newPrice,
                     OldValue = oldLimit,
-                    NewValue = o.LimitPrice,
+                    NewValue = newPrice,
                     OldValueLabel = oldLimit.HasValue ? "Eski=" + oldLimit : "—",
-                    NewValueLabel = "Yeni=" + o.LimitPrice
+                    NewValueLabel = "Yeni=" + newPrice
                 });
-                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 2 limit price updated to {Price}", o.Id, symbol, o.LimitPrice);
+                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 2 limit price updated to {Price}", o.Id, symbol, newPrice);
             }
             else if (o.LadderStage == 3 && prices.Count >= 2)
             {
-                o.LimitPrice = Math.Round(prices[1], TradingBotConstants.PriceDecimalPlaces);
+                decimal newPrice = Math.Round(prices[1], TradingBotConstants.PriceDecimalPlaces);
+                if (oldLimit.HasValue && oldLimit.Value == newPrice)
+                    continue;
+                o.LimitPrice = newPrice;
                 _tradingLog.AddEntry(new TradingLogEntry
                 {
                     TimestampUtc = DateTime.UtcNow,
@@ -548,15 +562,15 @@ public class OrderExecutor
                     Symbol = symbol,
                     Title = "Kademe 3 limit güncelleme: " + symbol,
                     Reason = "Portfolio taraması: sinyal fiyatları değişti; Kademe 3 limit fiyat güncellendi.",
-                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 3 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + o.LimitPrice + " USDT.",
+                    Explanation = "Portfolio taraması sonucu canlı analiz sinyalleri değişti. Kademe 3 bekleyen limit emrinin fiyatı güncellendi: Eski limit " + (oldLimit.HasValue ? oldLimit.Value.ToString() : "—") + " → Yeni limit " + newPrice + " USDT.",
                     OrderId = o.Id,
-                    Price = o.LimitPrice,
+                    Price = newPrice,
                     OldValue = oldLimit,
-                    NewValue = o.LimitPrice,
+                    NewValue = newPrice,
                     OldValueLabel = oldLimit.HasValue ? "Eski=" + oldLimit : "—",
-                    NewValueLabel = "Yeni=" + o.LimitPrice
+                    NewValueLabel = "Yeni=" + newPrice
                 });
-                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 3 limit price updated to {Price}", o.Id, symbol, o.LimitPrice);
+                SafeLogExecution(LogLevel.Information, "Pending order {OrderId} {Symbol} Stage 3 limit price updated to {Price}", o.Id, symbol, newPrice);
             }
         }
     }
@@ -590,7 +604,7 @@ public class OrderExecutor
         SafeLogExecution(LogLevel.Information, "Position {Symbol} SL/TP set: SL=${SL}, TP=${TP}, ATRAtOpen={ATR}", analysis.Symbol, pos.StopLoss, pos.TakeProfit, pos.ATRAtOpen);
     }
 
-    /// <summary>SL/TP'yi analize göre günceller; Trade Memory varsa SL/TP asla aşağı çekilmez (sadece yukarı trail).</summary>
+    /// <summary>SL/TP'yi analize göre günceller; Trade Memory varsa SL/TP asla aşağı çekilmez. Sadece anlamlı değişiklikte günceller (fiyat salındığında sürekli oynayıp satış/dur tetiklenmesini engellememek için).</summary>
     private void ApplySLTPRespectingMemory(Position pos, CoinAnalysis analysis)
     {
         if (pos == null || analysis == null) return;
@@ -605,6 +619,11 @@ public class OrderExecutor
         }
         decimal oldSL = pos.StopLoss;
         decimal oldTP = pos.TakeProfit;
+        const decimal MinChangePct = 0.005m;
+        if (oldSL > 0 && newSl < oldSL * (1 + MinChangePct)) newSl = oldSL;
+        if (oldTP > 0 && newTp < oldTP * (1 + MinChangePct)) newTp = oldTP;
+        if (newSl == oldSL && newTp == oldTP)
+            return;
         pos.StopLoss = newSl;
         pos.TakeProfit = newTp;
         if (pos.ATRAtOpen <= 0 && analysis.ATR > 0)
