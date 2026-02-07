@@ -55,6 +55,7 @@
         .depth-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #00ff9d; animation: depthPulse 0.8s ease-in-out infinite; }
         #scanConsole, #scanConsole * { color: #f0f6fc !important; }
         #scanConsole .text-success, #scanConsole span[style*="00ff9d"] { color: #00ff9d !important; }
+        .scanner-card h6.fw-bold, #section-console h6, .scanner-card .d-flex.h6, .scanner-card h6 { color: #fff !important; }
         #trackPanel, #trackPanel .text-muted { color: #c9d1d9 !important; }
         #trackPanel #trackPairsList { color: #8b949e !important; }
         @@keyframes depthPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
@@ -121,7 +122,7 @@
     <div class="col-12 col-lg-6 mb-2 mb-lg-0">
         <div class="scanner-card p-3 h-100">
             <div class="d-flex align-items-center justify-content-between mb-2">
-                <h6 class="text-white small mb-0 fw-bold"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
+                <h6 class="text-white small mb-0 fw-bold" style="color:#fff!important"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
                 <span class="badge bg-success px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
             </div>
             <div id="scanConsole" style="height: 90px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #fff; padding: 8px; background: rgba(0,0,0,0.3); border-radius: 8px;">
@@ -132,7 +133,7 @@
     <div class="col-12 col-lg-6">
         <div class="scanner-card p-3 h-100">
             <div class="d-flex align-items-center justify-content-between mb-2">
-                <h6 class="text-white small mb-0 fw-bold"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
+                <h6 class="text-white small mb-0 fw-bold" style="color:#fff!important"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
             </div>
             <div id="trackPanel" style="height: 90px; overflow-y: auto; font-size: 0.75rem; padding: 8px; background: rgba(0,0,0,0.25); border-radius: 8px; color: #f0f6fc;">
                 <div class="mb-2"><span class="text-muted">Şu an:</span> <span id="trackCurrentOp" style="color:#00ff9d">Beklemede</span></div>
@@ -493,9 +494,12 @@
             if (icon) icon.style.transform = section.classList.contains('section-collapsed') ? 'rotate(-90deg)' : '';
         }
 
-        // Tarama kesinlikle kaldıraç isimleriyle: önce Futures (türev) listesi, sonra spot (Scanner) ile eşleştirme
+        // Tarama paralel: Futures ve Spot ayrı istek; biri gelir gelmez tablo dolar (beklemeden)
         function fetchInitialResults() {
-            // 1) Kaldıraç isimleriyle tarama: Futures ticker listesi (symbols göndermiyoruz = tüm/top kaldıraç sembolleri)
+            var spotStarted = false;
+            function maybeStartSpotRefresh() { if (!spotStarted && leverageTickers.length > 0) { spotStarted = true; startSpotOnlyRefresh(); } }
+
+            // 1) Futures listesi — geldiği an tabloyu doldur (Sadece türev hemen dolsun)
             fetch('/TradingBot/GetFuturesTickers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
@@ -504,16 +508,22 @@
                         futuresBySymbol = {};
                         data.tickers.forEach(function(t) { futuresBySymbol[t.symbol] = t; });
                     }
-                    // 2) Spot (Scanner) verisi – aynı sembol adı ile karşılaştırma (coin adı = kaldıraç adı)
-                    return fetch('/TradingBot/ScanMarket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topN: 200 }) });
+                    renderAll();
+                    maybeStartSpotRefresh();
                 })
+                .catch(function() { renderAll(); maybeStartSpotRefresh(); });
+
+            // 2) Spot (Scanner) — aynı anda istek; gelir gelmez Spot eşleşen dolsun
+            fetch('/TradingBot/ScanMarket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topN: 200 }) })
                 .then(function(r) { return r && r.ok ? r.json() : null; })
                 .then(function(data) {
-                    if (data && data.success && data.results) opportunities = data.results;
-                    renderAll();
-                    startSpotOnlyRefresh();
+                    if (data && data.success && data.results) {
+                        opportunities = data.results;
+                        renderAll();
+                    }
+                    maybeStartSpotRefresh();
                 })
-                .catch(function() { renderAll(); startSpotOnlyRefresh(); });
+                .catch(function() { maybeStartSpotRefresh(); });
         }
 
         // Sadece Spot eşleşen alanındaki semboller için sürekli ek tarama; değerler anlık güncel kalır
