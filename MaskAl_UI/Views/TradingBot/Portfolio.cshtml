@@ -319,6 +319,8 @@
             color: var(--accent-green) !important;
             border: 1px solid rgba(0, 255, 157, 0.3);
         }
+        #recentTradesTabs .nav-link { border-radius: 8px; color: #333; font-weight: 600; }
+        #recentTradesTabs .nav-link.active { background: rgba(0, 255, 157, 0.2) !important; color: var(--accent-green) !important; border: 1px solid rgba(0, 255, 157, 0.3); }
 
         .quantum-monitor-flash {
             animation: quantumGreenFlash 1.5s ease-out;
@@ -515,7 +517,7 @@
                         <button type="button" class="btn btn-sm btn-danger" id="btnSellAllPositions" title="Tüm açık pozisyonları anlık fiyattan sat">
                             <i class="fas fa-hand-holding-usd me-1"></i> Tümünü Sat
                         </button>
-                        <button class="btn btn-sm btn-outline-command" onclick="loadPortfolio()">
+                        <button class="btn btn-sm btn-outline-command" onclick="loadPortfolio(true)">
                             <i class="fas fa-sync-alt me-1"></i> Güncelle
                         </button>
                     </div>
@@ -560,9 +562,17 @@
 
             <!-- Satın Alındı / Satıldı -->
             <div class="glass-table-container mb-4" id="recentTradesSection" style="min-height: 200px;">
-                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-history text-info me-2"></i>Satın Alındı / Satıldı</h5>
-                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi.</p>
-                <div class="table-responsive">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 px-2">
+                    <div>
+                        <h5 class="mb-1 fw-bold section-title"><i class="fas fa-history text-info me-2"></i>Satın Alındı / Satıldı</h5>
+                        <p class="small text-muted mb-0">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi.</p>
+                    </div>
+                    <ul class="nav nav-pills nav-sm gap-1 mb-0" id="recentTradesTabs" role="tablist">
+                        <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2 active" href="#" data-tab="last10" id="tabRecentLast10" role="tab">Son 10</a></li>
+                        <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="all" id="tabRecentAll" role="tab">Alınan Satılan Tümü</a></li>
+                    </ul>
+                </div>
+                <div class="table-responsive" id="recentTradesTableWrap" style="max-height: 320px; overflow-y: auto;">
                     <table class="table table-quantum mb-0" id="recentTradesTable">
                         <thead>
                             <tr>
@@ -847,6 +857,7 @@
         let portfolioData = null;
         let nearMissSetups = [];
         let currentPositionTab = 'all';
+        let currentRecentTradesTab = 'last10';
         let _appModalCallback = null;
         const appModalEl = document.getElementById('appModal');
         const appModalTitle = document.getElementById('appModalTitle');
@@ -898,7 +909,7 @@
         });
 
         connection.on("ReceiveBotBuy", () => {
-            loadPortfolio();
+            loadPortfolio(true);
         });
 
         connection.start().catch(err => console.error("SignalR Connection Error: ", err));
@@ -942,8 +953,10 @@
                 const hash = (location.hash || '').slice(1);
                 if (VALID_TABS.includes(hash) && hash !== currentPositionTab) setPositionTab(hash);
             });
-            loadPortfolio();
-            setInterval(loadPortfolio, 2000);
+            loadPortfolio(false);
+            setTimeout(function() { loadPortfolio(true); }, 500);
+            setInterval(function() { loadPortfolio(false); }, 2000);
+            setInterval(function() { loadPortfolio(true); }, 15000);
             document.querySelectorAll('#positionTabs .nav-link').forEach((link) => {
                 link.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -970,7 +983,7 @@
                             .then(function(data) {
                                 if (data && data.success) {
                                     showAppAlert('İşlem tamamlandı', data.message || (data.cancelledCount > 0 ? data.cancelledCount + ' emir iptal edildi.' : 'İptal edilecek bekleyen emir yok.'));
-                                    loadPortfolio();
+                                    loadPortfolio(true);
                                 } else showAppAlert('Hata', data && data.error ? data.error : 'İptal işlemi başarısız.');
                             })
                             .catch(function(err) { showAppAlert('Hata', 'İstek hatası: ' + (err.message || err)); })
@@ -995,10 +1008,18 @@
                     showAppConfirm('Acil durum – Alım satımı durdur', 'Bekleyen emirler iptal edilecek ve tüm açık pozisyonlar anlık fiyattan kapatılacak. Alım satım durdurulacak. Onaylıyor musunuz?', function() { executeEmergencyStop(); }, { danger: true, confirmText: 'Evet, durdur' });
                 });
             }
+            document.querySelectorAll('#recentTradesTabs .nav-link').forEach(function(link) {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    setRecentTradesTab(link.dataset.tab || 'last10');
+                });
+            });
         });
 
-        function loadPortfolio() {
-            fetch('/TradingBot/GetPortfolio?userId=demo_user')
+        function loadPortfolio(fullUpdate) {
+            var skip = (fullUpdate === true) ? 'false' : 'true';
+            var url = '/TradingBot/GetPortfolio?userId=demo_user&skipPriceUpdate=' + skip + '&_=' + Date.now();
+            fetch(url)
                 .then(function(r) {
                     if (!r.ok) throw new Error('Ağ hatası: ' + r.status);
                     return r.json();
@@ -1028,6 +1049,9 @@
                 .catch(function(err) {
                     var lastSync = document.getElementById('lastSyncTime');
                     if (lastSync) lastSync.innerText = 'Bağlantı hatası';
+                    if (err && err.message && err.message.indexOf('503') !== -1) {
+                        console.warn('Server is busy (503); will retry.');
+                    }
                     console.error('GetPortfolio fetch error:', err);
                 });
         }
@@ -1076,13 +1100,17 @@
 
         function renderRecentTrades(trades) {
             const tbody = document.getElementById('recentTradesBody');
+            const wrap = document.getElementById('recentTradesTableWrap');
             if (!tbody) return;
             if (!trades || trades.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
+                if (wrap) wrap.style.maxHeight = '320px';
                 return;
             }
+            const list = currentRecentTradesTab === 'last10' ? trades.slice(0, 10) : trades;
+            if (wrap) wrap.style.maxHeight = currentRecentTradesTab === 'all' ? '420px' : '320px';
             let html = '';
-            trades.slice(0, 15).forEach(t => {
+            list.forEach(t => {
                 const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
                 const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
@@ -1097,6 +1125,15 @@
                 </tr>`;
             });
             tbody.innerHTML = html;
+        }
+
+        function setRecentTradesTab(tab) {
+            currentRecentTradesTab = tab;
+            document.querySelectorAll('#recentTradesTabs .nav-link').forEach(function(link) {
+                link.classList.toggle('active', (link.dataset.tab || '') === tab);
+            });
+            if (portfolioData && portfolioData.recentTrades)
+                renderRecentTrades(portfolioData.recentTrades);
         }
 
         function updateModalIfOpen() {
@@ -1504,7 +1541,7 @@
                         showAppAlert('İşlem tamamlandı', currentSymbol + ' pozisyonu kapatıldı.');
                         var tradeModal = document.getElementById('tradeModal');
                         if (tradeModal) bootstrap.Modal.getInstance(tradeModal) && bootstrap.Modal.getInstance(tradeModal).hide();
-                        loadPortfolio();
+                        loadPortfolio(true);
                     } else showAppAlert('Hata', (data && data.error) ? data.error : 'Satış işlemi başarısız.');
                 })
                 .catch(function(err) { showAppAlert('Hata', 'İstek hatası: ' + (err.message || err)); });
@@ -1522,7 +1559,7 @@
                         onComplete(done, failed);
                     } else {
                         showAppAlert('Tümünü sat', done + ' pozisyon kapatıldı.' + (failed > 0 ? ' ' + failed + ' işlem başarısız.' : ''));
-                        loadPortfolio();
+                        loadPortfolio(true);
                     }
                     return;
                 }
@@ -1552,13 +1589,13 @@
                     if (positions.length === 0) {
                         if (btn) btn.disabled = false;
                         showAppAlert('Acil durum', 'Bekleyen emirler iptal edildi. Açık pozisyon yoktu.');
-                        loadPortfolio();
+                        loadPortfolio(true);
                         return;
                     }
                     executeSellAllPositions(positions, function(done, failed) {
                         if (btn) btn.disabled = false;
                         showAppAlert('Acil durum', 'Bekleyen emirler iptal edildi. ' + done + ' pozisyon kapatıldı.' + (failed > 0 ? ' ' + failed + ' işlem başarısız.' : ''));
-                        loadPortfolio();
+                        loadPortfolio(true);
                     });
                 })
                 .catch(function(err) {

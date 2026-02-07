@@ -85,9 +85,9 @@ builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();
 builder.Services.AddHostedService<MaskAl_UI.Services.CryptoAIService>();
 builder.Services.AddHostedService<MaskAl_UI.Services.TradingBackgroundService>();
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();
-builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.PositionService>();
-builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradeHistoryService>();
-builder.Services.AddScoped<MaskAL.Domain.TradingBot.Services.OrderExecutor>();
+            builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.PositionService>();
+            builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradeHistoryService>();
+            builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.OrderExecutor>();
 
 // ─── Build application ─────────────────────────────────────────────────────
 var app = builder.Build();

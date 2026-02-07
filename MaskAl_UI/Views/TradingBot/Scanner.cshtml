@@ -369,6 +369,18 @@
     </div>
 </div>
 
+<!-- Al butonu: işlem süresi loading (yüzde dolan) -->
+<div id="executeLoadingOverlay" class="position-fixed top-0 start-0 w-100 h-100" style="background: rgba(0,0,0,0.75); z-index: 9999; display: none; align-items: center; justify-content: center;">
+    <div class="bg-dark rounded-3 shadow-lg p-4 text-center" style="min-width: 280px; border: 1px solid #00ff9d;">
+        <div class="spinner-border text-success mb-3" role="status"><span class="visually-hidden">Yükleniyor</span></div>
+        <div class="fw-bold text-white mb-2" id="executeLoadingText">İşlem yapılıyor…</div>
+        <div class="progress mb-0" style="height: 8px; background: rgba(255,255,255,0.1);">
+            <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" id="executeLoadingBar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+        </div>
+        <div class="small text-muted mt-2" id="executeLoadingPercent">0%</div>
+    </div>
+</div>
+
 <!-- Scanner sayfa mesaj modalı (alert yerine) -->
 <div class="modal fade" id="scannerAppModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -758,7 +770,10 @@
                              <div class="badge badge-dark border border-secondary">${item.execType || 'WAIT'}</div>
                         </td>
                         <td>
-                            <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}')" class="btn btn-xs btn-outline-success">Quantum Execute</button>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}', true)" class="btn btn-xs btn-outline-success">Quantum Execute</button>
+                                <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}', false)" class="btn btn-xs btn-success" title="Bota gönder, alım işlemini başlat"><i class="fas fa-shopping-cart me-1"></i> Al</button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -775,8 +790,9 @@
             new bootstrap.Modal(el).show();
         }
 
-        function showExecuteConfirmModal(event, symbol) {
+        function showExecuteConfirmModal(event, symbol, redirectOnSuccess) {
             event.stopPropagation();
+            if (redirectOnSuccess === undefined) redirectOnSuccess = true;
             var item = opportunities.find(function(o) { return o.symbol === symbol; });
             if (!item) {
                 showScannerAlert('Hata', 'Bu sembol için veri bulunamadı. Lütfen tabloyu yenileyin.');
@@ -836,29 +852,73 @@
 
             var modalEl = document.getElementById('executeConfirmModal');
             var submitBtn = document.getElementById('executeConfirmSubmitBtn');
+            var overlay = document.getElementById('executeLoadingOverlay');
+            var loadingBar = document.getElementById('executeLoadingBar');
+            var loadingText = document.getElementById('executeLoadingText');
+            var loadingPercent = document.getElementById('executeLoadingPercent');
             var once = false;
+            var loadingInterval = null;
+
             submitBtn.onclick = function() {
                 if (once) return;
                 once = true;
                 submitBtn.disabled = true;
+                var allowLiveAnalysis = (redirectOnSuccess === false);
+                var body = { userId: 'demo_user', symbol: symbol, allowLiveAnalysis: allowLiveAnalysis };
+
+                if (!redirectOnSuccess) {
+                    bootstrap.Modal.getInstance(modalEl).hide();
+                    if (overlay) {
+                        overlay.style.display = 'flex';
+                        if (loadingBar) { loadingBar.style.width = '0%'; loadingBar.setAttribute('aria-valuenow', 0); loadingBar.textContent = '0%'; }
+                        if (loadingPercent) loadingPercent.textContent = '0%';
+                        if (loadingText) loadingText.textContent = 'İşlem yapılıyor…';
+                    }
+                    var pct = 0;
+                    loadingInterval = setInterval(function() {
+                        pct = Math.min(pct + (Math.random() * 8 + 4), 90);
+                        if (loadingBar) { loadingBar.style.width = pct + '%'; loadingBar.setAttribute('aria-valuenow', Math.round(pct)); loadingBar.textContent = Math.round(pct) + '%'; }
+                        if (loadingPercent) loadingPercent.textContent = Math.round(pct) + '%';
+                    }, 180);
+                }
+
                 fetch('/TradingBot/AutoTrade', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId: 'demo_user', symbol: symbol })
+                    body: JSON.stringify(body)
                 })
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
-                    bootstrap.Modal.getInstance(modalEl).hide();
-                    if (data.success) {
-                        showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı. Portfolio sayfasından takip edebilirsiniz.');
-                        setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 1500);
+                    if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+                    if (!redirectOnSuccess && overlay) {
+                        if (loadingBar) { loadingBar.style.width = '100%'; loadingBar.setAttribute('aria-valuenow', 100); loadingBar.textContent = '100%'; }
+                        if (loadingPercent) loadingPercent.textContent = '100%';
+                        if (loadingText) loadingText.textContent = data.success ? 'İşlem tamamlandı' : 'Hata';
+                        setTimeout(function() {
+                            overlay.style.display = 'none';
+                            if (data.success) showScannerAlert('İşlem tamamlandı', symbol + ' için kademeli alım başlatıldı.');
+                            else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
+                        }, 1200);
                     } else {
-                        showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
+                        if (data.success) {
+                            showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı. Portfolio sayfasına yönlendiriliyorsunuz…');
+                            setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 2500);
+                        } else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
                     }
                 })
                 .catch(function(err) {
-                    bootstrap.Modal.getInstance(modalEl).hide();
-                    showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
+                    if (loadingInterval) { clearInterval(loadingInterval); loadingInterval = null; }
+                    if (!redirectOnSuccess && overlay) {
+                        if (loadingBar) { loadingBar.style.width = '100%'; loadingBar.textContent = '100%'; }
+                        if (loadingPercent) loadingPercent.textContent = '100%';
+                        if (loadingText) loadingText.textContent = 'Hata';
+                        setTimeout(function() {
+                            overlay.style.display = 'none';
+                            showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
+                        }, 1200);
+                    } else {
+                        showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
+                    }
                 })
                 .finally(function() { submitBtn.disabled = false; once = false; });
             };

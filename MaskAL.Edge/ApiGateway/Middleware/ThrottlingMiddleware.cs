@@ -8,9 +8,9 @@ public class ThrottlingMiddleware
     private readonly RequestDelegate _next;
     private readonly ILogger<ThrottlingMiddleware> _logger;
     
-    // Config: Max 5 concurrent requests globally
+    // Config: Max concurrent requests globally (Portfolio/Scanner polling + normal traffic)
     private static int _concurrentRequests = 0;
-    private const int MaxConcurrentRequests = 50; // Higher for demo usability
+    private const int MaxConcurrentRequests = 120;
 
     public ThrottlingMiddleware(RequestDelegate next, ILogger<ThrottlingMiddleware> logger)
     {

@@ -128,22 +128,26 @@ public class TradingBotController : Controller
 
     #region Portfolio endpoints
 
-    /// <summary>API: Portfolio bilgilerini al.</summary>
+    /// <summary>API: Portfolio bilgilerini al. skipPriceUpdate=true ile hızlı yanıt (fiyat/risk güncellemesi atlanır).</summary>
     [HttpGet]
-    public async Task<IActionResult> GetPortfolio(string userId = "demo_user")
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true, Duration = 0)]
+    public async Task<IActionResult> GetPortfolio(string userId = "demo_user", bool skipPriceUpdate = false)
     {
         var timestamp = DateTime.UtcNow;
         try
         {
+            Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
             if (string.IsNullOrWhiteSpace(userId)) userId = "demo_user";
 
             var wallet = _walletService.GetWallet(userId);
             if (wallet == null)
                 wallet = _walletService.CreateWallet(userId);
 
-            await _positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
-            await _orderExecutor.ProcessPendingLadderOrdersAsync().ConfigureAwait(false);
-            await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) =>
+            if (!skipPriceUpdate)
+            {
+                await _positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
+                await _orderExecutor.ProcessPendingLadderOrdersAsync().ConfigureAwait(false);
+                await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) =>
             {
                 SafeLog(LogLevel.Information, "Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
                 try
@@ -155,6 +159,7 @@ public class TradingBotController : Controller
                     SafeLog(LogLevel.Error, ex, "GetPortfolio: Failed to close position {Id} on {Trigger}", pos.Id, trigger);
                 }
             }).ConfigureAwait(false);
+            }
 
             var positions = _positionService.GetOpenPositions(userId);
             var recentTrades = _tradeHistory.GetRecentTrades(userId, 20);
@@ -501,15 +506,17 @@ public class TradingBotController : Controller
         }
     }
 
-    /// <summary>API: Otonom İşlem (Kademeli Giriş).</summary>
+    /// <summary>API: Otonom İşlem (Kademeli Giriş). Miktar analizden (RecommendedQuantity) hesaplandığı için request.Quantity zorunlu değildir.</summary>
     [HttpPost]
     public async Task<IActionResult> AutoTrade([FromBody] TradeRequest request)
     {
         var timestamp = DateTime.UtcNow;
         try
         {
-            if (!ValidateTradeRequest(request, out string? validationError))
-                return Json(new { success = false, error = validationError ?? "Invalid request.", timestamp });
+            if (request == null)
+                return Json(new { success = false, error = "Request body required.", timestamp });
+            if (!ValidateSymbol(request.Symbol, out string? symbolError))
+                return Json(new { success = false, error = symbolError ?? "Invalid symbol.", timestamp });
 
             var userId = request!.UserId ?? "demo_user";
             if (!EnforceExecutionGuardrails(userId, out string? guardError))
@@ -526,7 +533,16 @@ public class TradingBotController : Controller
             {
                 analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
                 if (analysis == null)
-                    return Json(new { success = false, error = "Sinyal artık geçerli değil.", timestamp });
+                {
+                    if (request.AllowLiveAnalysis)
+                    {
+                        analysis = await BuildLiveAnalysisForSymbolAsync(request.Symbol!).ConfigureAwait(false);
+                        if (analysis == null)
+                            return Json(new { success = false, error = "Fiyat alınamadı veya sembol geçersiz.", timestamp });
+                    }
+                    else
+                        return Json(new { success = false, error = "Sinyal artık geçerli değil. (Quantum Execute yalnızca sayfa sinyali sağlandığında çalışır.)", timestamp });
+                }
             }
 
             SafeLog(LogLevel.Information, "AutoTrade (Ladder): {UserId} {Symbol}", userId, request.Symbol);
@@ -633,6 +649,76 @@ public class TradingBotController : Controller
         };
     }
 
+    /// <summary>Scanner "Al" butonu: Cache'de yoksa canlı fiyat ile Test coin mantığında analiz üretir; kademeli alım yapılır.</summary>
+    private async Task<CoinAnalysis?> BuildLiveAnalysisForSymbolAsync(string symbol)
+    {
+        decimal price;
+        try
+        {
+            price = await _binanceClient.GetPriceAsync(symbol).ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
+        if (price <= 0) return null;
+
+        decimal atr = price * TradingBotConstants.LadderFillAtrFallbackPercent;
+        decimal sl = price - (TradingBotConstants.K1Min * atr);
+        decimal tp = price + (TradingBotConstants.K2Normal * atr);
+        if (sl <= 0) sl = price * 0.98m;
+        decimal riskPerUnit = price - sl;
+        decimal recommendedQty = riskPerUnit > 0 ? TradingBotConstants.RiskPerTradeUsdt / riskPerUnit : TradingBotConstants.MaxPositionSizeUsdt / price;
+        recommendedQty = Math.Min(recommendedQty, TradingBotConstants.MaxPositionSizeUsdt / price);
+        recommendedQty = Math.Round(recommendedQty, TradingBotConstants.QuantityDecimalPlaces);
+        if (recommendedQty <= 0) recommendedQty = Math.Round(100m / price, TradingBotConstants.QuantityDecimalPlaces);
+
+        var stage2 = Math.Round(price * TradingBotConstants.LadderStage2FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+        var stage3 = Math.Round(price * TradingBotConstants.LadderStage3FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+
+        return new CoinAnalysis
+        {
+            Symbol = symbol,
+            CurrentPrice = price,
+            Change24h = 0,
+            Volume24h = 0,
+            Score = 70m,
+            InstitutionalRating = "A",
+            R2 = 0.6m,
+            ExpectedValue = 0.001m,
+            KellyFraction = 0.3m,
+            StopLoss = Math.Round(sl, TradingBotConstants.PriceDecimalPlaces),
+            TakeProfit = Math.Round(tp, TradingBotConstants.PriceDecimalPlaces),
+            PassesFilters = true,
+            IsTradeable = true,
+            RecommendedQuantity = recommendedQty,
+            ATR = atr,
+            Score1h = 70m,
+            Score4h = 70m,
+            RegressionSlope = 0.001m,
+            ZScore = 0.5m,
+            IsAboveCloud = true,
+            IsAboveCloud4h = true,
+            ADX = 20m,
+            RegimeType = "Trend",
+            HasBOS = false,
+            HasCHoCH = false,
+            HasFVG = true,
+            HasOrderBlock = false,
+            RiskScore = 0m,
+            VolatilityScore = 30m,
+            LiquidityScore = 80m,
+            TrendStrengthScore = 20m,
+            Rationale = "Manuel alım (Scanner Al butonu). Canlı fiyat ile kademeli giriş.",
+            RationaleSummary = "Scanner Al — kullanıcı onayı ile bota gönderildi",
+            LadderStagePrices = new List<decimal> { stage2, stage3 },
+            SuggestedEntryType = "Market",
+            ExecutionType = "MARKET",
+            DetectedPatterns = new List<string> { "ManualAl" },
+            AnalyzedAt = DateTime.UtcNow
+        };
+    }
+
     /// <summary>Checks bot enabled, max open positions. Returns false and message if execution not allowed.</summary>
     private bool EnforceExecutionGuardrails(string userId, out string? error)
     {
@@ -690,6 +776,8 @@ public class TradingBotController : Controller
         public string? Symbol { get; set; }
         public OrderSide Side { get; set; }
         public decimal Quantity { get; set; }
+        /// <summary>true = Al butonu (cache yoksa canlı fiyat ile alım); false = Quantum Execute (yalnızca sinyal/cache geçerliyse).</summary>
+        public bool AllowLiveAnalysis { get; set; }
     }
 }
 #endregion
