@@ -1,16 +1,41 @@
 namespace MaskAL.Domain.TradingBot;
 
 /// <summary>
-/// TradingBot algoritma sabitleri — tek kaynak (TRADINGBOT_SCANNER_PORTFOLIO_ANALIZ_RAPORU B.1).
-/// Tüm magic number'lar burada toplanır; CoinAnalyzer, OrderExecutor, PositionService bu sınıfı kullanır.
+/// Global institutional-grade AI quant constants — single source of truth for algorithm defaults.
+/// TradingBot algoritma sabitleri (TRADINGBOT_SCANNER_PORTFOLIO_ANALIZ_RAPORU B.1).
+/// Phases 2, 4, 5, 6, 9, 10 depend on this file; all existing constants and access paths are preserved.
 /// </summary>
 /// <remarks>
 /// Değişiklik yaparken rapor B.1 ve Bölüm F.7 (kar odaklı parametreler) ile uyumu koruyun.
 /// Kritik sınırlar: K1 1.0–4.0, R2 0–1, skor 0–100, oranlar pozitif.
+/// Additive only: new constants and groups may be added; existing names and values must not break.
 /// </remarks>
 public static class TradingBotConstants
 {
-    // ─── Geçerli aralıklar (doğrulama ve clamp için) ───
+    #region 1) Engine Versioning
+
+    /// <summary>Engine version identifier for audit and diagnostics.</summary>
+    public const string EngineVersion = "2.0.0";
+
+    /// <summary>Default engine profile name.</summary>
+    public const string DefaultEngineProfile = "Institutional";
+
+    #endregion
+
+    #region 2) Execution Engine Defaults
+
+    /// <summary>Default execution timeout (seconds).</summary>
+    public const int DefaultExecutionTimeoutSec = 30;
+
+    /// <summary>Minimum execution delay between orders (seconds).</summary>
+    public const int MinExecutionDelaySec = 1;
+
+    /// <summary>Maximum execution attempts per order.</summary>
+    public const int MaxExecutionAttempts = 3;
+
+    #endregion
+
+    #region Valid Ranges (doğrulama ve clamp için)
 
     /// <summary>Skor geçerli aralığı (min).</summary>
     public const decimal ScoreMin = 0m;
@@ -42,7 +67,9 @@ public static class TradingBotConstants
     /// <summary>Arka plan aralığı maksimum (saniye).</summary>
     public const int BackgroundIntervalSecMax = 300;
 
-    // ─── Rating eşikleri (InstitutionalRating: AAA / AA / A / B / C) ───
+    #endregion
+
+    #region 3) AI Scoring & Institutional Rating (AAA / AA / A / B / C)
 
     /// <summary>AAA için minimum skor.</summary>
     public static readonly decimal MinScoreAaa = 85m;
@@ -65,6 +92,12 @@ public static class TradingBotConstants
     /// <summary>B için minimum skor; altı C.</summary>
     public static readonly decimal MinScoreB = 50m;
 
+    /// <summary>Institutional confirmed (AAA) minimum score threshold.</summary>
+    public static readonly decimal InstitutionalMinScore = MinScoreAaa;
+
+    /// <summary>Institutional confirmed (AAA) minimum R² threshold.</summary>
+    public static readonly decimal InstitutionalMinR2 = MinR2Aaa;
+
     /// <summary>PassesFilters için minimum R² (otomatik alım ile aynı kriter — rapor B.2 adım 7).</summary>
     public static readonly decimal PassesFiltersMinR2 = MinR2Aa;
 
@@ -78,7 +111,38 @@ public static class TradingBotConstants
         return AutoBuyRatings.Contains(rating.Trim().ToUpperInvariant());
     }
 
-    // ─── Stop Loss / Take Profit (ATR çarpanları) ───
+    #endregion
+
+    #region 4) Order Blocks & SMC Structure
+
+    /// <summary>Order block confirmation required for institutional entry.</summary>
+    public const bool RequireOrderBlockConfirmation = true;
+
+    /// <summary>Minimum order block strength (0–1) to consider valid.</summary>
+    public static readonly decimal OrderBlockMinStrength = 0.6m;
+
+    /// <summary>Break of structure (BOS) required for AAA confirmation.</summary>
+    public const bool RequireBOSForAaa = true;
+
+    /// <summary>Change of character (CHoCH) required for trend confirmation.</summary>
+    public const bool RequireChoCHForEntry = false;
+
+    #endregion
+
+    #region 5) FVG (Fair Value Gap) Detection
+
+    /// <summary>FVG minimum size (ATR multiplier) to consider valid.</summary>
+    public static readonly decimal FVGMinAtrMultiplier = 0.2m;
+
+    /// <summary>FVG minimum imbalance ratio (gap size vs body).</summary>
+    public static readonly decimal FVGMinImbalanceRatio = 1.2m;
+
+    /// <summary>FVG maximum age in candles before invalidation.</summary>
+    public const int FVGMaxAgeCandles = 20;
+
+    #endregion
+
+    #region 6) Stop Loss / Take Profit (ATR çarpanları)
 
     /// <summary>Stop loss ATR çarpanı alt sınırı (dar stop önleme; rapor C.4).</summary>
     public static readonly decimal K1Min = 1.8m;
@@ -103,6 +167,15 @@ public static class TradingBotConstants
 
     /// <summary>Yüksek volatilite TP çarpanı (k2).</summary>
     public static readonly decimal K2HighVol = 4.0m;
+
+    /// <summary>Default stop loss ATR multiplier (when no volatility regime).</summary>
+    public static readonly decimal DefaultStopLossAtrMult = K1Normal;
+
+    /// <summary>Default take profit ATR multiplier (when no volatility regime).</summary>
+    public static readonly decimal DefaultTakeProfitAtrMult = K2Normal;
+
+    /// <summary>TP stage targets (reward multiples): e.g. 1.0, 1.5, 2.0 for partial TP.</summary>
+    public static readonly IReadOnlyList<decimal> TPStageTargets = new[] { 1.0m, 1.5m, 2.0m };
 
     /// <summary>Volatilite rejimine göre k1 döndürür; K1Min altına düşmez (rapor B.2 adım 4).</summary>
     public static decimal GetK1FromBbWidth(decimal bbWidth)
@@ -139,27 +212,30 @@ public static class TradingBotConstants
         return k2;
     }
 
-    // ─── Pozisyon büyüklüğü ve risk ───
+    #endregion
 
-    /// <summary>İşlem başına risk (USDT); config'e taşınabilir.</summary>
-    public static readonly decimal RiskPerTradeUsdt = 100m;
+    #region 7) OTE Laddered Order Engine
 
-    /// <summary>Sembol başına maksimum pozisyon büyüklüğü (USDT).</summary>
-    public static readonly decimal MaxPositionSizeUsdt = 2000m;
+    /// <summary>Default number of ladder stages (e.g. 3 = market + 2 limit).</summary>
+    public const int DefaultLadderStages = 3;
 
-    // ─── Kademe (Ladder) limit fiyatları — ATR bazlı ───
-
-    /// <summary>Kademe 2 limit: giriş - (bu * ATR).</summary>
+    /// <summary>Ladder stage 2 ATR multiplier (distance below entry).</summary>
     public static readonly decimal LadderStage2AtrMult = 0.5m;
 
-    /// <summary>Kademe 3 limit: giriş - (bu * ATR).</summary>
+    /// <summary>Ladder stage 3 ATR multiplier (distance below entry).</summary>
     public static readonly decimal LadderStage3AtrMult = 1.0m;
 
-    /// <summary>Kademe 2 fallback: giriş fiyatının çarpanı (ATR hesaplanamazsa veya fiyat ≤ 0).</summary>
+    /// <summary>Ladder stage 2 fallback: giriş fiyatının çarpanı (ATR hesaplanamazsa veya fiyat ≤ 0).</summary>
     public static readonly decimal LadderStage2FallbackPercent = 0.995m;
 
-    /// <summary>Kademe 3 fallback: giriş fiyatının çarpanı (ATR hesaplanamazsa veya fiyat ≤ 0).</summary>
+    /// <summary>Ladder stage 3 fallback: giriş fiyatının çarpanı (ATR hesaplanamazsa veya fiyat ≤ 0).</summary>
     public static readonly decimal LadderStage3FallbackPercent = 0.985m;
+
+    /// <summary>Seconds to wait before requoting a ladder limit order.</summary>
+    public const int LadderRequoteSeconds = 60;
+
+    /// <summary>Seconds after which unfilled ladder orders may be cancelled.</summary>
+    public const int LadderCancelUnfilledAfterSeconds = 86400;
 
     /// <summary>Kademe dolumunda SL/TP hesaplamak için varsayılan k1 (rapor B.3 — "k1=2.0, k2=3.0").</summary>
     public static readonly decimal LadderFillDefaultK1 = 2.0m;
@@ -186,7 +262,70 @@ public static class TradingBotConstants
         return price > 0 ? price : entryPrice * LadderStage3FallbackPercent;
     }
 
-    // ─── Trailing stop (Faz 9 / F.7: 1.5) ───
+    #endregion
+
+    #region 8) Risk Management Core
+
+    /// <summary>İşlem başına risk (USDT); config'e taşınabilir.</summary>
+    public static readonly decimal RiskPerTradeUsdt = 100m;
+
+    /// <summary>Default risk per trade (USDT) when no override.</summary>
+    public static readonly decimal DefaultRiskPerTradeUsdt = RiskPerTradeUsdt;
+
+    /// <summary>Maximum risk per trade as percentage of balance (guardrail).</summary>
+    public static readonly decimal MaxRiskPerTradePct = 5m;
+
+    /// <summary>Maximum portfolio risk (sum of position risks) as percentage of balance.</summary>
+    public static readonly decimal MaxPortfolioRiskPct = 25m;
+
+    /// <summary>Günlük maksimum kayıp (USDT); bu tutar aşılırsa o gün yeni otomatik alım yapılmaz (F.3).</summary>
+    public static readonly decimal DailyLossLimitUsdt = 500m;
+
+    /// <summary>Günlük zarar limiti alternatifi: bakiyenin bu yüzdesi aşılırsa da alım durdurulur (örn. %5).</summary>
+    public static readonly decimal DailyLossLimitPercentOfBalance = 5m;
+
+    /// <summary>Maximum daily loss (USDT) — hard cap; alias for DailyLossLimitUsdt.</summary>
+    public static readonly decimal MaxDailyLossUsdt = DailyLossLimitUsdt;
+
+    /// <summary>Maximum drawdown (percent from peak equity) before risk reduction.</summary>
+    public static readonly decimal MaxDrawdownPct = 15m;
+
+    /// <summary>nATR bu eşiği aştığında risk tutarı düşürülür (volatil coinlerde daha az risk — F.3).</summary>
+    public static readonly decimal nATRThresholdForReducedRisk = 5m;
+
+    /// <summary>Yüksek nATR (volatil) coinlerde işlem başına risk (USDT); nATR &gt; eşik iken kullanılır.</summary>
+    public static readonly decimal RiskPerTradeHighVolatilityUsdt = 50m;
+
+    /// <summary>FAZ 10 (F.3): nATR'ye göre işlem başına risk tutarı — yüksek volatilitede 50, normalde 100 USDT. nATR ≤ 0 veya anlamsızsa normal risk kullanılır.</summary>
+    public static decimal GetRiskPerTradeUsdtByNATR(decimal nATR)
+    {
+        if (nATR <= 0 || nATR > 100m) return RiskPerTradeUsdt; // Anormal nATR koruması
+        return nATR > nATRThresholdForReducedRisk ? RiskPerTradeHighVolatilityUsdt : RiskPerTradeUsdt;
+    }
+
+    /// <summary>Günlük toplam zarar (realized + unrealized) limiti aşıldı mı? (F.3). Limit aşımı: toplam zarar &gt; sabit USDT limiti VEYA (bakiye&gt;0 ve toplam zarar &gt; bakiyenin %X'i).</summary>
+    /// <param name="totalDailyLossUsdt">Bugünkü gerçekleşen zarar + açık pozisyonlardaki gerçekleşmemiş zarar (pozitif büyüklük).</param>
+    /// <param name="referenceBalanceUsdt">Bakiye (0 ise yüzde kontrolü yapılmaz).</param>
+    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt = 0)
+    {
+        return IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalanceUsdt, null, null);
+    }
+
+    /// <summary>Günlük zarar limiti kontrolü — config override destekli (FAZ 10 F.3). limitUsdt veya percentOfBalance null ise sabit değer kullanılır.</summary>
+    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt, decimal? limitUsdt, decimal? percentOfBalance)
+    {
+        if (totalDailyLossUsdt <= 0) return false;
+        decimal limit = limitUsdt ?? DailyLossLimitUsdt;
+        decimal pct = percentOfBalance ?? DailyLossLimitPercentOfBalance;
+        if (limit > 0 && totalDailyLossUsdt > limit) return true;
+        if (referenceBalanceUsdt > 0 && pct > 0 && totalDailyLossUsdt > referenceBalanceUsdt * (pct / 100m))
+            return true;
+        return false;
+    }
+
+    #endregion
+
+    #region 9) Trailing Stop-Loss
 
     /// <summary>Trailing stop'un devreye girmesi için minimum kâr % (girişe göre).</summary>
     public static readonly decimal TrailingActivationPercent = 1.5m;
@@ -196,6 +335,12 @@ public static class TradingBotConstants
 
     /// <summary>Trailing stop formülü: newStop = price * (1 - TrailingPercentBelowPeak/100).</summary>
     public static readonly decimal TrailingMultiplier = 1m - (TrailingPercentBelowPeak / 100m);
+
+    /// <summary>Trailing step (minimum move in percent before updating stop).</summary>
+    public static readonly decimal TrailingStepPercent = 0.25m;
+
+    /// <summary>Trailing maximum distance below peak (percent) — hard cap.</summary>
+    public static readonly decimal TrailingMaxDistanceBelowPeakPct = 5m;
 
     /// <summary>
     /// FAZ 5 (rapor B.4): Trailing stop için geçerli stop fiyatı. Orijinal SL ezilmez: Max(price * TrailingMultiplier, initialStopLoss).
@@ -211,18 +356,129 @@ public static class TradingBotConstants
         return Math.Round(effective, PriceDecimalPlaces);
     }
 
-    // ─── Arka plan görevi ───
+    #endregion
 
-    /// <summary>Arka plan risk/kademe kontrolü aralığı (saniye).</summary>
-    public const int BackgroundRiskIntervalSec = 20;
+    #region 10) Position Sizing & Capital Allocation
 
-    // ─── FAZ 9 — Kar odaklı (F.1, F.4, F.6, F.7) ───
+    /// <summary>Sembol başına maksimum pozisyon büyüklüğü (USDT).</summary>
+    public static readonly decimal MaxPositionSizeUsdt = 2000m;
+
+    /// <summary>Maximum number of open positions (same as MaxOpenPositions; use that for single source).</summary>
+    public static readonly int MaxPositionCount = 20;
+
+    /// <summary>Maximum allocation to a single coin (percent of portfolio).</summary>
+    public static readonly decimal MaxCoinAllocationPct = 20m;
+
+    /// <summary>Minimum order size (USDT) — exchange and risk guardrail.</summary>
+    public static readonly decimal MinOrderUsdt = 10m;
+
+    /// <summary>Maximum single order size (USDT) — guardrail.</summary>
+    public static readonly decimal MaxOrderUsdt = 5000m;
+
+    /// <summary>Position split rule: stage1 ratio (e.g. 0.4 = 40% at market).</summary>
+    public static readonly decimal PositionSplitStage1Ratio = 0.4m;
+
+    /// <summary>Position split rule: stage2 ratio.</summary>
+    public static readonly decimal PositionSplitStage2Ratio = 0.3m;
+
+    /// <summary>Position split rule: stage3 ratio.</summary>
+    public static readonly decimal PositionSplitStage3Ratio = 0.3m;
+
+    #endregion
+
+    #region 11) Liquidity & Spread Filters
+
+    /// <summary>Minimum 24h volume (USDT) for a symbol to be tradable.</summary>
+    public static readonly decimal MinVolume24hUsdt = 1_000_000m;
+
+    /// <summary>Maximum allowed spread (percent) for entry — guardrail.</summary>
+    public static readonly decimal MaxSpreadPct = 0.5m;
+
+    /// <summary>Minimum order book depth (USDT) for safe execution.</summary>
+    public static readonly decimal MinOrderBookDepthUsdt = 50_000m;
+
+    #endregion
+
+    #region 12) Cooldowns & Anti-Spam
+
+    /// <summary>Cooling-off: Bu sembolde son X dakikada kapanan işlem varsa otomatik alım yapılmaz.</summary>
+    public static readonly int CoolingOffMinutes = 60;
+
+    /// <summary>Cooldown between two trade executions (seconds).</summary>
+    public const int CooldownBetweenTradesSec = 5;
+
+    /// <summary>Cooldown after a losing trade (seconds) before same symbol.</summary>
+    public const int CooldownAfterLossSec = 300;
+
+    /// <summary>Maximum signals per hour to process (anti-spam).</summary>
+    public const int MaxSignalsPerHour = 60;
+
+    #endregion
+
+    #region 13) Emergency / Fail-Safe
+
+    /// <summary>Emergency stop: disable all new entries when enabled.</summary>
+    public const bool EmergencyStopDefault = false;
+
+    /// <summary>Emergency stop: maximum open positions before auto-pause.</summary>
+    public static readonly int EmergencyMaxOpenPositionsCap = 25;
+
+    /// <summary>Emergency: pause trading if daily loss exceeds this multiple of DailyLossLimitUsdt.</summary>
+    public static readonly decimal EmergencyDailyLossMultiplier = 1.0m;
+
+    /// <summary>Emergency: close all positions if drawdown exceeds this percent.</summary>
+    public static readonly decimal EmergencyDrawdownPct = 25m;
+
+    #endregion
+
+    #region 14) Logging / Diagnostics / Audit
+
+    /// <summary>Enable reward/risk ratio logging.</summary>
+    public const bool EnableRatioLogging = true;
+
+    /// <summary>Enable audit trail for order decisions.</summary>
+    public const bool EnableAuditTrail = true;
+
+    /// <summary>Log level for execution details (0=off, 1=minimal, 2=verbose).</summary>
+    public const int LogExecutionDetailLevel = 1;
+
+    /// <summary>Diagnostic mode: log all scoring inputs.</summary>
+    public const bool DiagnosticScoringInputs = false;
+
+    #endregion
+
+    #region Kademe miktar oranları (rapor: K1 %40, K2–K3 %30+%30)
+
+    /// <summary>Kademe 1 (market) miktar oranı.</summary>
+    public static readonly decimal LadderStage1QuantityRatio = 0.4m;
+
+    /// <summary>Kademe 2 (limit) miktar oranı.</summary>
+    public static readonly decimal LadderStage2QuantityRatio = 0.3m;
+
+    /// <summary>Kademe 3 (limit) miktar oranı.</summary>
+    public static readonly decimal LadderStage3QuantityRatio = 0.3m;
+
+    #endregion
+
+    #region Maksimum pozisyon & arka plan (FAZ 9)
 
     /// <summary>Maksimum eşzamanlı açık pozisyon; aşılırsa yeni otomatik alım yapılmaz.</summary>
     public static readonly int MaxOpenPositions = 20;
 
-    /// <summary>Cooling-off: Bu sembolde son X dakikada kapanan işlem varsa otomatik alım yapılmaz.</summary>
-    public static readonly int CoolingOffMinutes = 60;
+    /// <summary>Arka plan risk/kademe kontrolü aralığı (saniye).</summary>
+    public const int BackgroundRiskIntervalSec = 20;
+
+    /// <summary>Arka plan aralığını geçerli sınırlara sıkıştırır.</summary>
+    public static int ClampBackgroundIntervalSec(int seconds)
+    {
+        if (seconds < BackgroundIntervalSecMin) return BackgroundIntervalSecMin;
+        if (seconds > BackgroundIntervalSecMax) return BackgroundIntervalSecMax;
+        return seconds;
+    }
+
+    #endregion
+
+    #region Giriş kalitesi & hacim (FAZ 9 — F.1, F.4)
 
     /// <summary>Giriş kalitesi: 1h ve 4h skorları en az bu değer (F.1).</summary>
     public static readonly decimal ScoreMultiTimeframeMin = 65m;
@@ -258,56 +514,9 @@ public static class TradingBotConstants
         return zScore < ZScoreMaxForEntry;
     }
 
-    // ─── FAZ 10 — Kar odaklı: Günlük zarar limiti, risk başına nATR (F.2, F.3) ───
+    #endregion
 
-    /// <summary>Günlük maksimum kayıp (USDT); bu tutar aşılırsa o gün yeni otomatik alım yapılmaz (F.3).</summary>
-    public static readonly decimal DailyLossLimitUsdt = 500m;
-
-    /// <summary>Günlük zarar limiti alternatifi: bakiyenin bu yüzdesi aşılırsa da alım durdurulur (örn. %5).</summary>
-    public static readonly decimal DailyLossLimitPercentOfBalance = 5m;
-
-    /// <summary>nATR bu eşiği aştığında risk tutarı düşürülür (volatil coinlerde daha az risk — F.3).</summary>
-    public static readonly decimal nATRThresholdForReducedRisk = 5m;
-
-    /// <summary>Yüksek nATR (volatil) coinlerde işlem başına risk (USDT); nATR &gt; eşik iken kullanılır.</summary>
-    public static readonly decimal RiskPerTradeHighVolatilityUsdt = 50m;
-
-    /// <summary>FAZ 10 (F.3): nATR'ye göre işlem başına risk tutarı — yüksek volatilitede 50, normalde 100 USDT. nATR ≤ 0 veya anlamsızsa normal risk kullanılır.</summary>
-    public static decimal GetRiskPerTradeUsdtByNATR(decimal nATR)
-    {
-        if (nATR <= 0 || nATR > 100m) return RiskPerTradeUsdt; // Anormal nATR koruması
-        return nATR > nATRThresholdForReducedRisk ? RiskPerTradeHighVolatilityUsdt : RiskPerTradeUsdt;
-    }
-
-    /// <summary>Günlük toplam zarar (realized + unrealized) limiti aşıldı mı? (F.3). Limit aşımı: toplam zarar &gt; sabit USDT limiti VEYA (bakiye&gt;0 ve toplam zarar &gt; bakiyenin %X'i).</summary>
-    /// <param name="totalDailyLossUsdt">Bugünkü gerçekleşen zarar + açık pozisyonlardaki gerçekleşmemiş zarar (pozitif büyüklük).</param>
-    /// <param name="referenceBalanceUsdt">Bakiye (0 ise yüzde kontrolü yapılmaz).</param>
-    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt = 0)
-    {
-        return IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalanceUsdt, null, null);
-    }
-
-    /// <summary>Günlük zarar limiti kontrolü — config override destekli (FAZ 10 F.3). limitUsdt veya percentOfBalance null ise sabit değer kullanılır.</summary>
-    public static bool IsDailyLossLimitExceeded(decimal totalDailyLossUsdt, decimal referenceBalanceUsdt, decimal? limitUsdt, decimal? percentOfBalance)
-    {
-        if (totalDailyLossUsdt <= 0) return false;
-        decimal limit = limitUsdt ?? DailyLossLimitUsdt;
-        decimal pct = percentOfBalance ?? DailyLossLimitPercentOfBalance;
-        if (limit > 0 && totalDailyLossUsdt > limit) return true;
-        if (referenceBalanceUsdt > 0 && pct > 0 && totalDailyLossUsdt > referenceBalanceUsdt * (pct / 100m))
-            return true;
-        return false;
-    }
-
-    /// <summary>Arka plan aralığını geçerli sınırlara sıkıştırır.</summary>
-    public static int ClampBackgroundIntervalSec(int seconds)
-    {
-        if (seconds < BackgroundIntervalSecMin) return BackgroundIntervalSecMin;
-        if (seconds > BackgroundIntervalSecMax) return BackgroundIntervalSecMax;
-        return seconds;
-    }
-
-    // ─── Bollinger / volatilite rejim eşikleri (CoinAnalyzer ile uyumlu) ───
+    #region Bollinger / volatilite rejim eşikleri (CoinAnalyzer uyumlu)
 
     /// <summary>Bollinger width bu değerin altındaysa düşük volatilite kabul edilir.</summary>
     public static readonly decimal BbWidthLowVolThreshold = 0.02m;
@@ -315,18 +524,9 @@ public static class TradingBotConstants
     /// <summary>Bollinger width bu değerin üstündeyse yüksek volatilite kabul edilir.</summary>
     public static readonly decimal BbWidthHighVolThreshold = 0.10m;
 
-    // ─── Kademe miktar oranları (rapor: K1 %40, K2–K3 %30+%30) ───
+    #endregion
 
-    /// <summary>Kademe 1 (market) miktar oranı.</summary>
-    public static readonly decimal LadderStage1QuantityRatio = 0.4m;
-
-    /// <summary>Kademe 2 (limit) miktar oranı.</summary>
-    public static readonly decimal LadderStage2QuantityRatio = 0.3m;
-
-    /// <summary>Kademe 3 (limit) miktar oranı.</summary>
-    public static readonly decimal LadderStage3QuantityRatio = 0.3m;
-
-    // ─── FAZ 4 — Whale/Sentiment placeholder (rapor C.5, §2.5) ───
+    #region FAZ 4 — Whale/Sentiment placeholder (rapor C.5, §2.5)
 
     /// <summary>On-chain balina verisi yokken kullanılan nötr değer; skorlama ve alım kararında kullanılmaz.</summary>
     public const int WhaleTransfersPlaceholder = 0;
@@ -334,9 +534,15 @@ public static class TradingBotConstants
     /// <summary>Sentiment verisi yokken kullanılan nötr değer; skorlama ve alım kararında kullanılmaz.</summary>
     public const decimal SentimentScorePlaceholder = 0m;
 
+    #endregion
+
+    #region Precision (borsa uyumu)
+
     /// <summary>RecommendedQuantity ve fiyat round için ondalık basamak (borsa LOT_SIZE uyumu).</summary>
     public const int QuantityDecimalPlaces = 8;
 
     /// <summary>Stop Loss / Take Profit fiyat round için ondalık basamak.</summary>
     public const int PriceDecimalPlaces = 8;
+
+    #endregion
 }
