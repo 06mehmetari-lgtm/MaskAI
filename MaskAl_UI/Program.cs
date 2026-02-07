@@ -18,6 +18,7 @@ builder.Services.AddControllersWithViews(options =>
         .RequireAuthenticatedUser()
         .Build();
     options.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(policy));
+    options.Filters.Add(new MaskAl_UI.Filters.ClientResetExceptionFilter());
 });
 builder.Services.AddAuthentication("Cookies")
     .AddCookie("Cookies", options =>

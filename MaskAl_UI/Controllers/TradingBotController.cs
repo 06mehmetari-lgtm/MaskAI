@@ -600,6 +600,102 @@ public class TradingBotController : Controller
         }
     }
 
+    /// <summary>API: Sadece verilen sembolleri tarar (Spot eşleşen ek tarama). Scanner ile aynı analiz; anlık güncel değer döner.</summary>
+    [HttpPost]
+    public async Task<IActionResult> ScanSymbols([FromBody] ScanSymbolsRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var symbols = request?.Symbols?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList() ?? new List<string>();
+            if (symbols.Count == 0)
+                return Json(new { success = true, message = "No symbols to scan.", timestamp, results = Array.Empty<object>() });
+
+            var results = await _marketScanner.ScanSymbolsAsync(symbols).ConfigureAwait(false);
+            var mapped = results
+                .Where(r => r != null && !string.IsNullOrWhiteSpace(r.Symbol))
+                .Select(r => MapAnalysisToResult(r!))
+                .ToList();
+
+            return Json(new
+            {
+                success = true,
+                message = "OK",
+                timestamp,
+                scannedCount = symbols.Count,
+                foundCount = mapped.Count,
+                results = mapped,
+                scanTime = DateTime.Now.ToString("HH:mm:ss")
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "ScanSymbols failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    private static object MapAnalysisToResult(CoinAnalysis r)
+    {
+        return new
+        {
+            symbol = r.Symbol,
+            currentPrice = r.CurrentPrice,
+            change24h = r.Change24h,
+            volume24h = r.Volume24h,
+            score = r.Score,
+            rationale = r.Rationale,
+            institutionalRating = r.InstitutionalRating,
+            detectedPatterns = r.DetectedPatterns,
+            isAboveCloud = r.IsAboveCloud,
+            isAboveCloud4h = r.IsAboveCloud4h,
+            pivot = r.PivotPoint,
+            pivotPoint = r.PivotPoint,
+            s1 = r.Support1,
+            r1 = r.Resistance1,
+            support1 = r.Support1,
+            resistance1 = r.Resistance1,
+            zScore = r.ZScore,
+            r2 = r.R2,
+            ev = r.ExpectedValue,
+            dw = r.DurbinWatson,
+            kelly = r.KellyFraction,
+            quantity = r.RecommendedQuantity,
+            execType = r.ExecutionType,
+            nATR = r.nATR,
+            divScore = r.DivergenceScore,
+            score1m = r.Score1m,
+            score5m = r.Score5m,
+            score1h = r.Score1h,
+            score4h = r.Score4h,
+            adx = r.ADX,
+            stopLoss = r.StopLoss,
+            takeProfit = r.TakeProfit,
+            passesFilters = r.PassesFilters,
+            regimeType = r.RegimeType,
+            hasBOS = r.HasBOS,
+            hasCHoCH = r.HasCHoCH,
+            hasFVG = r.HasFVG,
+            hasOrderBlock = r.HasOrderBlock,
+            fvgStrength = r.FVGStrength,
+            isTradeable = r.IsTradeable,
+            rejectReason = r.RejectReason,
+            suggestedEntryType = r.SuggestedEntryType,
+            riskScore = r.RiskScore,
+            volatilityScore = r.VolatilityScore,
+            liquidityScore = r.LiquidityScore,
+            trendStrengthScore = r.TrendStrengthScore,
+            rationaleSummary = r.RationaleSummary,
+            institutionalRationale = r.InstitutionalRationale,
+            ladderStagePrices = r.LadderStagePrices,
+            timestamp = DateTime.Now.ToString("HH:mm:ss")
+        };
+    }
+
     /// <summary>API: Kaldıraç türevleri (Futures USDT-M) 24h ticker. Scanner (spot) ile karşılaştırma için.</summary>
     [HttpPost]
     public async Task<IActionResult> GetFuturesTickers([FromBody] FuturesTickersRequest? request)
@@ -1081,6 +1177,11 @@ public class TradingBotController : Controller
     {
         public int? TopN { get; set; }
         public decimal? MinScore { get; set; }
+    }
+
+    public class ScanSymbolsRequest
+    {
+        public List<string>? Symbols { get; set; }
     }
 
     public class PortfolioScanRequest

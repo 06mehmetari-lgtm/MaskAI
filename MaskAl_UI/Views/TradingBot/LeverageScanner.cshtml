@@ -20,8 +20,11 @@
         .scanner-card .form-control { color: #f0f6fc !important; background-color: #1a1d23 !important; }
         .nav-pills .nav-link { border-radius: 6px; font-weight: 600; color: var(--text-muted); }
         .nav-pills .nav-link.active { background: var(--accent-green) !important; color: #000 !important; }
-        .nav-tabs .nav-link { border: none; color: var(--text-muted); font-weight: 600; margin-bottom: -1px; }
+        .nav-tabs .nav-link { border: none; color: #c9d1d9; font-weight: 600; margin-bottom: -1px; }
         .nav-tabs .nav-link.active { color: var(--accent-green) !important; border-bottom: 2px solid var(--accent-green) !important; background: transparent; }
+        .scanner-card .nav-tabs .nav-link { color: #c9d1d9 !important; }
+        .scanner-card .nav-tabs .nav-link.active { color: #00ff9d !important; }
+        .scanner-card .nav-tabs .nav-link.text-muted { color: #c9d1d9 !important; }
         .table-container { max-height: 520px; overflow-y: auto; overflow-x: auto; }
         .table-container::-webkit-scrollbar { width: 4px; height: 4px; }
         .table-container::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 10px; }
@@ -50,9 +53,51 @@
         @@keyframes midPriceFlash { 0% { color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.8); background: rgba(255,193,7,0.3); border-radius: 4px; } 100% { color: inherit; text-shadow: none; background: transparent; } }
         .depth-resize-handle { width: 6px; cursor: col-resize; background: var(--border-color); border-radius: 3px; }
         .depth-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #00ff9d; animation: depthPulse 0.8s ease-in-out infinite; }
+        #scanConsole, #scanConsole * { color: #f0f6fc !important; }
+        #scanConsole .text-success, #scanConsole span[style*="00ff9d"] { color: #00ff9d !important; }
+        #trackPanel, #trackPanel .text-muted { color: #c9d1d9 !important; }
+        #trackPanel #trackPairsList { color: #8b949e !important; }
         @@keyframes depthPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
         .tech-value-flash { animation: techFlash 0.6s ease-out; }
         @@keyframes techFlash { 0% { background: rgba(255,193,7,0.4); } 100% { background: transparent; } }
+        /* Başlık ve kart metinleri siyah arka planda beyaz */
+        .scanner-card .card-title,
+        .scanner-card .collapsible-header h3,
+        .scanner-card .collapsible-header h5,
+        .scanner-card .collapsible-header h6,
+        .scanner-card .card-header h3,
+        .scanner-card .card-header h5,
+        .scanner-card .card-header h6,
+        .section-container .card-title { color: #fff !important; }
+        .scanner-card .card-body p,
+        .scanner-card .card-body .small,
+        .scanner-card .card-body span { color: var(--text-main) !important; }
+        .scanner-card .card-body .text-muted { color: var(--text-muted) !important; }
+        /* Modallar: tüm yazılar okunaklı */
+        .modal .modal-content { color: #f0f6fc !important; }
+        .modal .modal-title,
+        .modal .modal-header h5,
+        .modal .modal-header h6 { color: #fff !important; }
+        .modal .modal-body,
+        .modal .modal-body p,
+        .modal .modal-body .small,
+        .modal .modal-body span,
+        .modal .modal-body div { color: #f0f6fc !important; }
+        .modal .modal-body .text-muted { color: #8b949e !important; }
+        .modal .modal-footer .btn { color: #f0f6fc !important; }
+        .modal .modal-footer .btn-outline-secondary { border-color: #8b949e; color: #8b949e !important; }
+        .modal .modal-footer .btn-outline-success { border-color: #00ff9d; color: #00ff9d !important; }
+        #chartModal .chart-modal-left .small,
+        #chartModal #chartTitleLabel,
+        #chartModal #chartIntervalLabel { color: #c9d1d9 !important; }
+        #chartModal .depth-mid-row,
+        #chartModal .depth-mid-row small { color: #f0f6fc !important; }
+        #detailModal .modal-title,
+        #executeConfirmModal .modal-title,
+        #appModal .modal-title { color: #fff !important; }
+        #detailModal .modal-body b,
+        #detailModal .modal-body td,
+        #executeConfirmModal .modal-body b { color: #f0f6fc !important; }
     </style>
 }
 
@@ -71,16 +116,32 @@
     </div>
 </div>
 
-<!-- Kuantum Veri Hattı -->
+<!-- Kuantum Veri Hattı + İşlem Takip (yan yana) -->
 <div class="row px-2 mb-3">
-    <div class="col-12">
-        <div class="scanner-card p-3">
+    <div class="col-12 col-lg-6 mb-2 mb-lg-0">
+        <div class="scanner-card p-3 h-100">
             <div class="d-flex align-items-center justify-content-between mb-2">
                 <h6 class="text-white small mb-0 fw-bold"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
                 <span class="badge bg-success px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
             </div>
-            <div id="scanConsole" style="height: 90px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #00ff9d; padding: 8px; background: rgba(0,0,0,0.3); border-radius: 8px;">
-                <div id="consolePlaceholder" class="text-muted">Veri hattı bekleniyor...</div>
+            <div id="scanConsole" style="height: 90px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #fff; padding: 8px; background: rgba(0,0,0,0.3); border-radius: 8px;">
+                <div id="consolePlaceholder" style="color:#c9d1d9!important">Veri hattı bekleniyor...</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="scanner-card p-3 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <h6 class="text-white small mb-0 fw-bold"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
+            </div>
+            <div id="trackPanel" style="height: 90px; overflow-y: auto; font-size: 0.75rem; padding: 8px; background: rgba(0,0,0,0.25); border-radius: 8px; color: #f0f6fc;">
+                <div class="mb-2"><span class="text-muted">Şu an:</span> <span id="trackCurrentOp" style="color:#00ff9d">Beklemede</span></div>
+                <div class="mb-2"><span class="text-muted">Son tam tarama:</span> <span id="trackFullScanTime" style="color:#c9d1d9">—</span></div>
+                <div class="mb-2"><span class="text-muted">Son Spot ek tarama:</span> <span id="trackSpotScanTime" style="color:#c9d1d9">—</span> <span id="trackSpotCount" class="text-info small"></span></div>
+                <div class="mt-2 pt-2 border-top border-secondary">
+                    <span class="text-muted small">Eşleşenler (Kaldıraç → Spot):</span>
+                    <div id="trackPairsList" style="max-height: 42px; overflow-y: auto; font-family: monospace; font-size: 0.7rem; color: #8b949e; margin-top: 4px;"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -218,7 +279,7 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 95%;">
         <div class="modal-content border-info" style="background: #1a1a1a; color: #e0e0e0;">
             <div class="modal-header border-secondary">
-                <h5 class="modal-title text-info">
+                <h5 class="modal-title text-white">
                     <i class="fas fa-chart-line me-2"></i>
                     <span id="chartModalSymbol">—</span> — Grafik ve Derinlik (Kaldıraç / Futures)
                 </h5>
@@ -252,20 +313,20 @@
                     </div>
                     <div class="depth-asks flex-grow-1" style="min-height: 80px;">
                         <table class="table table-sm table-dark depth-table mb-0" id="chartDepthTableAsk">
-                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small text-muted py-1 text-center">Fiyat</th><th class="small text-muted py-1 text-center">Miktar</th><th class="small text-muted py-1 text-center">Toplam</th></tr></thead>
+                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small py-1 text-center" style="color:#c9d1d9!important">Fiyat</th><th class="small py-1 text-center" style="color:#c9d1d9!important">Miktar</th><th class="small py-1 text-center" style="color:#c9d1d9!important">Toplam</th></tr></thead>
                             <tbody id="chartDepthBodyAsk"></tbody>
                         </table>
                     </div>
                     <div class="depth-mid-row text-center py-2 fw-bold text-white flex-shrink-0" style="background: rgba(255,77,77,0.25); border-top: 1px solid rgba(255,77,77,0.5); border-bottom: 1px solid rgba(0,255,157,0.5);">
-                        <span class="depth-pulse me-1"></span><span id="chartDepthMidPrice" class="depth-value-live">—</span> <small class="text-muted">(orta)</small>
+                        <span class="depth-pulse me-1"></span><span id="chartDepthMidPrice" class="depth-value-live">—</span> <small style="color:#8b949e!important">(orta)</small>
                     </div>
                     <div class="depth-bids flex-grow-1" style="min-height: 80px;">
                         <table class="table table-sm table-dark depth-table mb-0" id="chartDepthTableBid">
-                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small text-muted py-1 text-center">Fiyat</th><th class="small text-muted py-1 text-center">Miktar</th><th class="small text-muted py-1 text-center">Toplam</th></tr></thead>
+                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small py-1 text-center" style="color:#c9d1d9!important">Fiyat</th><th class="small py-1 text-center" style="color:#c9d1d9!important">Miktar</th><th class="small py-1 text-center" style="color:#c9d1d9!important">Toplam</th></tr></thead>
                             <tbody id="chartDepthBodyBid"></tbody>
                         </table>
                     </div>
-                    <div class="small text-muted py-1 text-end" id="chartDepthPulseLabel"></div>
+                    <div class="small py-1 text-end" id="chartDepthPulseLabel" style="color:#8b949e!important"></div>
                 </div>
             </div>
             <div class="modal-footer border-secondary">
@@ -280,7 +341,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
         <div class="modal-content" style="background: #0d1117; color: #f0f6fc; border: 1px solid var(--border-color);">
             <div class="modal-header border-secondary">
-                <h5 class="modal-title"><i class="fas fa-info-circle me-2"></i><span id="detailModalSymbol">—</span> – Tüm Detaylar (A–Z)</h5>
+                <h5 class="modal-title text-white"><i class="fas fa-info-circle me-2"></i><span id="detailModalSymbol">—</span> – Tüm Detaylar (A–Z)</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4" id="detailModalBody">
@@ -295,11 +356,11 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content" style="background: #0d1117; color: #f0f6fc; border: 1px solid #00ff9d;">
             <div class="modal-header border-secondary py-3">
-                <h5 class="modal-title"><i class="fas fa-check-double text-success me-2"></i><span id="executeConfirmSymbol">—</span> – Alım Onayı</h5>
+                <h5 class="modal-title text-white"><i class="fas fa-check-double text-success me-2"></i><span id="executeConfirmSymbol">—</span> – Alım Onayı</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <p class="text-muted small mb-3">Risk ve analiz raporu. Onaylayınca kademeli alım Portfolio'ya gönderilir.</p>
+                <p class="small mb-3" style="color:#c9d1d9!important">Risk ve analiz raporu. Onaylayınca kademeli alım Portfolio'ya gönderilir.</p>
                 <div class="mb-3 p-3 rounded border border-secondary" style="background: rgba(255,255,255,0.03);">
                     <h6 class="text-warning fw-bold mb-2">Risk durumu</h6>
                     <div id="executeConfirmRisk" class="small text-muted">—</div>
@@ -339,7 +400,7 @@
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content" style="background: #1a1d23; color: #f0f6fc; border: 1px solid #30363d;">
             <div class="modal-header border-secondary py-2">
-                <h6 class="modal-title fw-bold" id="appModalTitle">Bilgi</h6>
+                <h6 class="modal-title fw-bold text-white" id="appModalTitle">Bilgi</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3 small" id="appModalBody">—</div>
@@ -369,6 +430,8 @@
         let currentChartLimit = 48;
         let chartDepthRefreshTimer = null;
         let chartKlinesRefreshTimer = null;
+        let spotOnlyRefreshTimer = null;
+        const SPOT_ONLY_REFRESH_INTERVAL_MS = 4000;
         const chartIntervalLabels = { '1m': '1 dakika', '5m': '5 dk', '15m': '15 dk', '1h': 'Saatlik', '4h': '4 saat', '1d': 'Günlük' };
         const connection = new signalR.HubConnectionBuilder().withUrl("/tradingHub").withAutomaticReconnect().build();
 
@@ -383,8 +446,16 @@
             if (placeholder) placeholder.remove();
             var log = '';
             if (data.symbol === '__TOTAL__') { window.currentTotalToScan = data.zScore; return; }
-            if (data.symbol === 'SYSTEM') log = '<div class="text-warning fw-bold py-1">[' + data.time + '] ' + (data.message || '') + '</div>';
-            else log = '<div class="text-secondary">[' + data.time + '] ' + data.symbol + ' ' + (data.isApproved ? '<span class="text-success">OK</span>' : '...') + '</div>';
+            if (data.symbol === 'SYSTEM') {
+                log = '<div class="fw-bold py-1" style="color:#f0f6fc!important">[' + data.time + '] ' + (data.message || '') + '</div>';
+                var msg = (data.message || '').toUpperCase();
+                var trackOp = document.getElementById('trackCurrentOp');
+                var trackFull = document.getElementById('trackFullScanTime');
+                if (trackOp) trackOp.textContent = msg.indexOf('STARTED') >= 0 ? 'Tam tarama çalışıyor' : (msg.indexOf('COMPLETED') >= 0 ? 'Tam tarama tamamlandı' : trackOp.textContent);
+                if (trackFull && msg.indexOf('COMPLETED') >= 0) trackFull.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            } else {
+                log = '<div style="color:#e6edf3!important">[' + data.time + '] ' + data.symbol + ' ' + (data.isApproved ? '<span style="color:#00ff9d!important">OK</span>' : '...') + '</div>';
+            }
             if (log) { consoleEl.insertAdjacentHTML('beforeend', log); consoleEl.scrollTop = consoleEl.scrollHeight; }
             if (consoleEl.children.length > 40) consoleEl.removeChild(consoleEl.firstChild);
         });
@@ -440,8 +511,65 @@
                 .then(function(data) {
                     if (data && data.success && data.results) opportunities = data.results;
                     renderAll();
+                    startSpotOnlyRefresh();
                 })
-                .catch(function() { renderAll(); });
+                .catch(function() { renderAll(); startSpotOnlyRefresh(); });
+        }
+
+        // Sadece Spot eşleşen alanındaki semboller için sürekli ek tarama; değerler anlık güncel kalır
+        function getCurrentSpotMatchedSymbols() {
+            var term = (document.getElementById('cryptoSearch') && document.getElementById('cryptoSearch').value) ? document.getElementById('cryptoSearch').value.toUpperCase() : '';
+            var base = leverageTickers.filter(function(fut) {
+                if (term && (!fut.symbol || fut.symbol.indexOf(term) < 0)) return false;
+                if (currentMarketTab !== 'ALL') { var q = getQuote(fut.symbol); if (q !== currentMarketTab) return false; }
+                return true;
+            });
+            var spotSymbols = [];
+            base.forEach(function(fut) {
+                var sym = getMatchedSpotSymbol(fut);
+                if (sym && spotSymbols.indexOf(sym) < 0) spotSymbols.push(sym);
+            });
+            return spotSymbols;
+        }
+        function refreshSpotMatchedOnly() {
+            var symbols = getCurrentSpotMatchedSymbols();
+            var trackOp = document.getElementById('trackCurrentOp');
+            if (trackOp) trackOp.textContent = symbols.length === 0 ? 'Beklemede' : 'Spot eşleşen ek tarama (' + symbols.length + ' sembol)…';
+            if (symbols.length === 0) return;
+            fetch('/TradingBot/ScanSymbols', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbols: symbols }) })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var trackOpEl = document.getElementById('trackCurrentOp');
+                    var trackSpotTime = document.getElementById('trackSpotScanTime');
+                    var trackSpotCount = document.getElementById('trackSpotCount');
+                    if (trackOpEl) trackOpEl.textContent = 'Beklemede';
+                    if (trackSpotTime) trackSpotTime.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    if (trackSpotCount) trackSpotCount.textContent = data && data.foundCount != null ? '(' + data.foundCount + ' güncellendi)' : '';
+                    if (data && data.success && data.results && data.results.length) {
+                        data.results.forEach(function(item) {
+                            var idx = opportunities.findIndex(function(o) { return o.symbol === item.symbol; });
+                            if (idx >= 0) opportunities[idx] = Object.assign({}, opportunities[idx], item);
+                            else opportunities.push(item);
+                        });
+                        renderAll();
+                    }
+                })
+                .catch(function() { if (document.getElementById('trackCurrentOp')) document.getElementById('trackCurrentOp').textContent = 'Beklemede'; });
+        }
+        function startSpotOnlyRefresh() {
+            if (spotOnlyRefreshTimer) return;
+            spotOnlyRefreshTimer = setInterval(refreshSpotMatchedOnly, SPOT_ONLY_REFRESH_INTERVAL_MS);
+            setTimeout(refreshSpotMatchedOnly, 800);
+        }
+        function updateTrackPanelPairs(spotMatched) {
+            var el = document.getElementById('trackPairsList');
+            if (!el) return;
+            if (!spotMatched || spotMatched.length === 0) { el.innerHTML = '<span class="text-muted">—</span>'; return; }
+            var lines = spotMatched.slice(0, 20).map(function(fut) {
+                var spot = getMatchedSpotSymbol(fut);
+                return (fut.symbol || '') + ' \u2192 ' + (spot || '');
+            });
+            el.innerHTML = lines.join('<br>') + (spotMatched.length > 20 ? '<br><span class="text-muted">+' + (spotMatched.length - 20) + ' daha</span>' : '');
         }
 
         function addOrUpdateOpportunity(item) {
@@ -459,30 +587,34 @@
                 return true;
             });
             base.sort(function(a, b) { return (b.quoteVolume || 0) - (a.quoteVolume || 0); });
-            var spotMatched = base.filter(function(fut) { return opportunities.some(function(o) { return o.symbol === fut.symbol; }); });
-            var turevOnly = base.filter(function(fut) { return !opportunities.some(function(o) { return o.symbol === fut.symbol; }); });
+            // Eşleşme: kaldıraç adı aynı veya normalleştirilmiş spot (1000BONK→BONK vb.)
+            var spotMatched = base.filter(function(fut) { return getMatchedSpotSymbol(fut) != null; });
+            var turevOnly = base.filter(function(fut) { return getMatchedSpotSymbol(fut) == null; });
             var ratingSet = (currentSpotRatingTab || 'AAA,AA,A,B,C').split(',').map(function(x) { return x.trim(); });
             spotMatched = spotMatched.filter(function(fut) {
-                var spot = opportunities.find(function(o) { return o.symbol === fut.symbol; });
+                var spotSym = getMatchedSpotSymbol(fut);
+                var spot = opportunities.find(function(o) { return o.symbol === spotSym; });
                 return spot && ratingSet.indexOf(spot.institutionalRating) >= 0;
             });
             var rankOrder = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 };
             spotMatched.sort(function(a, b) {
-                var spotA = opportunities.find(function(o) { return o.symbol === a.symbol; });
-                var spotB = opportunities.find(function(o) { return o.symbol === b.symbol; });
+                var spotA = opportunities.find(function(o) { return o.symbol === getMatchedSpotSymbol(a); });
+                var spotB = opportunities.find(function(o) { return o.symbol === getMatchedSpotSymbol(b); });
                 var rA = rankOrder[spotA && spotA.institutionalRating] || 6, rB = rankOrder[spotB && spotB.institutionalRating] || 6;
                 if (rA !== rB) return rA - rB;
                 return (spotB && spotB.score || 0) - (spotA && spotA.score || 0);
             });
             document.getElementById('spotCountBadge').textContent = spotMatched.length;
             document.getElementById('turevCountBadge').textContent = turevOnly.length;
+            updateTrackPanelPairs(spotMatched);
 
             var spotTbody = document.getElementById('spotTableBody');
             var spotHtml = '';
             spotMatched.forEach(function(fut) {
                 var symbol = fut.symbol;
+                var spotSymbol = getMatchedSpotSymbol(fut) || symbol;
                 var quote = getQuote(symbol);
-                var spot = opportunities.find(function(o) { return o.symbol === symbol; });
+                var spot = opportunities.find(function(o) { return o.symbol === spotSymbol; });
                 var lev = leverageBySymbol[symbol] != null ? leverageBySymbol[symbol] : defaultLeverage;
                 var esc = function(s) { return (s || '').replace(/'/g, "\\'"); };
                 var scoreColor = (spot.score || 0) >= 80 ? 'bg-success' : (spot.score >= 60 ? 'bg-info' : (spot.score >= 40 ? 'bg-warning' : 'bg-danger'));
@@ -490,7 +622,7 @@
                 var kiyas = buildKiyasText(spot, fut);
                 spotHtml += '<tr data-symbol="' + symbol + '">';
                 spotHtml += '<td class="fw-bold text-warning">' + symbol + '</td>';
-                spotHtml += '<td class="fw-bold text-info">' + symbol + '</td>';
+                spotHtml += '<td class="fw-bold text-info">' + spotSymbol + '</td>';
                 spotHtml += '<td><div class="small text-white">' + formatPrice(fut.lastPrice || 0, quote) + '</div><small class="' + ((fut.priceChangePercent || 0) >= 0 ? 'text-success' : 'text-danger') + '">%' + ((fut.priceChangePercent || 0) >= 0 ? '+' : '') + (fut.priceChangePercent || 0).toFixed(2) + '</small></td>';
                 spotHtml += '<td><span class="badge ' + scoreColor + '">' + (spot.score || 0).toFixed(0) + '%</span><div class="progress mt-1" style="height:2px;width:40px;"><div class="progress-bar ' + scoreColor + '" style="width:' + (spot.score || 0) + '%"></div></div></td>';
                 spotHtml += '<td><span class="badge ' + getRatingColor(spot.institutionalRating) + '" title="' + (getRatingDescription(spot.institutionalRating) || '').replace(/"/g, '&quot;') + '">' + (spot.institutionalRating || 'B') + '</span></td>';
@@ -501,7 +633,7 @@
                 spotHtml += '<td class="small text-white" style="max-width:220px;white-space:normal;">' + kiyas + '</td>';
                 spotHtml += '<td class="small text-white" style="max-width:140px;white-space:normal;">' + (spot.rationale ? spot.rationale.substring(0, 60) + (spot.rationale.length > 60 ? '…' : '') : '—') + '</td>';
                 spotHtml += '<td><select class="leverage-select" onchange="setLeverage(\'' + esc(symbol) + '\', this.value)"><option value="1"' + (lev==1?' selected':'') + '>1x</option><option value="2"' + (lev==2?' selected':'') + '>2x</option><option value="5"' + (lev==5?' selected':'') + '>5x</option><option value="10"' + (lev==10?' selected':'') + '>10x</option></select></td>';
-                spotHtml += '<td><button type="button" class="btn btn-sm btn-success py-0 px-2 text-white" onclick="showExecuteConfirmModal(event, \'' + esc(symbol) + '\', false)"><i class="fas fa-shopping-cart me-1"></i> Al</button></td>';
+                spotHtml += '<td><button type="button" class="btn btn-sm btn-success py-0 px-2 text-white" onclick="showExecuteConfirmModal(event, \'' + esc(spotSymbol) + '\', false)"><i class="fas fa-shopping-cart me-1"></i> Al</button></td>';
                 spotHtml += '</tr>';
             });
             spotTbody.innerHTML = spotHtml || '<tr><td colspan="13" class="text-center py-4 text-muted small">Spot eşleşen kaldıraç yok.</td></tr>';
@@ -584,6 +716,24 @@
         function setLeverage(symbol, val) {
             leverageBySymbol[symbol] = parseInt(val, 10);
             renderAll();
+        }
+
+        // Kaldıraç (Futures) sembolünden spot sembolü adayları — Binance: 1000BONKUSDT→BONKUSDT, 10000PENDLEUSDT→PENDLEUSDT
+        function futuresToSpotSymbolCandidates(futSymbol) {
+            if (!futSymbol) return [];
+            var s = (futSymbol || '').toUpperCase();
+            var candidates = [s];
+            if (s.startsWith('10000') && s.length > 10) candidates.push(s.substring(5));
+            if (s.startsWith('1000') && s.length > 9) candidates.push(s.substring(4));
+            if (s.startsWith('10') && s.length > 8 && !s.startsWith('100')) candidates.push(s.substring(2));
+            return candidates;
+        }
+        function getMatchedSpotSymbol(fut) {
+            var cand = futuresToSpotSymbolCandidates(fut && fut.symbol);
+            for (var i = 0; i < cand.length; i++) {
+                if (opportunities.some(function(o) { return o.symbol === cand[i]; })) return cand[i];
+            }
+            return null;
         }
 
         function getQuote(sym) {
