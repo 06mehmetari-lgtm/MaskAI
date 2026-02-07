@@ -36,4 +36,10 @@ public interface IBinanceRestClient
     /// Son işlemleri getirir
     /// </summary>
     Task<List<Models.Trade>> GetRecentTradesAsync(string symbol, int limit = 100);
+
+    /// <summary>
+    /// Kaldıraç türevleri (Binance Futures USDT-M) 24 saatlik ticker listesi.
+    /// Aynı sembol isimleri (BTCUSDT vb.) ile spot taraması ile karşılaştırma için kullanılır.
+    /// </summary>
+    Task<List<Models.Ticker>> Get24hFuturesTickerAsync();
 }

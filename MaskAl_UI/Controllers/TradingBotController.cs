@@ -74,6 +74,9 @@ public class TradingBotController : Controller
     /// <summary>Scanner sayfası - En iyi coinleri bul.</summary>
     public IActionResult Scanner() => View();
 
+    /// <summary>Kaldıraç Scanner sayfası - Scanner ile aynı algoritma; kaldıraç derinliği ve karşılaştırma; Al listesi ile Portfolio'ya emir.</summary>
+    public IActionResult LeverageScanner() => View();
+
     /// <summary>Portfolio sayfası - Paper trading.</summary>
     public IActionResult Portfolio() => View();
 
@@ -597,6 +600,41 @@ public class TradingBotController : Controller
         }
     }
 
+    /// <summary>API: Kaldıraç türevleri (Futures USDT-M) 24h ticker. Scanner (spot) ile karşılaştırma için.</summary>
+    [HttpPost]
+    public async Task<IActionResult> GetFuturesTickers([FromBody] FuturesTickersRequest? request)
+    {
+        try
+        {
+            var tickers = await _binanceClient.Get24hFuturesTickerAsync().ConfigureAwait(false);
+            var symbolsFilter = request?.Symbols?.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim().ToUpperInvariant()).ToHashSet();
+            if (symbolsFilter != null && symbolsFilter.Count > 0)
+                tickers = tickers.Where(t => symbolsFilter.Contains(t.Symbol)).ToList();
+            else
+                tickers = tickers.OrderByDescending(t => t.QuoteVolume).Take(300).ToList();
+
+            return Json(new
+            {
+                success = true,
+                tickers = tickers.Select(t => new
+                {
+                    symbol = t.Symbol,
+                    lastPrice = t.LastPrice,
+                    priceChangePercent = t.PriceChangePercent,
+                    quoteVolume = t.QuoteVolume,
+                    volume = t.Volume,
+                    highPrice = t.HighPrice,
+                    lowPrice = t.LowPrice
+                }).ToList()
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetFuturesTickers failed.");
+            return Json(new { success = false, error = ex.Message });
+        }
+    }
+
     /// <summary>API: Portfolio taraması başlat – sadece açık pozisyon + bekleyen emirdeki semboller taranır; SL/TP canlı güncellenir.</summary>
     [HttpPost]
     public IActionResult StartPortfolioScan([FromBody] PortfolioScanRequest? request)
@@ -1048,6 +1086,12 @@ public class TradingBotController : Controller
     public class PortfolioScanRequest
     {
         public string? UserId { get; set; }
+    }
+
+    public class FuturesTickersRequest
+    {
+        /// <summary>Boş ise hacme göre ilk 300 türev döner; dolu ise sadece bu semboller (Scanner spot ile eşleşme için).</summary>
+        public List<string>? Symbols { get; set; }
     }
 
     public class CreateWalletRequest
