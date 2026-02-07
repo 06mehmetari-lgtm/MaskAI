@@ -15,15 +15,15 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private const string FailoverUrl = "https://api1.binance.com/api/v3"; // Secondary Gateway
     private const string FuturesBaseUrl = "https://fapi.binance.com/fapi/v1"; // USDT-M Perpetual
     private const int MaxRequestsPerMinute = 1200;
-    private const int RetryCount = 2;
-    private const int RetryDelayMs = 400;
-    private const int RateLimitBackoffMaxSeconds = 15;
+    private const int RetryCount = 3;
+    private const int RetryDelayMs = 800;
+    private const int RateLimitBackoffMaxSeconds = 30;
 
     public BinanceRestClient(HttpClient httpClient, ILogger<BinanceRestClient> logger)
     {
         _httpClient = httpClient;
         _httpClient.BaseAddress = new Uri(BaseUrl);
-        _httpClient.Timeout = TimeSpan.FromSeconds(6);
+        _httpClient.Timeout = TimeSpan.FromSeconds(10);
         _logger = logger;
         _rateLimiter = new SemaphoreSlim(10, 10); // Max 10 concurrent requests to Binance
     }
