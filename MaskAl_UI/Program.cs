@@ -74,7 +74,11 @@ builder.Services.AddScoped<MaskAL.Domain.Borsa.Application.Services.IBorsaDataPr
 builder.Services.AddHostedService<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaUpdateService>();
 
 // ─── Services: TradingBot (Binance, Scanner, Hosted Engine, Paper Trading) ───
-builder.Services.AddHttpClient<MaskAL.Domain.TradingBot.Interfaces.IBinanceRestClient, MaskAL.Domain.TradingBot.Services.BinanceRestClient>();
+builder.Services.AddHttpClient<MaskAL.Domain.TradingBot.Services.BinanceRestClient>();
+builder.Services.AddSingleton<MaskAl_UI.Services.TestCoinService>();
+builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Interfaces.IBinanceRestClient>(sp =>
+    new MaskAl_UI.Services.TestCoinAwareBinanceDecorator(sp.GetRequiredService<MaskAL.Domain.TradingBot.Services.BinanceRestClient>(), sp.GetRequiredService<MaskAl_UI.Services.TestCoinService>()));
+builder.Services.AddHostedService<MaskAl_UI.Services.TestCoinSeederHostedService>();
 builder.Services.AddSingleton<MaskAl_UI.Services.MarketCache>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.CoinAnalyzer>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();

@@ -23,6 +23,7 @@ public class TradingBotController : Controller
     private readonly OrderExecutor _orderExecutor;
     private readonly TradeHistoryService _tradeHistory;
     private readonly MarketCache _marketCache;
+    private readonly TestCoinService _testCoinService;
     private readonly IOptions<TradingBotOptions> _options;
     private readonly ILogger<TradingBotController> _logger;
 
@@ -34,6 +35,7 @@ public class TradingBotController : Controller
         OrderExecutor orderExecutor,
         TradeHistoryService tradeHistory,
         MarketCache marketCache,
+        TestCoinService testCoinService,
         IOptions<TradingBotOptions> options,
         ILogger<TradingBotController> logger)
     {
@@ -44,6 +46,7 @@ public class TradingBotController : Controller
         _orderExecutor = orderExecutor;
         _tradeHistory = tradeHistory;
         _marketCache = marketCache;
+        _testCoinService = testCoinService;
         _options = options;
         _logger = logger;
     }
@@ -53,6 +56,9 @@ public class TradingBotController : Controller
     /// <summary>Test sayfası - Gerçek Binance verilerini göster.</summary>
     public IActionResult Test() => View();
 
+    /// <summary>Test Sayfamız - Sanal test coin (TESTUSDT) ve alım tetikleyici.</summary>
+    public IActionResult TestCoin() => View();
+
     /// <summary>Scanner sayfası - En iyi coinleri bul.</summary>
     public IActionResult Scanner() => View();
 
@@ -61,6 +67,62 @@ public class TradingBotController : Controller
 
     /// <summary>LivePrices view.</summary>
     public IActionResult LivePrices() => View();
+
+    #endregion
+
+    #region Test coin API (tüm teknik değerler — Scanner modal ile aynı yapı)
+
+    /// <summary>TESTUSDT için tüm teknik değerleri döndürür (AI Puanı, Derece, R², EV, Kelly, skorlar, ADX, nATR, Z-Score, SL/TP, kademe, gerekçe vb.).</summary>
+    [HttpGet]
+    [Route("TradingBot/TestCoinData")]
+    public IActionResult GetTestCoinData()
+    {
+        var a = BuildTestCoinAnalysis();
+        if (a == null)
+            return Json(new { success = false, error = "Test coin analizi oluşturulamadı." });
+
+        var data = new
+        {
+            success = true,
+            symbol = a.Symbol,
+            score = a.Score,
+            institutionalRating = a.InstitutionalRating,
+            r2 = a.R2,
+            ev = a.ExpectedValue,
+            kelly = a.KellyFraction,
+            score1m = 68m,
+            score5m = 70m,
+            score1h = a.Score1h,
+            score4h = a.Score4h,
+            adx = a.ADX,
+            nATR = a.ATR > 0 && a.CurrentPrice > 0 ? (a.ATR / a.CurrentPrice) * 100 : 2m,
+            zScore = a.ZScore,
+            passesFilters = a.PassesFilters,
+            stopLoss = a.StopLoss,
+            takeProfit = a.TakeProfit,
+            currentPrice = a.CurrentPrice,
+            execType = a.ExecutionType ?? "MARKET",
+            isAboveCloud = a.IsAboveCloud,
+            isAboveCloud4h = a.IsAboveCloud4h,
+            regimeType = a.RegimeType.Length > 0 ? a.RegimeType : "Trend",
+            hasBOS = a.HasBOS,
+            hasCHoCH = a.HasCHoCH,
+            hasFVG = a.HasFVG,
+            hasOrderBlock = a.HasOrderBlock,
+            isTradeable = a.IsTradeable,
+            rejectReason = a.RejectReason ?? "",
+            suggestedEntryType = a.SuggestedEntryType ?? "Market",
+            riskScore = a.RiskScore,
+            volatilityScore = a.VolatilityScore,
+            liquidityScore = a.LiquidityScore,
+            trendStrengthScore = a.TrendStrengthScore,
+            ladderStagePrices = a.LadderStagePrices,
+            rationaleSummary = a.RationaleSummary ?? a.Rationale,
+            rationale = a.Rationale,
+            analyzedAt = a.AnalyzedAt
+        };
+        return Json(data);
+    }
 
     #endregion
 
@@ -436,9 +498,19 @@ public class TradingBotController : Controller
             if (!EnforceExecutionGuardrails(userId, out string? guardError))
                 return Json(new { success = false, error = guardError ?? "Execution not allowed.", timestamp });
 
-            var analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
-            if (analysis == null)
-                return Json(new { success = false, error = "Sinyal artık geçerli değil.", timestamp });
+            CoinAnalysis? analysis;
+            if (string.Equals(request.Symbol, TestCoinService.TestSymbol, StringComparison.OrdinalIgnoreCase))
+            {
+                analysis = BuildTestCoinAnalysis();
+                if (analysis == null)
+                    return Json(new { success = false, error = "Test coin analizi oluşturulamadı.", timestamp });
+            }
+            else
+            {
+                analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
+                if (analysis == null)
+                    return Json(new { success = false, error = "Sinyal artık geçerli değil.", timestamp });
+            }
 
             SafeLog(LogLevel.Information, "AutoTrade (Ladder): {UserId} {Symbol}", userId, request.Symbol);
 
@@ -479,8 +551,69 @@ public class TradingBotController : Controller
         error = null;
         if (request == null) { error = "Request body required."; return false; }
         if (!ValidateSymbol(request.Symbol, out error)) return false;
-        if (request.Quantity <= 0) { error = "Quantity must be positive."; return false; }
+        if (request.Quantity <= 0 && !string.Equals(request.Symbol, TestCoinService.TestSymbol, StringComparison.OrdinalIgnoreCase)) { error = "Quantity must be positive."; return false; }
         return true;
+    }
+
+    /// <summary>Docs (SCANNER_PORTFOLIO_ALIM_KURALLARI) kriterlerine uygun sentetik analiz: AA, PassesFilters, SL/TP.</summary>
+    private CoinAnalysis? BuildTestCoinAnalysis()
+    {
+        decimal price = _testCoinService.GetPrice();
+        if (price <= 0) return null;
+        decimal atr = price * TradingBotConstants.LadderFillAtrFallbackPercent;
+        decimal sl = price - (TradingBotConstants.K1Min * atr);
+        decimal tp = price + (TradingBotConstants.K2Normal * atr);
+        if (sl <= 0) sl = price * 0.98m;
+        decimal riskPerUnit = price - sl;
+        decimal recommendedQty = riskPerUnit > 0 ? TradingBotConstants.RiskPerTradeUsdt / riskPerUnit : TradingBotConstants.MaxPositionSizeUsdt / price;
+        recommendedQty = Math.Min(recommendedQty, TradingBotConstants.MaxPositionSizeUsdt / price);
+        recommendedQty = Math.Round(recommendedQty, TradingBotConstants.QuantityDecimalPlaces);
+        if (recommendedQty <= 0) recommendedQty = Math.Round(100m / price, TradingBotConstants.QuantityDecimalPlaces);
+
+        var stage2 = Math.Round(price * TradingBotConstants.LadderStage2FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+        var stage3 = Math.Round(price * TradingBotConstants.LadderStage3FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+
+        return new CoinAnalysis
+        {
+            Symbol = TestCoinService.TestSymbol,
+            CurrentPrice = price,
+            Change24h = 0,
+            Volume24h = 1_000_000m,
+            Score = 78m,
+            InstitutionalRating = "AA",
+            R2 = 0.68m,
+            ExpectedValue = 0.0025m,
+            KellyFraction = 0.38m,
+            StopLoss = Math.Round(sl, TradingBotConstants.PriceDecimalPlaces),
+            TakeProfit = Math.Round(tp, TradingBotConstants.PriceDecimalPlaces),
+            PassesFilters = true,
+            IsTradeable = true,
+            RecommendedQuantity = recommendedQty,
+            ATR = atr,
+            Score1h = 70m,
+            Score4h = 72m,
+            RegressionSlope = 0.001m,
+            ZScore = 0.5m,
+            IsAboveCloud = true,
+            IsAboveCloud4h = true,
+            ADX = 22m,
+            RegimeType = "Trend",
+            HasBOS = false,
+            HasCHoCH = false,
+            HasFVG = true,
+            HasOrderBlock = true,
+            RiskScore = 0m,
+            VolatilityScore = 28m,
+            LiquidityScore = 100m,
+            TrendStrengthScore = 19m,
+            Rationale = "Test coin (sanal): BTC bazlı simülasyon. Docs kriterlerine uygun AA sinyali. Al/sat kar testi.",
+            RationaleSummary = "Test coin — BTC grafik/hacim bazlı hareket, kademeli alım tetikleme testi",
+            LadderStagePrices = new List<decimal> { stage2, stage3 },
+            SuggestedEntryType = "Market",
+            ExecutionType = "MARKET",
+            DetectedPatterns = new List<string> { "TestCoin" },
+            AnalyzedAt = DateTime.UtcNow
+        };
     }
 
     /// <summary>Checks bot enabled, max open positions. Returns false and message if execution not allowed.</summary>
