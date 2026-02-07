@@ -101,6 +101,16 @@
         @@keyframes flash-green { 0% { background: rgba(0,255,157,0.2); } 100% { background: transparent; } }
         @@keyframes flash-red { 0% { background: rgba(255,77,77,0.2); } 100% { background: transparent; } }
         .bot-buy-flash { animation: botBuyFlash 2s ease-out; }
+        .depth-table .depth-ask { background: rgba(255, 77, 77, 0.08); color: #ff6b6b; }
+        .depth-table .depth-ask td { border-color: rgba(255,77,77,0.15) !important; }
+        .depth-table .depth-bid { background: rgba(0, 255, 157, 0.06); color: #00ff9d; }
+        .depth-table .depth-bid td { border-color: rgba(0,255,157,0.15) !important; }
+        .depth-table thead th { text-align: center !important; }
+        .depth-table tbody td { text-align: center !important; }
+        .depth-table .depth-flash { animation: depthFlash 0.4s ease-out; }
+        @@keyframes depthFlash { 0% { background: rgba(255, 193, 7, 0.4) !important; } 100% { background: transparent; } }
+        .depth-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #00ff9d; animation: depthPulse 1s ease-in-out infinite; }
+        @@keyframes depthPulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,157,0.5); } 50% { opacity: 0.7; } }
         @@keyframes botBuyFlash { 0% { background: rgba(0,255,157,0.35); } 60% { background: rgba(0,255,157,0.15); } 100% { background: transparent; } }
         #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
         .toast-bot-buy { background: linear-gradient(135deg, rgba(0,80,50,0.95), rgba(0,50,80,0.9)); border: 1px solid var(--accent-green); color: #fff; border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,255,157,0.2); }
@@ -313,7 +323,7 @@
 
 <!-- GRAFİK + SİSTEM DEĞERLERİ MODAL -->
 <div class="modal fade" id="chartModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 95%;">
         <div class="modal-content border-info" style="background: #1a1a1a; color: #e0e0e0;">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title text-info">
@@ -321,45 +331,50 @@
                     <span id="chartModalSymbol">—</span> — Grafik ve Sistem Teknik Değerleri
                 </h5>
             </div>
-            <div class="modal-body p-3">
-                <div class="row mb-2">
-                    <div class="col-12">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                            <span class="small text-muted me-1">Zaman dilimi:</span>
-                            <div class="btn-group btn-group-sm" id="chartIntervalGroup" role="group">
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1m" data-limit="120">Dakika</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="5m" data-limit="96">5m</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="15m" data-limit="96">15m</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn active" data-interval="1h" data-limit="48">Saatlik</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="4h" data-limit="42">4 Saat</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1d" data-limit="30">Günlük</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1w" data-limit="52">Haftalık</button>
-                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1M" data-limit="24">Aylık</button>
-                            </div>
-                            <span class="small text-muted ms-2" id="chartIntervalLabel">Saatlik mumlar (Binance)</span>
+            <div class="modal-body p-3 d-flex flex-nowrap gap-3">
+                <div class="flex-grow-1 overflow-auto" style="min-width: 0;">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="small text-muted me-1">Zaman dilimi:</span>
+                        <div class="btn-group btn-group-sm" id="chartIntervalGroup" role="group">
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1m" data-limit="120">Dakika</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="5m" data-limit="96">5m</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="15m" data-limit="96">15m</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn active" data-interval="1h" data-limit="48">Saatlik</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="4h" data-limit="42">4 Saat</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1d" data-limit="30">Günlük</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1w" data-limit="52">Haftalık</button>
+                            <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1M" data-limit="24">Aylık</button>
                         </div>
+                        <span class="small text-muted ms-2" id="chartIntervalLabel">Saatlik mumlar (Binance)</span>
                     </div>
+                    <div class="p-2 rounded bg-dark border border-secondary mb-2 small text-muted" id="chartTitleLabel">Fiyat — saatlik (son 48 mum)</div>
+                    <div class="mb-3">
+                        <canvas id="chartCanvas" height="260" style="max-height: 280px; width: 100% !important;"></canvas>
+                    </div>
+                    <h6 class="text-warning border-bottom border-secondary pb-2 mb-2"><i class="fas fa-cogs me-2"></i>Sistemden Gelen Teknik Değerler</h6>
+                    <div id="chartModalTechValues" class="row g-2 small"></div>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-lg-8 mb-3 mb-lg-0">
-                        <div class="p-2 rounded bg-dark border border-secondary mb-2 small text-muted" id="chartTitleLabel">Fiyat — saatlik (son 48 mum)</div>
-                        <canvas id="chartCanvas" height="280" style="max-height: 320px;"></canvas>
+                <div class="depth-panel flex-shrink-0 rounded border border-info d-flex flex-column" style="width: 320px; max-width: 100%; background: #0d1117; min-height: 400px;">
+                    <div class="d-flex justify-content-between align-items-center border-bottom border-secondary pb-2 mb-2">
+                        <h6 class="text-info mb-0 small"><i class="fas fa-layer-group me-1"></i>Anlık derinlik (Order Book)</h6>
+                        <span class="small text-muted" id="chartDepthUpdated">—</span>
                     </div>
-                    <div class="col-lg-4">
-                        <div class="p-2 rounded bg-dark border border-info h-100">
-                            <h6 class="text-info border-bottom border-secondary pb-2 mb-2 small"><i class="fas fa-layer-group me-1"></i>Anlık derinlik (Order Book)</h6>
-                            <div id="chartDepthPanel">
-                                <div class="small text-muted">Yükleniyor…</div>
-                            </div>
-                            <div class="mt-2 small text-muted" id="chartDepthUpdated">—</div>
-                        </div>
+                    <div class="depth-asks flex-grow-1 overflow-auto" style="min-height: 80px;">
+                        <table class="table table-sm table-dark depth-table mb-0" id="chartDepthTableAsk">
+                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small text-muted py-1 text-center">Fiyat (USDT)</th><th class="small text-muted py-1 text-center">Miktar</th><th class="small text-muted py-1 text-center">Toplam</th></tr></thead>
+                            <tbody id="chartDepthBodyAsk"></tbody>
+                        </table>
                     </div>
-                </div>
-                <div class="row">
-                    <div class="col-12">
-                        <h6 class="text-warning border-bottom border-secondary pb-2 mb-2"><i class="fas fa-cogs me-2"></i>Sistemden Gelen Teknik Değerler</h6>
-                        <div id="chartModalTechValues" class="row g-2 small"></div>
+                    <div class="depth-mid-row text-center py-2 fw-bold text-white flex-shrink-0" style="background: rgba(255,77,77,0.25); border-top: 1px solid rgba(255,77,77,0.5); border-bottom: 1px solid rgba(0,255,157,0.5);">
+                        <span class="depth-pulse me-1"></span><span id="chartDepthMidPrice">—</span> <small class="text-muted">(orta fiyat)</small>
                     </div>
+                    <div class="depth-bids flex-grow-1 overflow-auto" style="min-height: 80px;">
+                        <table class="table table-sm table-dark depth-table mb-0" id="chartDepthTableBid">
+                            <thead style="background: #0d1117;"><tr class="border-secondary"><th class="small text-muted py-1 text-center">Fiyat (USDT)</th><th class="small text-muted py-1 text-center">Miktar</th><th class="small text-muted py-1 text-center">Toplam</th></tr></thead>
+                            <tbody id="chartDepthBodyBid"></tbody>
+                        </table>
+                    </div>
+                    <div class="small text-muted py-1 text-end" id="chartDepthPulseLabel"></div>
                 </div>
             </div>
             <div class="modal-footer border-secondary">
@@ -751,44 +766,80 @@
         let chartInstance = null;
         let chartModalSymbol = null;
         let chartDepthRefreshTimer = null;
+        let chartKlinesRefreshTimer = null;
+        let chartDepthPrevious = null;
+        let currentChartInterval = '1h';
+        let currentChartLimit = 48;
         const chartIntervalLabels = { '1m': 'Dakikalık', '5m': '5 dakika', '15m': '15 dakika', '1h': 'Saatlik', '4h': '4 saatlik', '1d': 'Günlük', '1w': 'Haftalık', '1M': 'Aylık' };
 
         function loadChartDepth(symbol) {
-            const panel = document.getElementById('chartDepthPanel');
+            const tbodyAsk = document.getElementById('chartDepthBodyAsk');
+            const tbodyBid = document.getElementById('chartDepthBodyBid');
+            const midEl = document.getElementById('chartDepthMidPrice');
             const updatedEl = document.getElementById('chartDepthUpdated');
-            if (!panel || !symbol) return;
-            fetch('https://api.binance.com/api/v3/depth?symbol=' + encodeURIComponent(symbol) + '&limit=20')
+            const pulseLabel = document.getElementById('chartDepthPulseLabel');
+            if ((!tbodyAsk || !tbodyBid) || !symbol) return;
+            fetch('https://api.binance.com/api/v3/depth?symbol=' + encodeURIComponent(symbol) + '&limit=50')
                 .then(r => r.json())
                 .then(data => {
                     const bids = (data.bids || []).map(b => [parseFloat(b[0]), parseFloat(b[1])]);
                     const asks = (data.asks || []).map(a => [parseFloat(a[0]), parseFloat(a[1])]);
-                    const totalBidQty = bids.reduce((s, b) => s + b[1], 0);
-                    const totalAskQty = asks.reduce((s, a) => s + a[1], 0);
-                    let html = '<div class="d-flex justify-content-between mb-2"><span class="text-success fw-bold">Alım (bid)</span><span class="text-success">' + totalBidQty.toFixed(4) + ' coin</span></div>';
-                    html += '<div class="d-flex justify-content-between mb-2"><span class="text-danger fw-bold">Satım (ask)</span><span class="text-danger">' + totalAskQty.toFixed(4) + ' coin</span></div>';
-                    html += '<div class="small text-muted border-top border-secondary pt-2 mt-2">En iyi 5 seviye:</div>';
-                    html += '<div class="small mt-1"><span class="text-success">Bid:</span> ';
-                    bids.slice(0, 5).forEach(b => { html += b[0].toFixed(4) + ' × ' + b[1].toFixed(2) + ' &nbsp; '; });
-                    html += '</div><div class="small mt-1"><span class="text-danger">Ask:</span> ';
-                    asks.slice(0, 5).forEach(a => { html += a[0].toFixed(4) + ' × ' + a[1].toFixed(2) + ' &nbsp; '; });
-                    html += '</div>';
-                    panel.innerHTML = html;
-                    if (updatedEl) updatedEl.textContent = 'Güncellendi: ' + new Date().toLocaleTimeString('tr-TR');
+                    const bestBid = bids.length ? bids[0][0] : 0;
+                    const bestAsk = asks.length ? asks[0][0] : 0;
+                    const mid = (bestBid + bestAsk) / 2;
+                    const displayRows = 10;
+                    const askRows = asks.slice(0, displayRows).reverse();
+                    const bidRows = bids.slice(0, displayRows);
+                    const prev = chartDepthPrevious || { asks: [], bids: [] };
+                    const key = function(p, q) { return p + '_' + q; };
+                    const prevAskKeys = prev.asks.slice(0, displayRows).reverse().map(a => key(a[0], a[1]));
+                    const prevBidKeys = prev.bids.slice(0, displayRows).map(b => key(b[0], b[1]));
+                    chartDepthPrevious = { asks: asks.slice(), bids: bids.slice() };
+                    const allAmounts = askRows.map(a => a[1]).concat(bidRows.map(b => b[1]));
+                    const maxAmt = Math.max.apply(null, allAmounts) || 1;
+
+                    let htmlAsk = '';
+                    askRows.forEach(function(a, i) {
+                        const price = a[0], qty = a[1], total = price * qty;
+                        const changed = prevAskKeys[askRows.length - 1 - i] !== key(price, qty);
+                        const flash = changed ? ' depth-flash' : '';
+                        const bg = 'background: rgba(255,77,77,' + (0.06 + 0.2 * (qty / maxAmt)) + ');';
+                        htmlAsk += '<tr class="depth-ask' + flash + '" style="' + bg + '"><td class="py-1 small">' + price.toFixed(4) + '</td><td class="py-1 small">' + qty.toLocaleString(undefined, { maximumFractionDigits: 4 }) + '</td><td class="py-1 small">' + total.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td></tr>';
+                    });
+                    let htmlBid = '';
+                    bidRows.forEach(function(b, i) {
+                        const price = b[0], qty = b[1], total = price * qty;
+                        const changed = prevBidKeys[i] !== key(price, qty);
+                        const flash = changed ? ' depth-flash' : '';
+                        const bg = 'background: rgba(0,255,157,' + (0.04 + 0.15 * (qty / maxAmt)) + ');';
+                        htmlBid += '<tr class="depth-bid' + flash + '" style="' + bg + '"><td class="py-1 small">' + price.toFixed(4) + '</td><td class="py-1 small">' + qty.toLocaleString(undefined, { maximumFractionDigits: 4 }) + '</td><td class="py-1 small">' + total.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td></tr>';
+                    });
+                    tbodyAsk.innerHTML = htmlAsk || '<tr><td colspan="3" class="small text-muted text-center py-2">—</td></tr>';
+                    tbodyBid.innerHTML = htmlBid || '<tr><td colspan="3" class="small text-muted text-center py-2">—</td></tr>';
+                    if (midEl) midEl.textContent = mid.toFixed(4);
+                    if (updatedEl) updatedEl.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    if (pulseLabel) pulseLabel.innerHTML = '<span class="depth-pulse me-1"></span> Anlık güncelleniyor';
+                    [tbodyAsk, tbodyBid].forEach(function(tb) {
+                        if (tb) tb.querySelectorAll('.depth-flash').forEach(function(row) { setTimeout(function() { row.classList.remove('depth-flash'); }, 400); });
+                    });
                 })
-                .catch(() => {
-                    panel.innerHTML = '<div class="small text-warning">Derinlik yüklenemedi (Binance API).</div>';
+                .catch(function() {
+                    if (tbodyAsk) tbodyAsk.innerHTML = '<tr><td colspan="3" class="small text-warning text-center py-3">Yüklenemedi.</td></tr>';
+                    if (tbodyBid) tbodyBid.innerHTML = '';
+                    if (midEl) midEl.textContent = '—';
                     if (updatedEl) updatedEl.textContent = '';
+                    if (pulseLabel) pulseLabel.textContent = '';
                 });
         }
 
-        function loadChartKlines(symbol, interval, limit) {
+        function loadChartKlines(symbol, interval, limit, showLoading) {
             if (!symbol || !chartInstance) return;
-            const canvas = document.getElementById('chartCanvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
+            if (showLoading === undefined) showLoading = true;
             const label = chartIntervalLabels[interval] || interval;
-            document.getElementById('chartIntervalLabel').textContent = label + ' mumlar (Binance)';
-            document.getElementById('chartTitleLabel').textContent = 'Fiyat — ' + label.toLowerCase() + ' (son ' + limit + ' mum)';
+            const titleEl = document.getElementById('chartTitleLabel');
+            if (showLoading && titleEl) titleEl.textContent = 'Yükleniyor…';
+            var intervalLabelEl = document.getElementById('chartIntervalLabel');
+            if (intervalLabelEl) intervalLabelEl.textContent = label + ' mumlar (Binance)';
             fetch('https://api.binance.com/api/v3/klines?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval) + '&limit=' + limit)
                 .then(r => r.json())
                 .then(klines => {
@@ -801,9 +852,12 @@
                     const closes = klines.map(k => parseFloat(k[4]));
                     chartInstance.data.labels = labels;
                     chartInstance.data.datasets[0].data = closes;
-                    chartInstance.update('none');
+                    chartInstance.update('active');
+                    if (titleEl) titleEl.textContent = 'Fiyat — ' + label.toLowerCase() + ' (son ' + limit + ' mum)';
                 })
-                .catch(() => {});
+                .catch(function() {
+                    if (titleEl) titleEl.textContent = 'Veri alınamadı.';
+                });
         }
 
         function showChartModal(symbol) {
@@ -893,16 +947,24 @@
                     techEl.insertAdjacentHTML('afterbegin', '<div class="col-12"><div class="alert alert-warning small py-2">Grafik verisi yüklenemedi (Binance API). Sadece sistem değerleri gösteriliyor.</div></div>');
                 });
 
+            chartDepthPrevious = null;
+            currentChartInterval = '1h';
+            currentChartLimit = 48;
             loadChartDepth(item.symbol);
             if (chartDepthRefreshTimer) clearInterval(chartDepthRefreshTimer);
             chartDepthRefreshTimer = setInterval(function () {
                 if (chartModalSymbol) loadChartDepth(chartModalSymbol);
-            }, 4000);
+            }, 1000);
+            if (chartKlinesRefreshTimer) clearInterval(chartKlinesRefreshTimer);
+            chartKlinesRefreshTimer = setInterval(function () {
+                if (chartModalSymbol && chartInstance) loadChartKlines(chartModalSymbol, currentChartInterval, currentChartLimit, false);
+            }, 8000);
 
             $('#chartModal').modal('show');
             $('#chartModal').off('hidden.bs.modal.chartCleanup').on('hidden.bs.modal.chartCleanup', function () {
                 if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
                 if (chartDepthRefreshTimer) { clearInterval(chartDepthRefreshTimer); chartDepthRefreshTimer = null; }
+                if (chartKlinesRefreshTimer) { clearInterval(chartKlinesRefreshTimer); chartKlinesRefreshTimer = null; }
                 chartModalSymbol = null;
             });
         }
@@ -912,9 +974,9 @@
             if (!btn || !chartModalSymbol || !chartInstance) return;
             document.querySelectorAll('#chartIntervalGroup .chart-interval-btn').forEach(function(b) { b.classList.remove('active'); });
             btn.classList.add('active');
-            var interval = btn.dataset.interval || '1h';
-            var limit = parseInt(btn.dataset.limit || '48', 10);
-            loadChartKlines(chartModalSymbol, interval, limit);
+            currentChartInterval = btn.dataset.interval || '1h';
+            currentChartLimit = parseInt(btn.dataset.limit || '48', 10);
+            loadChartKlines(chartModalSymbol, currentChartInterval, currentChartLimit);
         });
 
         function showQuantModal(symbol) {
