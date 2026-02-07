@@ -501,15 +501,17 @@ public class TradingBotController : Controller
         }
     }
 
-    /// <summary>API: Otonom İşlem (Kademeli Giriş).</summary>
+    /// <summary>API: Otonom İşlem (Kademeli Giriş). Miktar analizden (RecommendedQuantity) hesaplandığı için request.Quantity zorunlu değildir.</summary>
     [HttpPost]
     public async Task<IActionResult> AutoTrade([FromBody] TradeRequest request)
     {
         var timestamp = DateTime.UtcNow;
         try
         {
-            if (!ValidateTradeRequest(request, out string? validationError))
-                return Json(new { success = false, error = validationError ?? "Invalid request.", timestamp });
+            if (request == null)
+                return Json(new { success = false, error = "Request body required.", timestamp });
+            if (!ValidateSymbol(request.Symbol, out string? symbolError))
+                return Json(new { success = false, error = symbolError ?? "Invalid symbol.", timestamp });
 
             var userId = request!.UserId ?? "demo_user";
             if (!EnforceExecutionGuardrails(userId, out string? guardError))
@@ -526,7 +528,11 @@ public class TradingBotController : Controller
             {
                 analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
                 if (analysis == null)
-                    return Json(new { success = false, error = "Sinyal artık geçerli değil.", timestamp });
+                {
+                    analysis = await BuildLiveAnalysisForSymbolAsync(request.Symbol!).ConfigureAwait(false);
+                    if (analysis == null)
+                        return Json(new { success = false, error = "Fiyat alınamadı veya sembol geçersiz.", timestamp });
+                }
             }
 
             SafeLog(LogLevel.Information, "AutoTrade (Ladder): {UserId} {Symbol}", userId, request.Symbol);
@@ -629,6 +635,76 @@ public class TradingBotController : Controller
             SuggestedEntryType = "Market",
             ExecutionType = "MARKET",
             DetectedPatterns = new List<string> { "TestCoin" },
+            AnalyzedAt = DateTime.UtcNow
+        };
+    }
+
+    /// <summary>Scanner "Al" butonu: Cache'de yoksa canlı fiyat ile Test coin mantığında analiz üretir; kademeli alım yapılır.</summary>
+    private async Task<CoinAnalysis?> BuildLiveAnalysisForSymbolAsync(string symbol)
+    {
+        decimal price;
+        try
+        {
+            price = await _binanceClient.GetPriceAsync(symbol).ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
+        if (price <= 0) return null;
+
+        decimal atr = price * TradingBotConstants.LadderFillAtrFallbackPercent;
+        decimal sl = price - (TradingBotConstants.K1Min * atr);
+        decimal tp = price + (TradingBotConstants.K2Normal * atr);
+        if (sl <= 0) sl = price * 0.98m;
+        decimal riskPerUnit = price - sl;
+        decimal recommendedQty = riskPerUnit > 0 ? TradingBotConstants.RiskPerTradeUsdt / riskPerUnit : TradingBotConstants.MaxPositionSizeUsdt / price;
+        recommendedQty = Math.Min(recommendedQty, TradingBotConstants.MaxPositionSizeUsdt / price);
+        recommendedQty = Math.Round(recommendedQty, TradingBotConstants.QuantityDecimalPlaces);
+        if (recommendedQty <= 0) recommendedQty = Math.Round(100m / price, TradingBotConstants.QuantityDecimalPlaces);
+
+        var stage2 = Math.Round(price * TradingBotConstants.LadderStage2FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+        var stage3 = Math.Round(price * TradingBotConstants.LadderStage3FallbackPercent, TradingBotConstants.PriceDecimalPlaces);
+
+        return new CoinAnalysis
+        {
+            Symbol = symbol,
+            CurrentPrice = price,
+            Change24h = 0,
+            Volume24h = 0,
+            Score = 70m,
+            InstitutionalRating = "A",
+            R2 = 0.6m,
+            ExpectedValue = 0.001m,
+            KellyFraction = 0.3m,
+            StopLoss = Math.Round(sl, TradingBotConstants.PriceDecimalPlaces),
+            TakeProfit = Math.Round(tp, TradingBotConstants.PriceDecimalPlaces),
+            PassesFilters = true,
+            IsTradeable = true,
+            RecommendedQuantity = recommendedQty,
+            ATR = atr,
+            Score1h = 70m,
+            Score4h = 70m,
+            RegressionSlope = 0.001m,
+            ZScore = 0.5m,
+            IsAboveCloud = true,
+            IsAboveCloud4h = true,
+            ADX = 20m,
+            RegimeType = "Trend",
+            HasBOS = false,
+            HasCHoCH = false,
+            HasFVG = true,
+            HasOrderBlock = false,
+            RiskScore = 0m,
+            VolatilityScore = 30m,
+            LiquidityScore = 80m,
+            TrendStrengthScore = 20m,
+            Rationale = "Manuel alım (Scanner Al butonu). Canlı fiyat ile kademeli giriş.",
+            RationaleSummary = "Scanner Al — kullanıcı onayı ile bota gönderildi",
+            LadderStagePrices = new List<decimal> { stage2, stage3 },
+            SuggestedEntryType = "Market",
+            ExecutionType = "MARKET",
+            DetectedPatterns = new List<string> { "ManualAl" },
             AnalyzedAt = DateTime.UtcNow
         };
     }

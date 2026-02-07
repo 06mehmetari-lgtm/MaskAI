@@ -758,7 +758,10 @@
                              <div class="badge badge-dark border border-secondary">${item.execType || 'WAIT'}</div>
                         </td>
                         <td>
-                            <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}')" class="btn btn-xs btn-outline-success">Quantum Execute</button>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}', true)" class="btn btn-xs btn-outline-success">Quantum Execute</button>
+                                <button type="button" onclick="showExecuteConfirmModal(event, '${item.symbol}', false)" class="btn btn-xs btn-success" title="Bota gönder, alım işlemini başlat"><i class="fas fa-shopping-cart me-1"></i> Al</button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -775,8 +778,9 @@
             new bootstrap.Modal(el).show();
         }
 
-        function showExecuteConfirmModal(event, symbol) {
+        function showExecuteConfirmModal(event, symbol, redirectOnSuccess) {
             event.stopPropagation();
+            if (redirectOnSuccess === undefined) redirectOnSuccess = true;
             var item = opportunities.find(function(o) { return o.symbol === symbol; });
             if (!item) {
                 showScannerAlert('Hata', 'Bu sembol için veri bulunamadı. Lütfen tabloyu yenileyin.');
@@ -850,8 +854,10 @@
                 .then(function(data) {
                     bootstrap.Modal.getInstance(modalEl).hide();
                     if (data.success) {
-                        showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı. Portfolio sayfasından takip edebilirsiniz.');
-                        setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 1500);
+                        showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı.' + (redirectOnSuccess ? ' Portfolio sayfasına yönlendiriliyorsunuz…' : ''));
+                        if (redirectOnSuccess) {
+                            setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 2500);
+                        }
                     } else {
                         showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
                     }
