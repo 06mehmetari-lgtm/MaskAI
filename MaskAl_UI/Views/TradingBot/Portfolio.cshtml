@@ -388,6 +388,32 @@
                         <div class="fw-bold" id="summaryTotalTrades">0</div>
                     </div>
                 </div>
+                <div class="row g-3 small mt-2 border-top pt-3">
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Ort. süre</div>
+                        <div class="fw-bold" id="summaryAverageDuration">00:00:00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Maks. çekilme (USDT)</div>
+                        <div class="fw-bold text-danger" id="summaryMaxDrawdown">0.00</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Galibiyet serisi</div>
+                        <div class="fw-bold text-success" id="summaryCurrentWinStreak">0</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">Mağlubiyet serisi</div>
+                        <div class="fw-bold text-danger" id="summaryCurrentLossStreak">0</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">En uzun galibiyet</div>
+                        <div class="fw-bold" id="summaryMaxWinStreak">0</div>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <div class="text-muted">En uzun mağlubiyet</div>
+                        <div class="fw-bold" id="summaryMaxLossStreak">0</div>
+                    </div>
+                </div>
                 <div class="alert mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; color: #444;">
                     <i class="fas fa-info-circle me-1 text-info"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
                 </div>
@@ -455,11 +481,12 @@
                                 <th>Yön</th>
                                 <th>Giriş → Çıkış</th>
                                 <th>Kâr/Zarar</th>
+                                <th>Komisyon</th>
                                 <th>Kapanış</th>
                             </tr>
                         </thead>
                         <tbody id="recentTradesBody">
-                            <tr><td colspan="5" class="text-center py-4 small text-muted">Henüz kapanan işlem yok. Pozisyon satıldığında veya stop/hedef ile kapandığında burada görünür.</td></tr>
+                            <tr><td colspan="6" class="text-center py-4 small text-muted">Henüz kapanan işlem yok. Pozisyon satıldığında veya stop/hedef ile kapandığında burada görünür.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -590,9 +617,17 @@
                                 <span class="text-muted">Take Profit</span>
                                 <span class="text-success fw-bold" id="modalTP">$0.00</span>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">İz süren stop</span>
                                 <span class="badge bg-success" id="modalTrailing">Aktif</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Trailing aktivasyon %</span>
+                                <span id="modalTrailingActivation" class="small">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">Trailing adım %</span>
+                                <span id="modalTrailingStep" class="small">—</span>
                             </div>
                         </div>
                     </div>
@@ -614,6 +649,18 @@
                             <div class="d-flex justify-content-between">
                                 <span class="text-muted">Kaynak</span>
                                 <span id="modalTriggerSource" class="badge bg-secondary">MANUAL</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Giriş stratejisi</span>
+                                <span id="modalEntryStrategy" class="small">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Yaşam döngüsü</span>
+                                <span id="modalLifecycleState" class="small">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">Risk (USDT)</span>
+                                <span id="modalRiskPerTrade" class="small">—</span>
                             </div>
                         </div>
                         <div class="mt-3">
@@ -855,18 +902,20 @@
             const tbody = document.getElementById('recentTradesBody');
             if (!tbody) return;
             if (!trades || trades.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
                 return;
             }
             let html = '';
             trades.slice(0, 15).forEach(t => {
                 const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
+                const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
                 html += `<tr>
                     <td class="fw-bold">${t.symbol}</td>
                     <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
                     <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
                     <td class="${pnlClass}">${formatCurrency(t.realizedPnL)} (${(t.realizedPnLPercent >= 0 ? '+' : '') + t.realizedPnLPercent.toFixed(1)}%)</td>
+                    <td class="small text-muted">${commission}</td>
                     <td class="small">${reason}</td>
                 </tr>`;
             });
@@ -1058,6 +1107,18 @@
                 net.className = 'fw-bold ' + (vNet >= 0 ? 'text-success' : 'text-danger');
             }
             if (trades) trades.innerText = safeNumber(stats.totalTrades, 0);
+            var elAvgDur = document.getElementById('summaryAverageDuration');
+            var elMaxDd = document.getElementById('summaryMaxDrawdown');
+            var elCurWin = document.getElementById('summaryCurrentWinStreak');
+            var elCurLoss = document.getElementById('summaryCurrentLossStreak');
+            var elMaxWin = document.getElementById('summaryMaxWinStreak');
+            var elMaxLoss = document.getElementById('summaryMaxLossStreak');
+            if (elAvgDur) elAvgDur.innerText = stats.averageDuration || '00:00:00';
+            if (elMaxDd) elMaxDd.innerText = formatCurrency(safeNumber(stats.maxDrawdown, 0));
+            if (elCurWin) elCurWin.innerText = safeNumber(stats.currentWinStreak, 0);
+            if (elCurLoss) elCurLoss.innerText = safeNumber(stats.currentLossStreak, 0);
+            if (elMaxWin) elMaxWin.innerText = safeNumber(stats.maxWinStreak, 0);
+            if (elMaxLoss) elMaxLoss.innerText = safeNumber(stats.maxLossStreak, 0);
         }
 
         function renderPositions(positions) {
@@ -1178,34 +1239,47 @@
             document.getElementById('modalTakeProfitLabel').innerText = formatCurrency(pos.tp);
             document.getElementById('modalStopLossLabel').innerText = formatCurrency(pos.sl);
             document.getElementById('modalTrailingLabel').innerText = (pos.trailingStopEnabled !== false && pos.trailingStopEnabled !== undefined) ? 'Aktif – kâr korunuyor' : (pos.trailingStopEnabled === false ? 'Pasif' : 'Aktif');
+            var elEntryStrategy = document.getElementById('modalEntryStrategy');
+            var elLifecycle = document.getElementById('modalLifecycleState');
+            var elRisk = document.getElementById('modalRiskPerTrade');
+            var elTrailAct = document.getElementById('modalTrailingActivation');
+            var elTrailStep = document.getElementById('modalTrailingStep');
+            if (elEntryStrategy) elEntryStrategy.textContent = pos.entryStrategy || '—';
+            if (elLifecycle) elLifecycle.textContent = pos.lifecycleState || '—';
+            if (elRisk) elRisk.textContent = (pos.riskPerTradeUsdt != null && pos.riskPerTradeUsdt > 0) ? formatCurrency(pos.riskPerTradeUsdt) : '—';
+            if (elTrailAct) elTrailAct.textContent = (pos.trailingActivationPercent != null && pos.trailingActivationPercent > 0) ? (pos.trailingActivationPercent + '%') : '—';
+            if (elTrailStep) elTrailStep.textContent = (pos.trailingStepPercent != null && pos.trailingStepPercent > 0) ? (pos.trailingStepPercent + '%') : '—';
             document.getElementById('modalCurrentPrice').innerText = formatCurrency(pos.currentPrice);
             const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
             document.getElementById('modalUnrealizedPnL').innerHTML = `<span class="${pnlClass}">${formatCurrency(pos.unrealizedPnL)} (${pos.unrealizedPnLPercent.toFixed(2)}%)</span>`;
             document.getElementById('modalDuration').innerText = pos.duration || '--:--:--';
 
             const ladderEl = document.getElementById('modalLadder');
-            const price2 = pos.entryPrice * 0.995;
-            const price3 = pos.entryPrice * 0.985;
+            const price2 = (pos.plannedEntryPrice2 != null && pos.plannedEntryPrice2 > 0) ? pos.plannedEntryPrice2 : pos.entryPrice * 0.995;
+            const price3 = (pos.plannedEntryPrice3 != null && pos.plannedEntryPrice3 > 0) ? pos.plannedEntryPrice3 : pos.entryPrice * 0.985;
+            const s1Done = pos.stage1Filled !== false;
+            const s2Done = pos.stage2Filled === true;
+            const s3Done = pos.stage3Filled === true;
             ladderEl.innerHTML = `
                 <div class="ladder-step">
-                    <div class="step-icon step-active"><i class="fas fa-check"></i></div>
+                    <div class="step-icon ${s1Done ? 'step-active' : 'step-pending'}"><i class="fas fa-check"></i></div>
                     <div>
-                        <div class="fw-bold">Kademe 1: Market (Tamamlandı)</div>
+                        <div class="fw-bold">Kademe 1: Market ${s1Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
                         <div class="small text-muted">Giriş: ${formatCurrency(pos.entryPrice)}</div>
                     </div>
                 </div>
                 <div class="ladder-step">
-                    <div class="step-icon step-pending">2</div>
+                    <div class="step-icon ${s2Done ? 'step-active' : 'step-pending'}">${s2Done ? '<i class="fas fa-check"></i>' : '2'}</div>
                     <div>
-                        <div class="fw-bold">Kademe 2: OTE Orta</div>
-                        <div class="small text-muted">Hedef: ${formatCurrency(price2)} (Bekleniyor)</div>
+                        <div class="fw-bold">Kademe 2: OTE Orta ${s2Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
+                        <div class="small text-muted">Hedef: ${formatCurrency(price2)}</div>
                     </div>
                 </div>
                 <div class="ladder-step">
-                    <div class="step-icon step-pending">3</div>
+                    <div class="step-icon ${s3Done ? 'step-active' : 'step-pending'}">${s3Done ? '<i class="fas fa-check"></i>' : '3'}</div>
                     <div>
-                        <div class="fw-bold">Kademe 3: OTE Derin</div>
-                        <div class="small text-muted">Hedef: ${formatCurrency(price3)} (Bekleniyor)</div>
+                        <div class="fw-bold">Kademe 3: OTE Derin ${s3Done ? '(Tamamlandı)' : '(Bekleniyor)'}</div>
+                        <div class="small text-muted">Hedef: ${formatCurrency(price3)}</div>
                     </div>
                 </div>
             `;

@@ -132,7 +132,19 @@ public class TradingBotController : Controller
                     tp = p.TakeProfit,
                     r2 = p.R2,
                     triggerSource = p.TriggerSource ?? "MANUAL",
-                    trailingStopEnabled = p.TrailingStopEnabled
+                    trailingStopEnabled = p.TrailingStopEnabled,
+                    entryStrategy = p.EntryStrategy ?? "Manual",
+                    lifecycleState = p.LifecycleState ?? "Open",
+                    stage1Filled = p.Stage1Filled,
+                    stage2Filled = p.Stage2Filled,
+                    stage3Filled = p.Stage3Filled,
+                    riskPerTradeUsdt = p.RiskPerTradeUsdt,
+                    maxLossAllowedUsdt = p.MaxLossAllowedUsdt,
+                    plannedEntryPrice2 = p.PlannedEntryPrice2,
+                    plannedEntryPrice3 = p.PlannedEntryPrice3,
+                    trailingActivationPercent = p.TrailingActivationPercent,
+                    trailingStepPercent = p.TrailingStepPercent,
+                    lastTrailingUpdateAt = p.LastTrailingUpdateAt
                 }),
                 orders = _orderExecutor.GetOrders(userId).Select(o => new
                 {
@@ -156,6 +168,7 @@ public class TradingBotController : Controller
                     exitPrice = t.ExitPrice,
                     realizedPnL = t.RealizedPnL,
                     realizedPnLPercent = t.RealizedPnLPercent,
+                    commission = t.Commission,
                     closedAt = t.ClosedAt,
                     duration = t.Duration.ToString(@"hh\:mm\:ss"),
                     closeReason = t.CloseReason ?? "MANUAL"
@@ -172,7 +185,13 @@ public class TradingBotController : Controller
                     averagePnL = stats.AveragePnL,
                     bestTrade = stats.BestTrade,
                     worstTrade = stats.WorstTrade,
-                    totalCommission = stats.TotalCommission
+                    averageDuration = stats.AverageDuration.ToString(@"hh\:mm\:ss"),
+                    totalCommission = stats.TotalCommission,
+                    maxDrawdown = stats.MaxDrawdown,
+                    currentWinStreak = stats.CurrentWinStreak,
+                    currentLossStreak = stats.CurrentLossStreak,
+                    maxWinStreak = stats.MaxWinStreak,
+                    maxLossStreak = stats.MaxLossStreak
                 }
             });
         }
@@ -302,12 +321,17 @@ public class TradingBotController : Controller
                     institutionalRating = r.InstitutionalRating,
                     detectedPatterns = r.DetectedPatterns,
                     isAboveCloud = r.IsAboveCloud,
+                    isAboveCloud4h = r.IsAboveCloud4h,
                     pivot = r.PivotPoint,
+                    pivotPoint = r.PivotPoint,
                     s1 = r.Support1,
                     r1 = r.Resistance1,
+                    support1 = r.Support1,
+                    resistance1 = r.Resistance1,
                     zScore = r.ZScore,
                     r2 = r.R2,
                     ev = r.ExpectedValue,
+                    dw = r.DurbinWatson,
                     kelly = r.KellyFraction,
                     quantity = r.RecommendedQuantity,
                     execType = r.ExecutionType,
@@ -321,6 +345,22 @@ public class TradingBotController : Controller
                     stopLoss = r.StopLoss,
                     takeProfit = r.TakeProfit,
                     passesFilters = r.PassesFilters,
+                    regimeType = r.RegimeType,
+                    hasBOS = r.HasBOS,
+                    hasCHoCH = r.HasCHoCH,
+                    hasFVG = r.HasFVG,
+                    hasOrderBlock = r.HasOrderBlock,
+                    fvgStrength = r.FVGStrength,
+                    isTradeable = r.IsTradeable,
+                    rejectReason = r.RejectReason,
+                    suggestedEntryType = r.SuggestedEntryType,
+                    riskScore = r.RiskScore,
+                    volatilityScore = r.VolatilityScore,
+                    liquidityScore = r.LiquidityScore,
+                    trendStrengthScore = r.TrendStrengthScore,
+                    rationaleSummary = r.RationaleSummary,
+                    institutionalRationale = r.InstitutionalRationale,
+                    ladderStagePrices = r.LadderStagePrices,
                     timestamp = DateTime.Now.ToString("HH:mm:ss")
                 }),
                 scanTime = _marketCache.LastAiScanTime.ToString("HH:mm:ss")

@@ -745,6 +745,21 @@
                 { label: 'Mevcut Fiyat', value: item.currentPrice != null ? item.currentPrice : '—' },
                 { label: 'İcra Tipi', value: item.execType || '—' },
                 { label: 'Bulut Üstü (1h)', value: item.isAboveCloud != null ? (item.isAboveCloud ? 'Evet' : 'Hayır') : '—' },
+                { label: 'Bulut Üstü (4h)', value: item.isAboveCloud4h != null ? (item.isAboveCloud4h ? 'Evet' : 'Hayır') : '—' },
+                { label: 'Rejim', value: item.regimeType || '—' },
+                { label: 'BOS', value: item.hasBOS ? 'Evet' : 'Hayır', cls: item.hasBOS ? 'text-success' : 'text-muted' },
+                { label: 'CHoCH', value: item.hasCHoCH ? 'Evet' : 'Hayır', cls: item.hasCHoCH ? 'text-success' : 'text-muted' },
+                { label: 'FVG', value: item.hasFVG ? 'Evet' : 'Hayır', cls: item.hasFVG ? 'text-success' : 'text-muted' },
+                { label: 'Order Block', value: item.hasOrderBlock ? 'Evet' : 'Hayır', cls: item.hasOrderBlock ? 'text-success' : 'text-muted' },
+                { label: 'İşlenebilir', value: item.isTradeable ? 'Evet' : 'Hayır', cls: item.isTradeable ? 'text-success' : 'text-warning' },
+                { label: 'Red nedeni', value: (item.rejectReason || '—').substring(0, 40) + ((item.rejectReason && item.rejectReason.length > 40) ? '…' : '') },
+                { label: 'Önerilen giriş', value: item.suggestedEntryType || '—' },
+                { label: 'Risk skoru', value: (item.riskScore != null ? item.riskScore.toFixed(0) : '—') },
+                { label: 'Volatilite skoru', value: (item.volatilityScore != null ? item.volatilityScore.toFixed(0) : '—') },
+                { label: 'Likidite skoru', value: (item.liquidityScore != null ? item.liquidityScore.toFixed(0) : '—') },
+                { label: 'Trend gücü', value: (item.trendStrengthScore != null ? item.trendStrengthScore.toFixed(0) : '—') },
+                { label: 'Kademe fiyatları', value: (item.ladderStagePrices && item.ladderStagePrices.length) ? item.ladderStagePrices.map(function(x){ return typeof x === 'number' ? x.toFixed(4) : x; }).join(', ') : '—' },
+                { label: 'Gerekçe özeti', value: (item.rationaleSummary || item.rationale || '—').substring(0, 60) + ((item.rationaleSummary || item.rationale || '').length > 60 ? '…' : '') },
                 { label: 'Gerekçe', value: (item.rationale || '—').substring(0, 80) + (item.rationale && item.rationale.length > 80 ? '…' : '') }
             ];
             techEl.innerHTML = techPairs.map(p => `
@@ -879,10 +894,30 @@
                                 </div>
                                 <div class="mt-2 p-2 border border-info rounded bg-dark small">
                                     <h6 class="text-info border-bottom border-secondary pb-1 small fw-bold">KURUMSAL VERİLER</h6>
-                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu:</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
-                                    <div class="d-flex justify-content-between"><span>Pivot (Günlük):</span> <b>${formatPrice(item.pivot || 0, quote)}</b></div>
-                                    <div class="d-flex justify-content-between"><span>S1 / R1:</span> <b>${formatPrice(item.s1 || 0, quote)} / ${formatPrice(item.r1 || 0, quote)}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu (1h):</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu (4h):</span> <b class="${item.isAboveCloud4h ? 'text-success' : 'text-muted'}">${item.isAboveCloud4h ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Pivot (Günlük):</span> <b>${formatPrice(item.pivot || item.pivotPoint || 0, quote)}</b></div>
+                                    <div class="d-flex justify-content-between"><span>S1 / R1:</span> <b>${formatPrice(item.s1 || item.support1 || 0, quote)} / ${formatPrice(item.r1 || item.resistance1 || 0, quote)}</b></div>
                                 </div>
+                                <div class="mt-2 p-2 border border-warning rounded bg-dark small">
+                                    <h6 class="text-warning border-bottom border-secondary pb-1 small fw-bold">REJİM & SMC</h6>
+                                    <div class="d-flex justify-content-between"><span>Rejim:</span> <b>${item.regimeType || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>BOS:</span> <b class="${item.hasBOS ? 'text-success' : 'text-muted'}">${item.hasBOS ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>CHoCH:</span> <b class="${item.hasCHoCH ? 'text-success' : 'text-muted'}">${item.hasCHoCH ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>FVG:</span> <b class="${item.hasFVG ? 'text-success' : 'text-muted'}">${item.hasFVG ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Order Block:</span> <b class="${item.hasOrderBlock ? 'text-success' : 'text-muted'}">${item.hasOrderBlock ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>FVG Gücü:</span> <b>${(item.fvgStrength != null ? (item.fvgStrength * 100).toFixed(0) : '—')}%</b></div>
+                                </div>
+                                <div class="mt-2 p-2 border border-secondary rounded bg-dark small">
+                                    <h6 class="text-muted border-bottom border-secondary pb-1 small fw-bold">İŞLENEBİLİRLİK & SKORLAR</h6>
+                                    <div class="d-flex justify-content-between"><span>İşlenebilir:</span> <b class="${item.isTradeable ? 'text-success' : 'text-warning'}">${item.isTradeable ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Red nedeni:</span> <b class="small">${item.rejectReason || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Önerilen giriş:</span> <b>${item.suggestedEntryType || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Risk skoru:</span> <b>${item.riskScore != null ? item.riskScore.toFixed(0) : '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Trend gücü:</span> <b>${item.trendStrengthScore != null ? item.trendStrengthScore.toFixed(0) : '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Kademe fiyatları:</span> <b class="small">${(item.ladderStagePrices && item.ladderStagePrices.length) ? item.ladderStagePrices.map(function(x){ return typeof x === 'number' ? x.toFixed(4) : x; }).join(', ') : '—'}</b></div>
+                                </div>
+                                ${(item.rationaleSummary || item.institutionalRationale) ? '<div class="mt-2 p-2 border border-info rounded bg-dark small"><h6 class="text-info border-bottom border-secondary pb-1 small fw-bold">KURUMSAL GEREKÇE</h6><p class="mb-0 small">' + (item.rationaleSummary || item.institutionalRationale || '').substring(0, 200) + ((item.rationaleSummary || item.institutionalRationale || '').length > 200 ? '…' : '') + '</p></div>' : ''}
                             </div>
                         </div>
                     </div>

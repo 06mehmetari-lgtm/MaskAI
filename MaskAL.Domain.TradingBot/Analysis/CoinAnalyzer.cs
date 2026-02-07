@@ -80,6 +80,12 @@ public class CoinAnalyzer
             analysis.AuditLog += $" | SMC: {smcType} @ {smcPrice}";
             if (fvgList.Any()) analysis.AuditLog += $" | FVG Found: {fvgList.Count}";
 
+            analysis.HasBOS = smcType.Contains("BOS", StringComparison.OrdinalIgnoreCase);
+            analysis.HasCHoCH = smcType.Contains("CHoCH", StringComparison.OrdinalIgnoreCase);
+            analysis.HasFVG = fvgList.Count > 0;
+            analysis.FVGStrength = fvgList.Count > 0 ? Math.Min(1m, fvgList.Count / 10m) : 0m;
+            analysis.HasOrderBlock = TechnicalIndicators.DetectOrderBlock(k1h, true) > 0 || TechnicalIndicators.DetectOrderBlock(k1h, false) > 0;
+
             ApplySlTpAndRisk(analysis, indicators, k1h);
             ApplyInstitutionalIndicators(analysis, k1h, k4h, indicators);
             analysis.InstitutionalRating = CalculateRating(analysis, smcType);
@@ -87,6 +93,7 @@ public class CoinAnalyzer
             ApplyExecutionType(analysis, depth);
             rawScore = ApplyRegimeAndPenalties(rawScore, regime, volatilityPenalty, liquidityPenalty, isPump, isDump);
             analysis.Score = Math.Round(Math.Clamp(rawScore, 0m, 100m), 2);
+            analysis.RegimeType = regime;
 
             ApplyTrailingAndLadder(analysis, indicators.Atr);
             analysis.WhaleTransfers = TradingBotConstants.WhaleTransfersPlaceholder;
@@ -404,7 +411,10 @@ public class CoinAnalyzer
             decimal bestAsk = depth.Asks.First().Price;
             decimal spreadPercent = (bestAsk - bestBid) / ((bestBid + bestAsk) / 2) * 100;
             analysis.ExecutionType = spreadPercent <= 0.1m ? "MARKET" : "LIMIT";
+            analysis.SuggestedEntryType = analysis.ExecutionType == "MARKET" ? "Market" : "OTE Ladder";
         }
+        else
+            analysis.SuggestedEntryType = "Market";
     }
 
     private static void ApplyTrailingAndLadder(CoinAnalysis analysis, decimal atr)
@@ -414,6 +424,14 @@ public class CoinAnalyzer
         analysis.ProfitLadder.Clear();
         for (int i = 1; i <= 5; i++)
             analysis.ProfitLadder.Add(analysis.CurrentPrice * (1 + (i * 0.01m)));
+        if (analysis.CurrentPrice > 0)
+        {
+            analysis.LadderStagePrices = new List<decimal>
+            {
+                Math.Round(analysis.CurrentPrice * 0.995m, 8),
+                Math.Round(analysis.CurrentPrice * 0.985m, 8)
+            };
+        }
     }
 
     #endregion
@@ -460,6 +478,8 @@ public class CoinAnalyzer
         if (!reasons.Any()) reasons.Add("Stabil Piyasa Koşulları");
 
         a.Rationale = string.Join(" | ", reasons.Distinct().Take(5));
+        a.RationaleSummary = a.Rationale.Length > 200 ? a.Rationale.Substring(0, 200) + "…" : a.Rationale;
+        a.InstitutionalRationale = (a.HasBOS || a.HasFVG) ? "Kurumsal yapı onayı (BOS/FVG). " + a.RationaleSummary : a.RationaleSummary;
 
         decimal suggestedSlPct = a.CurrentPrice > 0 && a.StopLoss > 0 ? Math.Abs(a.CurrentPrice - a.StopLoss) / a.CurrentPrice * 100 : 0;
         decimal suggestedTpPct = a.CurrentPrice > 0 && a.TakeProfit > 0 ? Math.Abs(a.TakeProfit - a.CurrentPrice) / a.CurrentPrice * 100 : 0;
@@ -509,6 +529,27 @@ public class CoinAnalyzer
         a.PassesFilters = (a.InstitutionalRating == "AA" || a.InstitutionalRating == "AAA") && a.ExpectedValue > 0 && a.R2 >= TradingBotConstants.PassesFiltersMinR2
             && a.StopLoss > 0 && a.TakeProfit > 0
             && zScoreOk && volumeConfirmed && multiTimeframeOk;
+
+        a.IsTradeable = a.PassesFilters;
+        a.RejectReason = a.PassesFilters ? null : BuildRejectReason(a, zScoreOk, volumeConfirmed, multiTimeframeOk);
+
+        decimal riskFromPenalties = (volatilityPenalty + liquidityPenalty) * 100m;
+        a.RiskScore = Math.Round(Math.Clamp(riskFromPenalties, 0m, 100m), 2);
+        a.VolatilityScore = a.nATR <= 0 ? 0 : Math.Round(Math.Clamp(a.nATR * 12.5m, 0m, 100m), 2);
+        a.LiquidityScore = Math.Round(Math.Clamp(100m - liquidityPenalty * 200m, 0m, 100m), 2);
+        a.TrendStrengthScore = Math.Round(Math.Clamp(a.ADX, 0m, 100m), 2);
+    }
+
+    private static string? BuildRejectReason(CoinAnalysis a, bool zScoreOk, bool volumeConfirmed, bool multiTimeframeOk)
+    {
+        if (a.InstitutionalRating != "AA" && a.InstitutionalRating != "AAA") return "Kurumsal derece AA/AAA değil.";
+        if (a.ExpectedValue <= 0) return "Beklenen değer (EV) pozitif değil.";
+        if (a.R2 < TradingBotConstants.PassesFiltersMinR2) return "R² yetersiz.";
+        if (a.StopLoss <= 0 || a.TakeProfit <= 0) return "Stop/Target tanımlı değil.";
+        if (!zScoreOk) return "Z-Score giriş bandında değil.";
+        if (!volumeConfirmed) return "Hacim onayı yok.";
+        if (!multiTimeframeOk) return "Çok zaman dilimi skoru yetersiz.";
+        return "Filtreler geçilemedi.";
     }
 
     #endregion
