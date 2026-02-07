@@ -43,6 +43,7 @@ public sealed class TradingBotOptionsValidator : IValidateOptions<TradingBotOpti
         ValidateAiScoring(options, errors);
         ValidateLoggingAndDiagnostics(options, errors);
         ValidateBackground(options, errors);
+        ValidateScanOptions(options, errors);
 
         if (errors.Count > 0)
             return ValidateOptionsResult.Fail(errors);
@@ -259,6 +260,20 @@ public sealed class TradingBotOptionsValidator : IValidateOptions<TradingBotOpti
             errors.Add($"{nameof(options.BackgroundUserId)} must be set for background risk/ladder processing.");
         if (options.BackgroundInitialDelaySec < 0 || options.BackgroundInitialDelaySec > 120)
             errors.Add($"{nameof(options.BackgroundInitialDelaySec)} must be between 0 and 120 (current: {options.BackgroundInitialDelaySec}).");
+    }
+
+    private static void ValidateScanOptions(TradingBotOptions options, List<string> errors)
+    {
+        if (options.ScanMaxDegreeOfParallelism < 0 || options.ScanMaxDegreeOfParallelism > 100)
+            errors.Add($"{nameof(options.ScanMaxDegreeOfParallelism)} must be between 0 and 100 (0=default 45, current: {options.ScanMaxDegreeOfParallelism}).");
+        if (options.ScanTopN < 0)
+            errors.Add($"{nameof(options.ScanTopN)} must be >= 0 (0=all coins, current: {options.ScanTopN}).");
+        if (options.ScanPortfolioParallelism < 0 || options.ScanPortfolioParallelism > 100)
+            errors.Add($"{nameof(options.ScanPortfolioParallelism)} must be between 0 and 100 (0=default 28, current: {options.ScanPortfolioParallelism}).");
+        if (options.RateLimitBackoffSeconds < 0)
+            errors.Add($"{nameof(options.RateLimitBackoffSeconds)} must be >= 0.");
+        if (options.RateLimitBackoffMaxSeconds < 1 || options.RateLimitBackoffMaxSeconds > 300)
+            errors.Add($"{nameof(options.RateLimitBackoffMaxSeconds)} must be between 1 and 300 (current: {options.RateLimitBackoffMaxSeconds}).");
     }
 
     #endregion

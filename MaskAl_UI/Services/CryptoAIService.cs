@@ -102,6 +102,11 @@ public class CryptoAIService : BackgroundService
 
         scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
         {
+            if (symbol == "__TOTAL__")
+            {
+                totalToScan = (int)zScore;
+                return;
+            }
             currentScanned++;
             await SafeSendHubAsync("ReceiveScanProgress", new
             {
@@ -115,7 +120,7 @@ public class CryptoAIService : BackgroundService
             }, stoppingToken).ConfigureAwait(false);
         };
 
-        List<CoinAnalysis>? results = await FetchMarketDataAsync(scanner, stoppingToken).ConfigureAwait(false);
+        List<CoinAnalysis>? results = await FetchMarketDataAsync(scanner, opts, stoppingToken).ConfigureAwait(false);
         if (results != null && results.Any())
         {
             var validated = results.Where(ValidateAnalysisResult).ToList();
@@ -128,14 +133,18 @@ public class CryptoAIService : BackgroundService
         await SendScanProgressAsync("SYSTEM", true, ">>> SCAN COMPLETED. [CONTINUOUS MONITORING ACTIVE] <<<", stoppingToken).ConfigureAwait(false);
     }
 
-    /// <summary>Calls scanner with retry and backoff; returns null on total failure.</summary>
-    private async Task<List<CoinAnalysis>?> FetchMarketDataAsync(MarketScanner scanner, CancellationToken stoppingToken)
+    /// <summary>Calls scanner with retry and backoff; returns null on total failure. Uses Kuantum Veri Hattı options (paralellik, topN, momentum öncelik).</summary>
+    private async Task<List<CoinAnalysis>?> FetchMarketDataAsync(MarketScanner scanner, TradingBotOptions opts, CancellationToken stoppingToken)
     {
+        int topN = opts?.ScanTopN ?? 0;
+        int? maxParallel = (opts != null && opts.ScanMaxDegreeOfParallelism > 0) ? opts.ScanMaxDegreeOfParallelism : null;
+        bool priorityByMomentum = opts?.ScanPriorityByMomentum ?? true;
+
         for (int attempt = 1; attempt <= MaxScanRetries; attempt++)
         {
             try
             {
-                var results = await scanner.ScanMarketAsync(2000).ConfigureAwait(false);
+                var results = await scanner.ScanMarketAsync(topN, 60, maxParallel, priorityByMomentum).ConfigureAwait(false);
                 if (results != null)
                     return results;
             }

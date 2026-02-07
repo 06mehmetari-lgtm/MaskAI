@@ -264,4 +264,26 @@ public class TradingBotOptions
     public int BackgroundInitialDelaySec { get; set; } = 5;
 
     #endregion
+
+    #region Kuantum Veri Hattı – En üst seviye tarama
+
+    /// <summary>Market taramasında aynı anda analiz edilecek maksimum coin sayısı (paralellik). 0 = varsayılan 45. Binance rate limit’e göre 30–50 arası önerilir.</summary>
+    public int ScanMaxDegreeOfParallelism { get; set; } = 45;
+
+    /// <summary>Market taramasında taranacak coin sayısı. 0 = sınır yok (çekilen tüm coinler). &gt;0 = hacme göre ilk N coin (hızlı tur için).</summary>
+    public int ScanTopN { get; set; } = 0;
+
+    /// <summary>Portfolio taramasında (açık pozisyon + bekleyen emir) paralellik. 0 = varsayılan 28.</summary>
+    public int ScanPortfolioParallelism { get; set; } = 28;
+
+    /// <summary>Öncelik: hacme göre sıralamadan sonra fiyat değişimine göre sırala (yüksek hareket önce analiz edilir).</summary>
+    public bool ScanPriorityByMomentum { get; set; } = true;
+
+    /// <summary>429 (rate limit) alındığında beklenecek minimum süre (saniye). 0 = varsayılan/otomatik backoff.</summary>
+    public int RateLimitBackoffSeconds { get; set; } = 0;
+
+    /// <summary>429 sonrası maksimum bekleme (saniye); exponential backoff bu değeri aşmaz.</summary>
+    public int RateLimitBackoffMaxSeconds { get; set; } = 60;
+
+    #endregion
 }

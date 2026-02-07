@@ -37,24 +37,31 @@ public class MarketScanner
 
 
     /// <summary>
-    /// Tüm USDT paritelerini tarar
+    /// Tüm USDT paritelerini tarar. topN &lt;= 0 ise çekilen tüm coinler taranır; topN &gt; 0 ise hacme göre ilk topN coin.
+    /// priorityByMomentum: true ise hacimden sonra fiyat değişimine göre sıralanır (hareketli coinler önce).
     /// </summary>
-    public async Task<List<CoinAnalysis>> ScanMarketAsync(int topN = 200, decimal minScore = 60)
+    public async Task<List<CoinAnalysis>> ScanMarketAsync(int topN = 0, decimal minScore = 60, int? maxDegreeOfParallelism = null, bool priorityByMomentum = true)
     {
-        _logger.LogInformation("🚀 [Quantum-Speed] Market scan başlatılıyor.");
+        int parallelism = maxDegreeOfParallelism ?? 45;
+        if (parallelism < 1) parallelism = 45;
+        _logger.LogInformation("🚀 [Quantum-Speed] Market scan başlatılıyor (paralellik={Parallelism}, momentum öncelik={Momentum}).", parallelism, priorityByMomentum);
 
         try
         {
             var allTickers = await _binanceClient.Get24hTickerAsync();
             var quotes = new[] { "USDT", "FDUSD", "USDC", "TUSD", "BNB", "BTC", "ETH", "TRY", "EUR" };
-            var usdtPairs = allTickers
+            var query = allTickers
                 .Where(t => quotes.Any(q => t.Symbol.EndsWith(q)) && 
                            !t.Symbol.Contains("UP") && 
                            !t.Symbol.Contains("DOWN") && 
                            !t.Symbol.Contains("BULL") && 
                            !t.Symbol.Contains("BEAR"))
-                .OrderByDescending(t => t.QuoteVolume)
-                .ToList();
+                .OrderByDescending(t => t.QuoteVolume);
+            if (priorityByMomentum)
+                query = query.ThenByDescending(t => Math.Abs(t.PriceChangePercent));
+            var ordered = query.ToList();
+            var usdtPairs = topN > 0 ? ordered.Take(topN).ToList() : ordered;
+            _logger.LogInformation("Taranacak coin sayısı: {Count} (topN={TopN})", usdtPairs.Count, topN);
 
             if (!usdtPairs.Any()) return new List<CoinAnalysis>();
 
@@ -64,20 +71,14 @@ public class MarketScanner
 
             var results = new ConcurrentBag<CoinAnalysis>();
 
-            // --- TPL DATAFLOW PIPELINE ---
+            // --- TPL DATAFLOW PIPELINE: gecikme yok, yapılandırılabilir paralellik ---
             var analysisBlock = new TransformBlock<Ticker, CoinAnalysis?>(async ticker => 
             {
                 try {
-                    // 1. Taramaya başladığını haber ver (Theatrical)
                     if (OnCoinAnalyzed != null) await OnCoinAnalyzed.Invoke(ticker.Symbol, false, 0, 0);
 
-                    // Görsel akış için çok küçük bekleme
-                    await Task.Delay(50); 
-
-                    // 2. Analiz (I/O + CPU Bound)
                     var analysis = await _analyzer.AnalyzeAsync(ticker.Symbol);
                     
-                    // 3. Final durumu bildir
                     if (analysis != null && OnCoinAnalyzed != null)
                         await OnCoinAnalyzed.Invoke(ticker.Symbol, analysis.PassesFilters, analysis.ZScore, analysis.RegressionSlope);
 
@@ -88,7 +89,7 @@ public class MarketScanner
                     return null;
                 }
             }, new ExecutionDataflowBlockOptions { 
-                MaxDegreeOfParallelism = 20, // Quantum Speed Cluster
+                MaxDegreeOfParallelism = parallelism,
                 EnsureOrdered = false 
             });
 
@@ -165,7 +166,7 @@ public class MarketScanner
     /// Sadece verilen sembolleri tarar (Portfolio: açık pozisyon + bekleyen emirler).
     /// OnCoinAnalyzed / OnOpportunityFound tetiklenir; dönen liste ham analiz sonuçlarıdır.
     /// </summary>
-    public async Task<List<CoinAnalysis>> ScanSymbolsAsync(IReadOnlyList<string> symbols)
+    public async Task<List<CoinAnalysis>> ScanSymbolsAsync(IReadOnlyList<string> symbols, int? maxDegreeOfParallelism = null)
     {
         if (symbols == null || symbols.Count == 0)
         {
@@ -173,10 +174,13 @@ public class MarketScanner
             return new List<CoinAnalysis>();
         }
 
+        int parallelism = maxDegreeOfParallelism ?? 28;
+        if (parallelism < 1) parallelism = 28;
+
         var symbolSet = symbols.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim().ToUpperInvariant()).Distinct().ToHashSet();
         if (symbolSet.Count == 0) return new List<CoinAnalysis>();
 
-        _logger.LogInformation("[Portfolio Scan] {Count} sembol taranıyor: {Symbols}", symbolSet.Count, string.Join(", ", symbolSet.Take(10)) + (symbolSet.Count > 10 ? "..." : ""));
+        _logger.LogInformation("[Portfolio Scan] {Count} sembol taranıyor (paralellik={Parallelism}): {Symbols}", symbolSet.Count, parallelism, string.Join(", ", symbolSet.Take(10)) + (symbolSet.Count > 10 ? "..." : ""));
 
         try
         {
@@ -197,7 +201,6 @@ public class MarketScanner
                 try
                 {
                     if (OnCoinAnalyzed != null) await OnCoinAnalyzed.Invoke(ticker.Symbol, false, 0, 0);
-                    await Task.Delay(25);
                     var analysis = await _analyzer.AnalyzeAsync(ticker.Symbol);
                     if (analysis != null && OnCoinAnalyzed != null)
                         await OnCoinAnalyzed.Invoke(ticker.Symbol, analysis.PassesFilters, analysis.ZScore, analysis.RegressionSlope);
@@ -208,7 +211,7 @@ public class MarketScanner
                     _logger.LogWarning(ex, "[Portfolio Scan] {Symbol} analiz hatası.", ticker.Symbol);
                     return null;
                 }
-            }, new ExecutionDataflowBlockOptions { MaxDegreeOfParallelism = 10, EnsureOrdered = false });
+            }, new ExecutionDataflowBlockOptions { MaxDegreeOfParallelism = parallelism, EnsureOrdered = false });
 
             var resultBlock = new ActionBlock<CoinAnalysis?>(async analysis =>
             {
