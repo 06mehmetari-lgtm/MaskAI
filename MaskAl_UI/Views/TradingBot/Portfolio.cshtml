@@ -167,7 +167,7 @@
             color: #000 !important;
         }
 
-        /* Modal */
+        /* Modal: koyu başlık = beyaz yazı; açık gövde = siyah yazı (okunabilirlik) */
         .modal-quantum .modal-content {
             background: #0d1117;
             border: 1px solid rgba(0, 255, 157, 0.25);
@@ -178,6 +178,48 @@
         .modal-header-quantum {
             border-bottom: 1px solid var(--glass-border);
             padding: 1.5rem;
+            background: #0d1117;
+            color: #fff !important;
+        }
+        .modal-header-quantum .modal-title,
+        .modal-header-quantum .symbol-badge,
+        .modal-header-quantum .btn-close-white {
+            color: #fff !important;
+        }
+        .modal-quantum .modal-body {
+            background: #fff;
+            color: #111 !important;
+            border-radius: 0 0 20px 20px;
+        }
+        .modal-quantum .modal-body .card-label,
+        .modal-quantum .modal-body .card-value,
+        .modal-quantum .modal-body .text-muted,
+        .modal-quantum .modal-body .fw-bold,
+        .modal-quantum .modal-body .small,
+        .modal-quantum .modal-body .rationale-box,
+        .modal-quantum .modal-body .quantum-card {
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .quantum-card {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .rationale-box {
+            background: rgba(0, 255, 157, 0.08);
+            border-left-color: var(--accent-green);
+            color: #222 !important;
+        }
+        .modal-quantum .modal-body .ladder-step {
+            background: rgba(0, 0, 0, 0.06);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .ladder-step .text-muted {
+            color: #444 !important;
+        }
+        .modal-quantum .modal-body .step-pending {
+            color: #444 !important;
         }
         .rationale-box {
             background: rgba(0, 255, 157, 0.05);
@@ -337,6 +379,7 @@
                 <div class="card-label">Kullanılabilir Bakiye</div>
                 <div class="card-value" id="valBalance" style="color: #333 !important;">$0.00</div>
                 <div class="mt-2 small" style="color: #444;"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
+                <div class="mt-2 small fw-bold" style="color: #111;"><i class="fas fa-wallet me-1"></i> <span id="valTamBakiye">$0.00</span> Tam Bakiye</div>
             </div>
         </div>
         <div class="col-md-3" role="region" aria-label="Toplam kar zarar açık pozisyonlar">
@@ -462,8 +505,15 @@
 
             <!-- BEKLEYEN EMİRLER -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-stream text-primary me-2"></i>Bekleyen Emirler (Açık Emirler)</h5>
-                <p class="small text-muted px-2 mb-2">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 px-2">
+                    <div>
+                        <h5 class="mb-1 fw-bold section-title"><i class="fas fa-stream text-primary me-2"></i>Bekleyen Emirler (Açık Emirler)</h5>
+                        <p class="small text-muted mb-0">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-danger px-3" id="btnCancelAllPending" title="Tüm bekleyen emirleri iptal et ve bakiyeyi güncelle">
+                        <i class="fas fa-times-circle me-1"></i> Tümünü İptal Et
+                    </button>
+                </div>
                 <div id="pendingOrdersList" class="px-2">
                     <!-- JS Injected -->
                 </div>
@@ -819,6 +869,23 @@
                     tabs[next].focus();
                 }
             });
+            var btnCancelAll = document.getElementById('btnCancelAllPending');
+            if (btnCancelAll) {
+                btnCancelAll.addEventListener('click', function() {
+                    if (!confirm('Tüm bekleyen emirler iptal edilecek. Bakiye güncellenecek. Onaylıyor musunuz?')) return;
+                    btnCancelAll.disabled = true;
+                    fetch('/TradingBot/CancelPendingOrders?userId=demo_user', { method: 'POST', headers: { 'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || '' } })
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            if (data && data.success) {
+                                alert(data.message || (data.cancelledCount > 0 ? data.cancelledCount + ' emir iptal edildi.' : 'İptal edilecek bekleyen emir yok.'));
+                                loadPortfolio();
+                            } else alert(data && data.error ? data.error : 'İptal işlemi başarısız.');
+                        })
+                        .catch(function(err) { alert('İstek hatası: ' + (err.message || err)); })
+                        .finally(function() { btnCancelAll.disabled = false; });
+                });
+            }
         });
 
         function loadPortfolio() {
@@ -867,7 +934,7 @@
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const pct = (p.unrealizedPnLPercent >= 0 ? '+' : '') + p.unrealizedPnLPercent.toFixed(2) + '%';
-                html += `<tr>
+                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <td class="fw-bold">${p.symbol}</td>
                     <td>${formatCurrencyNoSymbol(p.currentPrice)}</td>
                     <td>${formatCurrency(p.currentValue)}</td>
@@ -888,7 +955,7 @@
             let html = '';
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small">
+                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small" role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <span class="fw-bold">${p.symbol}</span>
                     <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
                     <span>${formatCurrency(p.currentValue)}</span>
@@ -910,7 +977,8 @@
                 const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
                 const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
-                html += `<tr>
+                const hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === t.symbol);
+                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${t.symbol}', ${hasPosition ? 'true' : 'false'})">
                     <td class="fw-bold">${t.symbol}</td>
                     <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
                     <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
@@ -1037,9 +1105,12 @@
             var elTotal = document.getElementById('valTotal');
             var elBalance = document.getElementById('valBalance');
             var elLocked = document.getElementById('valLocked');
+            var elTamBakiye = document.getElementById('valTamBakiye');
             if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
             if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
             if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
+            var tamBakiye = safeNumber(wallet.currentBalance, 0) + safeNumber(wallet.lockedBalance, 0);
+            if (elTamBakiye) elTamBakiye.innerText = formatCurrency(tamBakiye);
             var pnl = safeNumber(wallet.totalPnL, 0);
             var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
             pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
@@ -1150,7 +1221,7 @@
                 const sourceLabel = src === TRIGGER_SOURCE_SCANNER ? 'Scanner' : src === TRIGGER_SOURCE_LADDER ? 'Kademe' : 'Manuel';
                 const sourceBadgeClass = src === TRIGGER_SOURCE_SCANNER ? 'bg-success' : src === TRIGGER_SOURCE_LADDER ? 'bg-info text-dark' : 'bg-secondary';
                 const row = `
-                    <tr role="button" class="position-row" onclick="showTradeDetails('${pos.symbol}')" style="cursor: pointer;">
+                    <tr role="button" class="position-row" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
                         <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
@@ -1161,7 +1232,7 @@
                         </td>
                         <td><span class="badge bg-dark">${pos.duration}</span></td>
                         <td onclick="event.stopPropagation();">
-                            <button class="btn btn-sm btn-outline-success" onclick="showTradeDetails('${pos.symbol}')">
+                            <button class="btn btn-sm btn-outline-success" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)">
                                 <i class="fas fa-search-plus"></i>
                             </button>
                         </td>
@@ -1185,10 +1256,10 @@
                 const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
                 const orderId = order.id;
                 list.innerHTML += `
-                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="showPendingOrderDetails(${orderId})" data-order-id="${orderId}">
+                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="currentSymbol='${order.symbol}'; showPendingOrderDetails(${orderId})" data-order-id="${orderId}" data-symbol="${order.symbol}">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <div class="fw-bold">${order.symbol} ${isLadder}</div>
+                                <div class="fw-bold symbol-cell">${order.symbol} ${isLadder}</div>
                                 <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
                             </div>
                             <div class="text-warning small fw-bold">Bekleyen – Tıklayın detay</div>
@@ -1202,6 +1273,7 @@
             if (!portfolioData || !portfolioData.orders) return;
             const order = portfolioData.orders.find(o => o.id === orderId);
             if (!order) return;
+            currentSymbol = order.symbol;
             document.getElementById('pendingModalSymbol').innerText = order.symbol;
             document.getElementById('pendingModalType').textContent = order.type || 'LIMIT';
             document.getElementById('pendingModalStage').textContent = order.stage ? 'Kademe ' + order.stage : '-';
@@ -1213,6 +1285,12 @@
                 : 'Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.';
             document.getElementById('pendingModalStrateji').innerHTML = 'Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat <strong>' + formatCurrency(order.price) + '</strong> seviyesine düştüğünde bu emir otomatik kullanılacak.';
             new bootstrap.Modal(document.getElementById('pendingOrderModal')).show();
+        }
+
+        function selectSymbolAndShowDetails(symbol, hasPosition) {
+            currentSymbol = symbol;
+            if (hasPosition && portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === symbol))
+                showTradeDetails(symbol);
         }
 
         function showTradeDetails(symbol) {

@@ -292,6 +292,23 @@ public class TradingBotController : Controller
         }
     }
 
+    /// <summary>API: Bekleyen tüm emirleri iptal et. Bakiye güncellenir (bekleyen alım yapılmadığı için ek bakiye değişmez).</summary>
+    [HttpPost]
+    public IActionResult CancelPendingOrders([FromQuery] string userId = "demo_user")
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(userId)) userId = "demo_user";
+            int count = _orderExecutor.CancelPendingOrders(userId);
+            return Json(new { success = true, message = count > 0 ? $"{count} bekleyen emir iptal edildi." : "İptal edilecek bekleyen emir yok.", cancelledCount = count });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "CancelPendingOrders failed.");
+            return Json(new { success = false, error = ex.Message });
+        }
+    }
+
     #endregion
 
     #region Scanner / Execute endpoints

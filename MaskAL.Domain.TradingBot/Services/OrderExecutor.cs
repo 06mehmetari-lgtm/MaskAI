@@ -248,6 +248,19 @@ public class OrderExecutor
             .ToList();
     }
 
+    /// <summary>Kullanıcının tüm bekleyen (PENDING) emirlerini iptal eder. Bakiye zaten kademe dolmadan düşülmediği için değişmez.</summary>
+    public int CancelPendingOrders(string userId)
+    {
+        int count = 0;
+        foreach (var o in _orders.Values.Where(x => x.UserId == userId && x.Status == OrderStatus.PENDING))
+        {
+            o.Status = OrderStatus.CANCELLED;
+            count++;
+            SafeLogExecution(LogLevel.Information, "Order cancelled: {OrderId} {Symbol} Stage {Stage}", o.Id, o.Symbol, o.LadderStage);
+        }
+        return count;
+    }
+
     /// <summary>Son N emri al.</summary>
     public List<Order> GetRecentOrders(string userId, int count = 10)
     {
