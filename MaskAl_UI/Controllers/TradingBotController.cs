@@ -162,6 +162,11 @@ public class TradingBotController : Controller
                     score1m = r.Score1m,
                     score5m = r.Score5m,
                     score1h = r.Score1h,
+                    score4h = r.Score4h,
+                    adx = r.ADX,
+                    stopLoss = r.StopLoss,
+                    takeProfit = r.TakeProfit,
+                    passesFilters = r.PassesFilters,
                     timestamp = DateTime.Now.ToString("HH:mm:ss")
                 }),
                 scanTime = _marketCache.LastAiScanTime.ToString("HH:mm:ss")
