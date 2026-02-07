@@ -62,12 +62,15 @@
     .report-modal .modal-header {
         border-bottom: 1px solid var(--border-color);
         padding: 1rem 1.25rem;
+        background: #0d1117;
     }
-    .report-modal .modal-title { font-weight: 700; font-size: 1.15rem; }
+    .report-modal .modal-title { font-weight: 700; font-size: 1.15rem; color: #fff !important; }
     .report-modal .modal-body {
         padding: 1.25rem;
         max-height: 70vh;
         overflow-y: auto;
+        word-wrap: break-word;
+        white-space: pre-wrap;
     }
     .report-section {
         margin-bottom: 1.25rem;
@@ -87,10 +90,11 @@
     .report-section.why-loss { border-left: 4px solid var(--accent-red); }
     .report-section.summary { border-left: 4px solid var(--accent-blue); }
     .report-section.constants { border-left: 4px solid var(--accent-amber); }
+    .report-section.report-section-trace { border-left: 4px solid #8b5cf6; }
     .report-list { margin: 0; padding-left: 1.2rem; }
-    .report-list li { margin-bottom: 0.5rem; line-height: 1.5; }
+    .report-list li { margin-bottom: 0.5rem; line-height: 1.5; word-wrap: break-word; white-space: pre-wrap; }
     .report-list li:last-child { margin-bottom: 0; }
-    .report-snippet { font-size: 0.8rem; color: var(--text-muted); padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .report-snippet { font-size: 0.8rem; color: var(--text-muted); padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); word-wrap: break-word; white-space: pre-wrap; }
     .report-snippet:last-child { border-bottom: none; }
     .report-loading { text-align: center; padding: 2rem; color: var(--text-muted); }
     .report-error { color: var(--accent-red); padding: 1rem; }
@@ -113,8 +117,39 @@
     .event-KADEME_DOLUMU { background: rgba(59,130,246,0.25); color: var(--accent-blue); }
     .filter-row { padding: 1rem; border-bottom: 1px solid var(--border-color); }
     .pagination-wrap { padding: 0.75rem 1rem; border-top: 1px solid var(--border-color); }
-    .view-mode-btn { font-size: 0.8rem; }
+    /* Görünüm sekmeleri: siyah tab, beyaz yazı */
+    .log-tabs {
+        display: inline-flex;
+        background: #000;
+        border-radius: 8px;
+        padding: 4px;
+        border: 1px solid var(--border-color);
+    }
+    .log-tabs .btn {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #fff !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 8px 18px;
+        border-radius: 6px;
+    }
+    .log-tabs .btn:hover { background: rgba(255,255,255,0.1) !important; color: #fff !important; }
+    .log-tabs .btn.active {
+        background: rgba(255,255,255,0.15) !important;
+        color: #fff !important;
+    }
     #eventsPanel .table-responsive { padding: 0 1rem; }
+    /* Modal: tüm yazılar beyaz (algoritma geliştirme için okunabilir) */
+    .report-modal .modal-title,
+    .report-modal .modal-body,
+    .report-modal .modal-body * { color: #fff !important; }
+    .report-modal .modal-body .report-section h6 { color: #fff !important; opacity: 0.95; }
+    .report-modal .modal-body .report-list li { color: #fff !important; }
+    .report-modal .modal-body .report-snippet { color: #e8edf5 !important; }
+    .report-modal .modal-body .report-loading { color: #fff !important; }
+    .report-modal .modal-body .report-error { color: #ff6b6b !important; }
+    .report-modal .modal-body .report-trace-item { color: #fff !important; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 6px 0; font-size: 0.8rem; word-wrap: break-word; white-space: pre-wrap; }
 </style>
 }
 <div class="log-page">
@@ -126,10 +161,10 @@
         <p class="text-muted small mb-3">Hangi coinlerin alınıp satıldığını mükerrersiz listede görün. Bir coine tıklayınca <strong>neden kar</strong> veya <strong>neden zarar</strong> edildiğine dair algoritma tabanlı derin rapor açılır; geliştirme için tüm matematiksel gerekçe orada.</p>
 
         <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="small text-muted">Görünüm:</span>
-            <div class="btn-group btn-group-sm view-mode-btn" role="group">
-                <button type="button" class="btn btn-outline-light active" id="viewModeCoins" data-mode="coins">Coin listesi</button>
-                <button type="button" class="btn btn-outline-light" id="viewModeEvents" data-mode="events">Olay listesi</button>
+            <span class="small text-white">Görünüm:</span>
+            <div class="log-tabs btn-group view-mode-btn" role="group">
+                <button type="button" class="btn active" id="viewModeCoins" data-mode="coins">Coin listesi</button>
+                <button type="button" class="btn" id="viewModeEvents" data-mode="events">Olay listesi</button>
             </div>
         </div>
 
@@ -317,7 +352,26 @@
                     r.logSnippets.forEach(function(s) { html += '<div class="report-snippet">' + escapeHtml(s) + '</div>'; });
                     html += '</div>';
                 }
-                if (!html) html = '<div class="text-muted">Bu sembol için henüz rapor üretilemedi.</div>';
+                /* Tüm işlem izleri: entries + trades kronolojik (algoritma geliştirme için) */
+                var trace = [];
+                (data.entries || []).forEach(function(e) {
+                    var date = e.timestampUtc ? new Date(e.timestampUtc).toISOString() : '';
+                    var line = '[' + (e.eventType || '') + '] ' + (e.title || '') + (e.reason ? ' — ' + e.reason : '');
+                    if (e.explanation) line += ' | ' + e.explanation;
+                    trace.push({ t: date, type: 'log', text: line });
+                });
+                (data.trades || []).forEach(function(t) {
+                    var date = t.closedAt ? new Date(t.closedAt).toISOString() : '';
+                    var line = '[KAPANIŞ] Giriş ' + (t.entryPrice != null ? t.entryPrice : '') + ' → Çıkış ' + (t.exitPrice != null ? t.exitPrice : '') + ' | PnL: ' + (t.realizedPnL != null ? t.realizedPnL : '') + ' (%' + (t.realizedPnLPercent != null ? t.realizedPnLPercent : '') + ') | ' + (t.closeReason || '');
+                    trace.push({ t: date, type: 'trade', text: line });
+                });
+                trace.sort(function(a, b) { return (a.t || '').localeCompare(b.t || ''); });
+                if (trace.length) {
+                    html += '<div class="report-section report-section-trace"><h6>Tüm işlem izleri (kronolojik)</h6>';
+                    trace.forEach(function(x) { html += '<div class="report-trace-item">' + escapeHtml(x.t ? x.t.replace('T', ' ').substring(0, 19) + ' | ' : '') + escapeHtml(x.text) + '</div>'; });
+                    html += '</div>';
+                }
+                if (!html) html = '<div style="color:#fff">Bu sembol için henüz rapor üretilemedi.</div>';
                 bodyEl.innerHTML = html;
             })
             .catch(function(err) {
