@@ -1035,7 +1035,8 @@
                         renderPendingOrders(data.orders || []);
                         renderLivePositionsSummary(data.positions || []);
                         renderLiveMarketTable(data.positions || []);
-                        renderRecentTrades(data.recentTrades || []);
+                        data.recentActivity = buildRecentActivity(data.recentTrades || [], data.orders || []);
+                        renderRecentTrades(data.recentActivity);
                         var lastSync = document.getElementById('lastSyncTime');
                         if (lastSync) lastSync.innerText = new Date().toLocaleTimeString();
                         updateModalIfOpen();
@@ -1098,31 +1099,55 @@
             el.innerHTML = html;
         }
 
-        function renderRecentTrades(trades) {
+        function buildRecentActivity(recentTrades, orders) {
+            var list = [];
+            (recentTrades || []).forEach(function(t) {
+                list.push({ type: 'sell', sortAt: t.closedAt ? new Date(t.closedAt).getTime() : 0, symbol: t.symbol, side: 'SELL', quantity: t.quantity, entryPrice: t.entryPrice, exitPrice: t.exitPrice, realizedPnL: t.realizedPnL, realizedPnLPercent: t.realizedPnLPercent, commission: t.commission, closedAt: t.closedAt, closeReason: t.closeReason });
+            });
+            (orders || []).forEach(function(o) {
+                if (o.status !== 'FILLED' || o.side !== 'BUY') return;
+                var at = (o.executedAt && new Date(o.executedAt).getTime()) || (o.createdAt && new Date(o.createdAt).getTime()) || 0;
+                list.push({ type: 'buy', sortAt: at, symbol: o.symbol, side: 'BUY', quantity: o.qty, executedPrice: o.price, executedAt: o.executedAt || o.createdAt });
+            });
+            list.sort(function(a, b) { return (b.sortAt || 0) - (a.sortAt || 0); });
+            return list;
+        }
+
+        function renderRecentTrades(activity) {
             const tbody = document.getElementById('recentTradesBody');
             const wrap = document.getElementById('recentTradesTableWrap');
             if (!tbody) return;
-            if (!trades || trades.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz kapanan işlem yok. Satılan pozisyonlar burada listelenir.</td></tr>';
+            if (!activity || activity.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4 small">Henüz alım veya satım yok. Alım/satım yaptığınızda burada listelenir.</td></tr>';
                 if (wrap) wrap.style.maxHeight = '320px';
                 return;
             }
-            const list = currentRecentTradesTab === 'last10' ? trades.slice(0, 10) : trades;
+            const list = currentRecentTradesTab === 'last10' ? activity.slice(0, 10) : activity;
             if (wrap) wrap.style.maxHeight = currentRecentTradesTab === 'all' ? '420px' : '320px';
             let html = '';
-            list.forEach(t => {
-                const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
-                const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
-                const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
-                const hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === t.symbol);
-                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${t.symbol}', ${hasPosition ? 'true' : 'false'})">
-                    <td class="fw-bold">${t.symbol}</td>
-                    <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
-                    <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
-                    <td class="${pnlClass}">${formatCurrency(t.realizedPnL)} (${(t.realizedPnLPercent >= 0 ? '+' : '') + t.realizedPnLPercent.toFixed(1)}%)</td>
-                    <td class="small text-muted">${commission}</td>
-                    <td class="small">${reason}</td>
-                </tr>`;
+            list.forEach(function(item) {
+                var hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(function(p) { return p.symbol === item.symbol; });
+                if (item.type === 'buy') {
+                    var priceStr = (item.executedPrice != null) ? formatCurrencyNoSymbol(item.executedPrice) : '—';
+                    html += '<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails(\'' + item.symbol + '\', ' + (hasPosition ? 'true' : 'false') + ')">';
+                    html += '<td class="fw-bold">' + item.symbol + '</td>';
+                    html += '<td><span class="badge bg-success">AL</span></td>';
+                    html += '<td class="small">Alındı &#64; ' + priceStr + '</td>';
+                    html += '<td class="text-muted">—</td>';
+                    html += '<td class="small text-muted">—</td>';
+                    html += '<td class="small">Satın Alındı</td></tr>';
+                } else {
+                    var pnlClass = item.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                    var reason = (item.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (item.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
+                    var commission = (item.commission != null) ? formatCurrency(item.commission) : '—';
+                    html += '<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails(\'' + item.symbol + '\', ' + (hasPosition ? 'true' : 'false') + ')">';
+                    html += '<td class="fw-bold">' + item.symbol + '</td>';
+                    html += '<td><span class="badge bg-danger">SAT</span></td>';
+                    html += '<td class="small">' + formatCurrencyNoSymbol(item.entryPrice) + ' → ' + formatCurrencyNoSymbol(item.exitPrice) + '</td>';
+                    html += '<td class="' + pnlClass + '">' + formatCurrency(item.realizedPnL) + ' (' + (item.realizedPnLPercent >= 0 ? '+' : '') + (Number(item.realizedPnLPercent) || 0).toFixed(1) + '%)</td>';
+                    html += '<td class="small text-muted">' + commission + '</td>';
+                    html += '<td class="small">' + reason + '</td></tr>';
+                }
             });
             tbody.innerHTML = html;
         }
@@ -1132,8 +1157,8 @@
             document.querySelectorAll('#recentTradesTabs .nav-link').forEach(function(link) {
                 link.classList.toggle('active', (link.dataset.tab || '') === tab);
             });
-            if (portfolioData && portfolioData.recentTrades)
-                renderRecentTrades(portfolioData.recentTrades);
+            if (portfolioData && portfolioData.recentActivity)
+                renderRecentTrades(portfolioData.recentActivity);
         }
 
         function updateModalIfOpen() {
@@ -1252,13 +1277,18 @@
             var elBalance = document.getElementById('valBalance');
             var elLocked = document.getElementById('valLocked');
             var elTamBakiye = document.getElementById('valTamBakiye');
-            if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
-            if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
-            if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
-            var tamBakiye = safeNumber(wallet.currentBalance, 0) + safeNumber(wallet.lockedBalance, 0);
+            var balance = safeNumber(wallet.currentBalance, 0);
+            var locked = safeNumber(wallet.lockedBalance, 0);
+            var positionValue = (positions || []).reduce(function(s, p) { return s + safeNumber(p.currentValue, 0); }, 0);
+            var totalValue = balance + locked + positionValue;
+            var initialBalance = safeNumber(wallet.initialBalance, 0);
+            if (elTotal) elTotal.innerText = formatCurrency(totalValue);
+            if (elBalance) elBalance.innerText = formatCurrency(balance);
+            if (elLocked) elLocked.innerText = formatCurrency(locked);
+            var tamBakiye = balance + locked;
             if (elTamBakiye) elTamBakiye.innerText = formatCurrency(tamBakiye);
-            var pnl = safeNumber(wallet.totalPnL, 0);
-            var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
+            var pnl = initialBalance > 0 ? totalValue - initialBalance : safeNumber(wallet.totalPnL, 0);
+            var pnlPercent = initialBalance > 0 ? (pnl / initialBalance) * 100 : safeNumber(wallet.totalPnLPercent, 0);
             pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
             var pnlEl = document.getElementById('valPnL');
             var pnlPercEl = document.getElementById('valPnLPercent');

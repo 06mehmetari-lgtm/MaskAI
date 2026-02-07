@@ -224,7 +224,9 @@ public class TradingBotController : Controller
                     status = o.Status.ToString(),
                     rationale = o.Rationale,
                     isLadder = o.IsLadderOrder,
-                    stage = o.LadderStage
+                    stage = o.LadderStage,
+                    executedAt = o.ExecutedAt,
+                    createdAt = o.CreatedAt
                 }),
                 recentTrades = recentTrades.Select(t => new
                 {
