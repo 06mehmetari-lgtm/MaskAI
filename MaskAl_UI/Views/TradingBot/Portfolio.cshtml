@@ -167,7 +167,7 @@
             color: #000 !important;
         }
 
-        /* Modal */
+        /* Modal: koyu başlık = beyaz yazı; açık gövde = siyah yazı (okunabilirlik) */
         .modal-quantum .modal-content {
             background: #0d1117;
             border: 1px solid rgba(0, 255, 157, 0.25);
@@ -178,7 +178,78 @@
         .modal-header-quantum {
             border-bottom: 1px solid var(--glass-border);
             padding: 1.5rem;
+            background: #0d1117;
+            color: #fff !important;
         }
+        .modal-header-quantum .modal-title,
+        .modal-header-quantum .symbol-badge,
+        .modal-header-quantum .btn-close-white {
+            color: #fff !important;
+        }
+        .modal-quantum .modal-body {
+            background: #fff;
+            color: #111 !important;
+            border-radius: 0 0 20px 20px;
+        }
+        .modal-quantum .modal-body .card-label,
+        .modal-quantum .modal-body .card-value,
+        .modal-quantum .modal-body .text-muted,
+        .modal-quantum .modal-body .fw-bold,
+        .modal-quantum .modal-body .small,
+        .modal-quantum .modal-body .rationale-box,
+        .modal-quantum .modal-body .quantum-card {
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .quantum-card {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .rationale-box {
+            background: rgba(0, 255, 157, 0.08);
+            border-left-color: var(--accent-green);
+            color: #222 !important;
+        }
+        .modal-quantum .modal-body .ladder-step {
+            background: rgba(0, 0, 0, 0.06);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #111 !important;
+        }
+        .modal-quantum .modal-body .ladder-step .text-muted {
+            color: #444 !important;
+        }
+        .modal-quantum .modal-body .step-pending {
+            color: #444 !important;
+        }
+
+        /* Uygulama onay/mesaj modalı - modern */
+        #appModal .modal-dialog { max-width: 420px; }
+        #appModal .modal-content { border-radius: 16px; overflow: hidden; }
+        #appModal .modal-header { border-bottom: 1px solid rgba(0,0,0,0.08); padding: 1rem 1.25rem; background: #fff; color: #111; }
+        #appModal .modal-body { padding: 1.25rem 1.5rem; color: #111; font-size: 0.95rem; line-height: 1.5; }
+        #appModal .modal-footer { border-top: 1px solid rgba(0,0,0,0.08); padding: 1rem 1.25rem; gap: 0.75rem; }
+        #appModal .btn-modal-cancel { background: #e5e7eb; color: #374151; border: none; font-weight: 600; padding: 0.5rem 1.25rem; border-radius: 10px; }
+        #appModal .btn-modal-confirm { background: var(--accent-green); color: #000; border: none; font-weight: 700; padding: 0.5rem 1.25rem; border-radius: 10px; }
+        #appModal .btn-modal-confirm.danger { background: var(--accent-red); color: #fff; }
+        #appModal .btn-modal-ok { background: #111; color: #fff; border: none; font-weight: 600; padding: 0.5rem 1.25rem; border-radius: 10px; min-width: 100px; }
+
+        /* Acil Durum butonu - sayfa başında dikkat çekici */
+        .btn-emergency {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            color: #fff !important;
+            border: 2px solid rgba(255,255,255,0.4);
+            font-weight: 800;
+            padding: 0.5rem 1rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.45);
+            animation: emergency-pulse 2s ease-in-out infinite;
+        }
+        .btn-emergency:hover { background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%); color: #fff !important; border-color: rgba(255,255,255,0.5); transform: scale(1.02); }
+        @@keyframes emergency-pulse {
+            0%, 100% { box-shadow: 0 4px 20px rgba(220, 38, 38, 0.45); }
+            50% { box-shadow: 0 4px 28px rgba(220, 38, 38, 0.6); }
+        }
+
         .rationale-box {
             background: rgba(0, 255, 157, 0.05);
             border-left: 4px solid var(--accent-green);
@@ -309,12 +380,17 @@
                 <div class="small text-uppercase mb-1" style="letter-spacing: 0.15em; color: #444;">TradingBot</div>
                 <h1 class="fw-bold mb-0" style="color: #000000 !important; font-size: 1.75rem;">Portfolio Command Center</h1>
             </div>
-            <div class="d-flex flex-column align-items-end gap-1">
-                <span class="status-pill status-pill-live">
-                    <span class="pulse-dot"></span>
-                    <span>LIVE</span>
-                </span>
-                <div class="small" style="font-size: 0.7rem; color: #444;">Son senkronizasyon: <span id="lastSyncTime">--:--:--</span></div>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <button type="button" class="btn btn-emergency" id="btnEmergencyStop" title="Bekleyen emirleri iptal et, tüm pozisyonları anlık fiyattan sat">
+                    <i class="fas fa-exclamation-triangle me-1"></i> Acil Durum – Alım Satımı Durdur
+                </button>
+                <div class="d-flex flex-column align-items-end gap-1">
+                    <span class="status-pill status-pill-live">
+                        <span class="pulse-dot"></span>
+                        <span>LIVE</span>
+                    </span>
+                    <div class="small" style="font-size: 0.7rem; color: #444;">Son senkronizasyon: <span id="lastSyncTime">--:--:--</span></div>
+                </div>
             </div>
         </div>
     </div>
@@ -337,6 +413,7 @@
                 <div class="card-label">Kullanılabilir Bakiye</div>
                 <div class="card-value" id="valBalance" style="color: #333 !important;">$0.00</div>
                 <div class="mt-2 small" style="color: #444;"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
+                <div class="mt-2 small fw-bold" style="color: #111;"><i class="fas fa-wallet me-1"></i> <span id="valTamBakiye">$0.00</span> Tam Bakiye</div>
             </div>
         </div>
         <div class="col-md-3" role="region" aria-label="Toplam kar zarar açık pozisyonlar">
@@ -415,7 +492,7 @@
                     </div>
                 </div>
                 <div class="alert mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; color: #444;">
-                    <i class="fas fa-info-circle me-1 text-info"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
+                    <i class="fas fa-info-circle me-1 text-info"></i> <strong>Net portföy değeri</strong> = Kullanılabilir bakiye + Rezerve + Açık pozisyonların piyasa değeri. <strong>Toplam Kar/Zarar</strong> = Net portföy değeri − Başlangıç bakiyesi (açık + kapanan dahil). <strong>Net getiri</strong> = Sadece kapanan işlemlerdeki gerçekleşen kâr/zarar toplamı. Toplam kâr / Toplam zarar da yalnızca kapanan işlemlere aittir.
                 </div>
             </div>
         </div>
@@ -434,9 +511,14 @@
                             <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="manual" id="tabManual" role="tab" aria-selected="false" title="Scanner dışı: manuel veya kademe dolumu ile açılan pozisyonlar">Manuel / Bot (<span id="countManual">0</span>)</a></li>
                         </ul>
                     </div>
-                    <button class="btn btn-sm btn-outline-command" onclick="loadPortfolio()">
-                        <i class="fas fa-sync-alt me-1"></i> Güncelle
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-danger" id="btnSellAllPositions" title="Tüm açık pozisyonları anlık fiyattan sat">
+                            <i class="fas fa-hand-holding-usd me-1"></i> Tümünü Sat
+                        </button>
+                        <button class="btn btn-sm btn-outline-command" onclick="loadPortfolio()">
+                            <i class="fas fa-sync-alt me-1"></i> Güncelle
+                        </button>
+                    </div>
                 </div>
                 <p id="positionFilterSummary" class="small text-muted mb-2 px-3" aria-live="polite">Scanner: 0 pozisyon | Scanner dışı (Manuel/Bot): 0 pozisyon</p>
                 <div class="table-responsive" id="positionsTablePanel" role="region" aria-labelledby="positionFilterSummary">
@@ -462,8 +544,15 @@
 
             <!-- BEKLEYEN EMİRLER -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-stream text-primary me-2"></i>Bekleyen Emirler (Açık Emirler)</h5>
-                <p class="small text-muted px-2 mb-2">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 px-2">
+                    <div>
+                        <h5 class="mb-1 fw-bold section-title"><i class="fas fa-stream text-primary me-2"></i>Bekleyen Emirler (Açık Emirler)</h5>
+                        <p class="small text-muted mb-0">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-danger px-3" id="btnCancelAllPending" title="Tüm bekleyen emirleri iptal et ve bakiyeyi güncelle">
+                        <i class="fas fa-times-circle me-1"></i> Tümünü İptal Et
+                    </button>
+                </div>
                 <div id="pendingOrdersList" class="px-2">
                     <!-- JS Injected -->
                 </div>
@@ -677,6 +766,25 @@
     </div>
 </div>
 
+<!-- Uygulama onay / bilgi modalı (alert/confirm yerine) -->
+<div class="modal fade" id="appModal" tabindex="-1" aria-labelledby="appModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="appModalTitle">Onay</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="appModalBody">
+                Bu işlemi onaylıyor musunuz?
+            </div>
+            <div class="modal-footer" id="appModalFooter">
+                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-modal-confirm" id="appModalConfirmBtn">Onayla</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Bekleyen Emir Modal -->
 <div class="modal fade modal-quantum" id="pendingOrderModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -739,6 +847,39 @@
         let portfolioData = null;
         let nearMissSetups = [];
         let currentPositionTab = 'all';
+        let _appModalCallback = null;
+        const appModalEl = document.getElementById('appModal');
+        const appModalTitle = document.getElementById('appModalTitle');
+        const appModalBody = document.getElementById('appModalBody');
+        const appModalFooter = document.getElementById('appModalFooter');
+        const appModalCancelBtn = document.querySelector('#appModal .btn-modal-cancel');
+        const appModalConfirmBtn = document.getElementById('appModalConfirmBtn');
+
+        function showAppAlert(title, message) {
+            if (!appModalEl) return;
+            appModalTitle.textContent = title || 'Bilgi';
+            appModalBody.textContent = message || '';
+            appModalFooter.innerHTML = '<button type="button" class="btn btn-modal-ok" data-bs-dismiss="modal">Tamam</button>';
+            _appModalCallback = null;
+            new bootstrap.Modal(appModalEl).show();
+        }
+
+        function showAppConfirm(title, message, onConfirm, options) {
+            if (!appModalEl) return;
+            options = options || {};
+            appModalTitle.textContent = title || 'Onay';
+            appModalBody.textContent = message || '';
+            appModalFooter.innerHTML = '<button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">İptal</button><button type="button" class="btn btn-modal-confirm' + (options.danger ? ' danger' : '') + '" id="appModalConfirmBtn">' + (options.confirmText || 'Onayla') + '</button>';
+            _appModalCallback = onConfirm;
+            var confirmBtn = document.getElementById('appModalConfirmBtn');
+            if (confirmBtn) {
+                confirmBtn.onclick = function() {
+                    if (typeof _appModalCallback === 'function') _appModalCallback();
+                    bootstrap.Modal.getInstance(appModalEl).hide();
+                };
+            }
+            new bootstrap.Modal(appModalEl).show();
+        }
 
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
@@ -819,6 +960,41 @@
                     tabs[next].focus();
                 }
             });
+            var btnCancelAll = document.getElementById('btnCancelAllPending');
+            if (btnCancelAll) {
+                btnCancelAll.addEventListener('click', function() {
+                    showAppConfirm('Bekleyen emirleri iptal et', 'Tüm bekleyen emirler iptal edilecek. Bakiye güncellenecek. Onaylıyor musunuz?', function() {
+                        btnCancelAll.disabled = true;
+                        fetch('/TradingBot/CancelPendingOrders?userId=demo_user', { method: 'POST', headers: { 'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || '' } })
+                            .then(function(r) { return r.json(); })
+                            .then(function(data) {
+                                if (data && data.success) {
+                                    showAppAlert('İşlem tamamlandı', data.message || (data.cancelledCount > 0 ? data.cancelledCount + ' emir iptal edildi.' : 'İptal edilecek bekleyen emir yok.'));
+                                    loadPortfolio();
+                                } else showAppAlert('Hata', data && data.error ? data.error : 'İptal işlemi başarısız.');
+                            })
+                            .catch(function(err) { showAppAlert('Hata', 'İstek hatası: ' + (err.message || err)); })
+                            .finally(function() { btnCancelAll.disabled = false; });
+                    });
+                });
+            }
+            var btnSellAll = document.getElementById('btnSellAllPositions');
+            if (btnSellAll) {
+                btnSellAll.addEventListener('click', function() {
+                    var positions = portfolioData && portfolioData.positions ? portfolioData.positions : [];
+                    if (positions.length === 0) {
+                        showAppAlert('Bilgi', 'Açık pozisyon yok. Kapatılacak pozisyon bulunmuyor.');
+                        return;
+                    }
+                    showAppConfirm('Tümünü sat', 'Tüm açık pozisyonlar (' + positions.length + ' adet) anlık fiyattan kapatılacak. Onaylıyor musunuz?', function() { executeSellAllPositions(positions); }, { danger: true, confirmText: 'Tümünü sat' });
+                });
+            }
+            var btnEmergency = document.getElementById('btnEmergencyStop');
+            if (btnEmergency) {
+                btnEmergency.addEventListener('click', function() {
+                    showAppConfirm('Acil durum – Alım satımı durdur', 'Bekleyen emirler iptal edilecek ve tüm açık pozisyonlar anlık fiyattan kapatılacak. Alım satım durdurulacak. Onaylıyor musunuz?', function() { executeEmergencyStop(); }, { danger: true, confirmText: 'Evet, durdur' });
+                });
+            }
         });
 
         function loadPortfolio() {
@@ -867,7 +1043,7 @@
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const pct = (p.unrealizedPnLPercent >= 0 ? '+' : '') + p.unrealizedPnLPercent.toFixed(2) + '%';
-                html += `<tr>
+                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <td class="fw-bold">${p.symbol}</td>
                     <td>${formatCurrencyNoSymbol(p.currentPrice)}</td>
                     <td>${formatCurrency(p.currentValue)}</td>
@@ -888,7 +1064,7 @@
             let html = '';
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small">
+                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small" role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${p.symbol}', true)">
                     <span class="fw-bold">${p.symbol}</span>
                     <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
                     <span>${formatCurrency(p.currentValue)}</span>
@@ -910,7 +1086,8 @@
                 const pnlClass = t.realizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
                 const reason = (t.closeReason || 'MANUAL') === 'TAKE_PROFIT' ? 'Hedef' : (t.closeReason === 'STOP_LOSS' ? 'Stop' : 'Manuel');
                 const commission = (t.commission != null) ? formatCurrency(t.commission) : '—';
-                html += `<tr>
+                const hasPosition = portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === t.symbol);
+                html += `<tr role="button" style="cursor: pointer;" onclick="selectSymbolAndShowDetails('${t.symbol}', ${hasPosition ? 'true' : 'false'})">
                     <td class="fw-bold">${t.symbol}</td>
                     <td><span class="badge ${t.side === 'SELL' ? 'bg-danger' : 'bg-success'}">${t.side}</span></td>
                     <td class="small">${formatCurrencyNoSymbol(t.entryPrice)} → ${formatCurrencyNoSymbol(t.exitPrice)}</td>
@@ -1037,17 +1214,14 @@
             var elTotal = document.getElementById('valTotal');
             var elBalance = document.getElementById('valBalance');
             var elLocked = document.getElementById('valLocked');
+            var elTamBakiye = document.getElementById('valTamBakiye');
             if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
             if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
             if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
+            var tamBakiye = safeNumber(wallet.currentBalance, 0) + safeNumber(wallet.lockedBalance, 0);
+            if (elTamBakiye) elTamBakiye.innerText = formatCurrency(tamBakiye);
             var pnl = safeNumber(wallet.totalPnL, 0);
             var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
-            if (positions.length > 0) {
-                var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
-                var totalInvested = positions.reduce(function(s, p) { return s + safeNumber(p.investedAmount, 0); }, 0);
-                pnl = totalUnrealized;
-                pnlPercent = totalInvested > 0 ? (totalUnrealized / totalInvested) * 100 : 0;
-            }
             pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
             var pnlEl = document.getElementById('valPnL');
             var pnlPercEl = document.getElementById('valPnLPercent');
@@ -1060,7 +1234,15 @@
                 pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
             }
             var subEl = document.getElementById('valPnLSub');
-            if (subEl) subEl.style.display = 'block';
+            if (subEl) {
+                subEl.style.display = 'block';
+                if (positions.length > 0) {
+                    var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
+                    subEl.innerText = 'Bakiye + açık pozisyon değeri. Gerçekleşmemiş: ' + formatCurrency(totalUnrealized);
+                } else {
+                    subEl.innerText = 'Net portföy değeri = Kullanılabilir bakiye + Rezerve (açık pozisyon yok).';
+                }
+            }
         }
 
         function renderStats(stats) {
@@ -1148,7 +1330,7 @@
                 const sourceLabel = src === TRIGGER_SOURCE_SCANNER ? 'Scanner' : src === TRIGGER_SOURCE_LADDER ? 'Kademe' : 'Manuel';
                 const sourceBadgeClass = src === TRIGGER_SOURCE_SCANNER ? 'bg-success' : src === TRIGGER_SOURCE_LADDER ? 'bg-info text-dark' : 'bg-secondary';
                 const row = `
-                    <tr role="button" class="position-row" onclick="showTradeDetails('${pos.symbol}')" style="cursor: pointer;">
+                    <tr role="button" class="position-row" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
                         <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
@@ -1159,7 +1341,7 @@
                         </td>
                         <td><span class="badge bg-dark">${pos.duration}</span></td>
                         <td onclick="event.stopPropagation();">
-                            <button class="btn btn-sm btn-outline-success" onclick="showTradeDetails('${pos.symbol}')">
+                            <button class="btn btn-sm btn-outline-success" onclick="selectSymbolAndShowDetails('${pos.symbol}', true)">
                                 <i class="fas fa-search-plus"></i>
                             </button>
                         </td>
@@ -1183,10 +1365,10 @@
                 const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
                 const orderId = order.id;
                 list.innerHTML += `
-                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="showPendingOrderDetails(${orderId})" data-order-id="${orderId}">
+                    <div class="quantum-card mb-3 p-3" role="button" style="cursor: pointer;" onclick="currentSymbol='${order.symbol}'; showPendingOrderDetails(${orderId})" data-order-id="${orderId}" data-symbol="${order.symbol}">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <div class="fw-bold">${order.symbol} ${isLadder}</div>
+                                <div class="fw-bold symbol-cell">${order.symbol} ${isLadder}</div>
                                 <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
                             </div>
                             <div class="text-warning small fw-bold">Bekleyen – Tıklayın detay</div>
@@ -1200,6 +1382,7 @@
             if (!portfolioData || !portfolioData.orders) return;
             const order = portfolioData.orders.find(o => o.id === orderId);
             if (!order) return;
+            currentSymbol = order.symbol;
             document.getElementById('pendingModalSymbol').innerText = order.symbol;
             document.getElementById('pendingModalType').textContent = order.type || 'LIMIT';
             document.getElementById('pendingModalStage').textContent = order.stage ? 'Kademe ' + order.stage : '-';
@@ -1211,6 +1394,12 @@
                 : 'Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.';
             document.getElementById('pendingModalStrateji').innerHTML = 'Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat <strong>' + formatCurrency(order.price) + '</strong> seviyesine düştüğünde bu emir otomatik kullanılacak.';
             new bootstrap.Modal(document.getElementById('pendingOrderModal')).show();
+        }
+
+        function selectSymbolAndShowDetails(symbol, hasPosition) {
+            currentSymbol = symbol;
+            if (hasPosition && portfolioData && portfolioData.positions && portfolioData.positions.some(p => p.symbol === symbol))
+                showTradeDetails(symbol);
         }
 
         function showTradeDetails(symbol) {
@@ -1298,8 +1487,84 @@
         }
 
         function closePositionCurrent() {
-            if(!confirm(currentSymbol + ' pozisyonu anındaki fiyattan tasfiye edilecek. Onaylıyor musunuz?')) return;
-            alert('İşlem Gönderildi: ' + currentSymbol + ' kapatılıyor.');
+            var pos = portfolioData && portfolioData.positions ? portfolioData.positions.find(function(p) { return p.symbol === currentSymbol; }) : null;
+            if (!currentSymbol || !pos) {
+                showAppAlert('Uyarı', 'Önce kapatmak istediğiniz pozisyonu seçin (tablodan bir satıra tıklayıp detay modalını açın).');
+                return;
+            }
+            showAppConfirm('Pozisyonu tasfiye et', currentSymbol + ' pozisyonu anlık fiyattan kapatılacak. Onaylıyor musunuz?', function() {
+                fetch('/TradingBot/ExecuteTrade', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: 'demo_user', symbol: currentSymbol, side: 1, quantity: pos.quantity })
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.success) {
+                        showAppAlert('İşlem tamamlandı', currentSymbol + ' pozisyonu kapatıldı.');
+                        var tradeModal = document.getElementById('tradeModal');
+                        if (tradeModal) bootstrap.Modal.getInstance(tradeModal) && bootstrap.Modal.getInstance(tradeModal).hide();
+                        loadPortfolio();
+                    } else showAppAlert('Hata', (data && data.error) ? data.error : 'Satış işlemi başarısız.');
+                })
+                .catch(function(err) { showAppAlert('Hata', 'İstek hatası: ' + (err.message || err)); });
+            }, { danger: true, confirmText: 'Tasfiye et' });
+        }
+
+        function executeSellAllPositions(positions, onComplete) {
+            var btn = document.getElementById('btnSellAllPositions');
+            if (btn) btn.disabled = true;
+            var done = 0, failed = 0;
+            function next(i) {
+                if (i >= positions.length) {
+                    if (btn) btn.disabled = false;
+                    if (typeof onComplete === 'function') {
+                        onComplete(done, failed);
+                    } else {
+                        showAppAlert('Tümünü sat', done + ' pozisyon kapatıldı.' + (failed > 0 ? ' ' + failed + ' işlem başarısız.' : ''));
+                        loadPortfolio();
+                    }
+                    return;
+                }
+                var p = positions[i];
+                fetch('/TradingBot/ExecuteTrade', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: 'demo_user', symbol: p.symbol, side: 1, quantity: p.quantity })
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.success) done++; else failed++;
+                    next(i + 1);
+                })
+                .catch(function() { failed++; next(i + 1); });
+            }
+            next(0);
+        }
+
+        function executeEmergencyStop() {
+            var btn = document.getElementById('btnEmergencyStop');
+            if (btn) btn.disabled = true;
+            fetch('/TradingBot/CancelPendingOrders?userId=demo_user', { method: 'POST' })
+                .then(function(r) { return r.json(); })
+                .then(function() {
+                    var positions = portfolioData && portfolioData.positions ? portfolioData.positions : [];
+                    if (positions.length === 0) {
+                        if (btn) btn.disabled = false;
+                        showAppAlert('Acil durum', 'Bekleyen emirler iptal edildi. Açık pozisyon yoktu.');
+                        loadPortfolio();
+                        return;
+                    }
+                    executeSellAllPositions(positions, function(done, failed) {
+                        if (btn) btn.disabled = false;
+                        showAppAlert('Acil durum', 'Bekleyen emirler iptal edildi. ' + done + ' pozisyon kapatıldı.' + (failed > 0 ? ' ' + failed + ' işlem başarısız.' : ''));
+                        loadPortfolio();
+                    });
+                })
+                .catch(function(err) {
+                    if (btn) btn.disabled = false;
+                    showAppAlert('Hata', 'İptal hatası: ' + (err.message || err));
+                });
         }
     </script>
 }

@@ -219,6 +219,15 @@ public class OrderExecutor
                 order.Status = OrderStatus.FILLED;
                 order.ExecutedPrice = currentPrice;
                 order.ExecutedAt = DateTime.UtcNow;
+                decimal commission = order.Quantity * currentPrice * CommissionRate;
+                order.Commission = commission;
+
+                if (order.Side == OrderSide.BUY)
+                {
+                    decimal totalCost = (order.Quantity * currentPrice) + commission;
+                    if (_walletService.HasSufficientBalance(order.UserId, totalCost))
+                        _walletService.UpdateBalance(order.UserId, -totalCost);
+                }
 
                 var pos = _positionService.GetPositionBySymbol(order.UserId, order.Symbol);
                 UpdatePositionFromFill(order, currentPrice, pos);
@@ -237,6 +246,19 @@ public class OrderExecutor
             .Where(o => o.UserId == userId)
             .OrderByDescending(o => o.CreatedAt)
             .ToList();
+    }
+
+    /// <summary>Kullanıcının tüm bekleyen (PENDING) emirlerini iptal eder. Bakiye zaten kademe dolmadan düşülmediği için değişmez.</summary>
+    public int CancelPendingOrders(string userId)
+    {
+        int count = 0;
+        foreach (var o in _orders.Values.Where(x => x.UserId == userId && x.Status == OrderStatus.PENDING))
+        {
+            o.Status = OrderStatus.CANCELLED;
+            count++;
+            SafeLogExecution(LogLevel.Information, "Order cancelled: {OrderId} {Symbol} Stage {Stage}", o.Id, o.Symbol, o.LadderStage);
+        }
+        return count;
     }
 
     /// <summary>Son N emri al.</summary>
