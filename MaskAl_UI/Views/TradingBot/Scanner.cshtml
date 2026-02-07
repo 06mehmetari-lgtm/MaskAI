@@ -208,13 +208,14 @@
                                 <th>Derece</th>
                                 <th>Formasyon</th>
                                 <th>MTF</th>
+                                <th>Grafik</th>
                                 <th>Gölge İşlem</th>
                                 <th>Gerekçe</th>
                                 <th>İşlem</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="9" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
+                            <tr><td colspan="10" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
                         </tbody>
                     </table>
                     </div>
@@ -271,13 +272,14 @@
                                 <th>Derece</th>
                                 <th>Formasyon</th>
                                 <th>MTF</th>
+                                <th>Grafik</th>
                                 <th>Gölge İşlem</th>
                                 <th>Gerekçe</th>
                                 <th>İşlem</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="9" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
+                            <tr><td colspan="10" class="text-center py-5 text-muted small">Piyasa taranıyor, veriler anlık yüklenecek...</td></tr>
                         </tbody>
                     </table>
                     </div>
@@ -309,7 +311,37 @@
     </div>
 </div>
 
+<!-- GRAFİK + SİSTEM DEĞERLERİ MODAL -->
+<div class="modal fade" id="chartModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-info" style="background: #1a1a1a; color: #e0e0e0;">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-info">
+                    <i class="fas fa-chart-line me-2"></i>
+                    <span id="chartModalSymbol">—</span> — Grafik ve Sistem Teknik Değerleri
+                </h5>
+            </div>
+            <div class="modal-body p-3">
+                <div class="row">
+                    <div class="col-12 mb-3">
+                        <div class="p-2 rounded bg-dark border border-secondary mb-2 small text-muted">Fiyat (son 48 saat, 1 saatlik mumlar — Binance)</div>
+                        <canvas id="chartCanvas" height="280" style="max-height: 320px;"></canvas>
+                    </div>
+                    <div class="col-12">
+                        <h6 class="text-warning border-bottom border-secondary pb-2 mb-2"><i class="fas fa-cogs me-2"></i>Sistemden Gelen Teknik Değerler</h6>
+                        <div id="chartModalTechValues" class="row g-2 small"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" id="chartModalCloseBtn">Kapat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
         let currentMarketTab = "ALL";
@@ -401,6 +433,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             fetchInitialResults();
             initPriceWebSocket();
+            document.getElementById('chartModalCloseBtn').addEventListener('click', function () {
+                $('#chartModal').modal('hide');
+            });
         });
 
         function initPriceWebSocket() {
@@ -571,6 +606,11 @@
                                 <span class="badge ${(item.score1h || 0) >= 60 ? 'bg-success' : 'bg-secondary'}" title="1h Score">1h</span>
                             </div>
                         </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" onclick="event.stopPropagation(); showChartModal('${item.symbol}');" title="Grafik ve sistem değerlerini aç">
+                                <i class="fas fa-chart-line me-1"></i>Grafik
+                            </button>
+                        </td>
                         <td class="d-none d-md-table-cell">
                             <div class="small">R²: <b class="${(item.r2 || 0) > 0.70 ? 'text-info' : ''}">${((item.r2 || 0) * 100).toFixed(0)}%</b></div>
                             <div class="small">EV: <b class="${evClass}">${(item.ev || 0) > 0 ? '+' : ''}${(item.ev || 0).toFixed(2)}</b></div>
@@ -585,7 +625,7 @@
                     </tr>
                 `;
             });
-            if (html === '') html = '<tr><td colspan="9" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
+            if (html === '') html = '<tr><td colspan="10" class="text-center py-4 text-muted small">Henüz kriterlere uygun veri yok...</td></tr>';
             tbody.innerHTML = html;
         }
 
@@ -678,6 +718,87 @@
                 renderTables();
             });
         });
+
+        let chartInstance = null;
+        function showChartModal(symbol) {
+            const item = opportunities.find(o => o.symbol === symbol);
+            if (!item) return;
+            document.getElementById('chartModalSymbol').innerText = item.symbol;
+
+            const techEl = document.getElementById('chartModalTechValues');
+            const techPairs = [
+                { label: 'AI Puanı', value: (item.score != null ? item.score : 0).toFixed(1) + '%', cls: (item.score || 0) >= 50 ? 'text-success' : 'text-danger' },
+                { label: 'Derece', value: item.institutionalRating || '—' },
+                { label: 'R² (Güvenilirlik)', value: ((item.r2 || 0) * 100).toFixed(1) + '%' },
+                { label: 'Beklenen Değer (EV)', value: (item.ev != null ? (item.ev > 0 ? '+' : '') + item.ev.toFixed(4) : '—') },
+                { label: 'Kelly %', value: ((item.kelly || 0) * 100).toFixed(2) + '%' },
+                { label: '1m Skor', value: (item.score1m != null ? item.score1m.toFixed(0) : '—') },
+                { label: '5m Skor', value: (item.score5m != null ? item.score5m.toFixed(0) : '—') },
+                { label: '1h Skor', value: (item.score1h != null ? item.score1h.toFixed(0) : '—') },
+                { label: '4h Skor', value: (item.score4h != null ? item.score4h.toFixed(0) : '—') },
+                { label: 'ADX', value: (item.adx != null ? item.adx : '—') },
+                { label: 'nATR %', value: (item.nATR != null ? item.nATR.toFixed(2) + '%' : '—') },
+                { label: 'Z-Score', value: (item.zScore != null ? item.zScore.toFixed(2) : '—') },
+                { label: 'Filtre Geçti', value: item.passesFilters ? 'Evet' : 'Hayır', cls: item.passesFilters ? 'text-success' : 'text-muted' },
+                { label: 'Stop Loss', value: item.stopLoss != null ? item.stopLoss : '—' },
+                { label: 'Take Profit', value: item.takeProfit != null ? item.takeProfit : '—' },
+                { label: 'Mevcut Fiyat', value: item.currentPrice != null ? item.currentPrice : '—' },
+                { label: 'İcra Tipi', value: item.execType || '—' },
+                { label: 'Bulut Üstü (1h)', value: item.isAboveCloud != null ? (item.isAboveCloud ? 'Evet' : 'Hayır') : '—' },
+                { label: 'Gerekçe', value: (item.rationale || '—').substring(0, 80) + (item.rationale && item.rationale.length > 80 ? '…' : '') }
+            ];
+            techEl.innerHTML = techPairs.map(p => `
+                <div class="col-6 col-md-4 col-lg-3">
+                    <div class="d-flex justify-content-between border border-secondary rounded px-2 py-1 bg-dark">
+                        <span class="text-muted">${p.label}:</span>
+                        <b class="${p.cls || ''}">${p.value}</b>
+                    </div>
+                </div>
+            `).join('');
+
+            const canvas = document.getElementById('chartCanvas');
+            const ctx = canvas.getContext('2d');
+            if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(item.symbol)}&interval=1h&limit=48`)
+                .then(r => r.json())
+                .then(klines => {
+                    const labels = klines.map(k => new Date(k[0]).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+                    const closes = klines.map(k => parseFloat(k[4]));
+                    chartInstance = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: 'Kapanış (USDT)',
+                                data: closes,
+                                borderColor: 'rgba(0, 255, 157, 0.9)',
+                                backgroundColor: 'rgba(0, 255, 157, 0.1)',
+                                fill: true,
+                                tension: 0.2
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: { legend: { display: true, labels: { color: '#8b949e' } } },
+                            scales: {
+                                x: { ticks: { color: '#8b949e', maxTicksLimit: 12 } },
+                                y: { ticks: { color: '#8b949e' } }
+                            }
+                        }
+                    });
+                })
+                .catch(() => {
+                    techEl.insertAdjacentHTML('afterbegin', '<div class="col-12"><div class="alert alert-warning small py-2">Grafik verisi yüklenemedi (Binance API). Sadece sistem değerleri gösteriliyor.</div></div>');
+                });
+
+            $('#chartModal').modal('show');
+            $('#chartModal').one('hidden.bs.modal', function () {
+                if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+            });
+        }
+
         function showQuantModal(symbol) {
             const item = opportunities.find(o => o.symbol === symbol);
             if (!item) return;
