@@ -62,6 +62,23 @@ public class TradingLogService
             .ToList();
     }
 
+    /// <summary>Kullanıcının log kayıtlarındaki benzersiz sembol listesi (alım/satım yapılan coinler, mükerrersiz).</summary>
+    public List<string> GetUniqueSymbols(string userId, DateTime? fromUtc = null, DateTime? toUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return new List<string>();
+        var query = _entries.Values.AsEnumerable()
+            .Where(e => e.UserId == userId && !string.IsNullOrWhiteSpace(e.Symbol));
+        if (fromUtc.HasValue)
+            query = query.Where(e => e.TimestampUtc >= fromUtc.Value);
+        if (toUtc.HasValue)
+            query = query.Where(e => e.TimestampUtc <= toUtc.Value);
+        return query
+            .Select(e => e.Symbol!.Trim().ToUpperInvariant())
+            .Distinct()
+            .OrderBy(s => s)
+            .ToList();
+    }
+
     /// <summary>Filtreye uyan toplam kayıt sayısı.</summary>
     public int GetCount(string userId, DateTime? fromUtc, DateTime? toUtc, string? eventType, string? symbol)
     {
