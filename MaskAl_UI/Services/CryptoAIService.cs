@@ -48,6 +48,7 @@ public class CryptoAIService : BackgroundService
                 {
                     var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
                     var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
+                    var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
 
                     int bullishCount = _marketCache.GlobalBullishCount;
                     int bearishCount = _marketCache.GlobalBearishCount;
@@ -105,11 +106,17 @@ public class CryptoAIService : BackgroundService
                             await LogSignalToFile(opp);
                         }
 
-                        // A/AA/AAA bulunduğunda otomatik alım (Scanner Tetiklenen)
+                        // A/AA/AAA bulunduğunda otomatik alım (Scanner Tetiklenen) – aynı coinde zaten pozisyon varsa tekrar alım yapma
                         if (opp.InstitutionalRating == "A" || opp.InstitutionalRating == "AA" || opp.InstitutionalRating == "AAA")
                         {
                             try
                             {
+                                var existingPosition = positionService.GetPositionBySymbol("demo_user", opp.Symbol);
+                                if (existingPosition != null)
+                                {
+                                    _logger.LogDebug("Zaten açık pozisyon var: {Symbol}, tekrar alım yapılmadı.", opp.Symbol);
+                                    return;
+                                }
                                 var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync("demo_user", opp, "BOT_DISCOVERED");
                                 if (firstOrder != null)
                                 {

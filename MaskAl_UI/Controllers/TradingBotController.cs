@@ -279,7 +279,7 @@ public class TradingBotController : Controller
             await _orderExecutor.ProcessPendingLadderOrdersAsync();
             await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) => {
                 _logger.LogInformation("Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
-                _orderExecutor.ExecuteMarketOrderAsync(userId, pos.Symbol, OrderSide.SELL, pos.Quantity).Wait();
+                _orderExecutor.ExecuteMarketOrderAsync(userId, pos.Symbol, OrderSide.SELL, pos.Quantity, null, trigger).Wait();
             });
 
             var positions = _positionService.GetOpenPositions(userId);
@@ -353,6 +353,8 @@ public class TradingBotController : Controller
                     losingTrades = stats.LosingTrades,
                     winRate = stats.WinRate,
                     totalPnL = stats.TotalPnL,
+                    totalProfit = stats.TotalProfit,
+                    totalLoss = stats.TotalLoss,
                     averagePnL = stats.AveragePnL,
                     bestTrade = stats.BestTrade,
                     worstTrade = stats.WorstTrade,
