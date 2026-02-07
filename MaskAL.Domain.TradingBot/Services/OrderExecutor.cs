@@ -219,6 +219,15 @@ public class OrderExecutor
                 order.Status = OrderStatus.FILLED;
                 order.ExecutedPrice = currentPrice;
                 order.ExecutedAt = DateTime.UtcNow;
+                decimal commission = order.Quantity * currentPrice * CommissionRate;
+                order.Commission = commission;
+
+                if (order.Side == OrderSide.BUY)
+                {
+                    decimal totalCost = (order.Quantity * currentPrice) + commission;
+                    if (_walletService.HasSufficientBalance(order.UserId, totalCost))
+                        _walletService.UpdateBalance(order.UserId, -totalCost);
+                }
 
                 var pos = _positionService.GetPositionBySymbol(order.UserId, order.Symbol);
                 UpdatePositionFromFill(order, currentPrice, pos);

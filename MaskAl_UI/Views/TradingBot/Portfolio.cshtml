@@ -415,7 +415,7 @@
                     </div>
                 </div>
                 <div class="alert mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; color: #444;">
-                    <i class="fas fa-info-circle me-1 text-info"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
+                    <i class="fas fa-info-circle me-1 text-info"></i> <strong>Net portföy değeri</strong> = Kullanılabilir bakiye + Rezerve + Açık pozisyonların piyasa değeri. <strong>Toplam Kar/Zarar</strong> = Net portföy değeri − Başlangıç bakiyesi (açık + kapanan dahil). <strong>Net getiri</strong> = Sadece kapanan işlemlerdeki gerçekleşen kâr/zarar toplamı. Toplam kâr / Toplam zarar da yalnızca kapanan işlemlere aittir.
                 </div>
             </div>
         </div>
@@ -1042,12 +1042,6 @@
             if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
             var pnl = safeNumber(wallet.totalPnL, 0);
             var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
-            if (positions.length > 0) {
-                var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
-                var totalInvested = positions.reduce(function(s, p) { return s + safeNumber(p.investedAmount, 0); }, 0);
-                pnl = totalUnrealized;
-                pnlPercent = totalInvested > 0 ? (totalUnrealized / totalInvested) * 100 : 0;
-            }
             pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
             var pnlEl = document.getElementById('valPnL');
             var pnlPercEl = document.getElementById('valPnLPercent');
@@ -1060,7 +1054,15 @@
                 pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
             }
             var subEl = document.getElementById('valPnLSub');
-            if (subEl) subEl.style.display = 'block';
+            if (subEl) {
+                subEl.style.display = 'block';
+                if (positions.length > 0) {
+                    var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
+                    subEl.innerText = 'Bakiye + açık pozisyon değeri. Gerçekleşmemiş: ' + formatCurrency(totalUnrealized);
+                } else {
+                    subEl.innerText = 'Net portföy değeri = Kullanılabilir bakiye + Rezerve (açık pozisyon yok).';
+                }
+            }
         }
 
         function renderStats(stats) {
