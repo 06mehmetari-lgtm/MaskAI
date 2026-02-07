@@ -128,22 +128,26 @@ public class TradingBotController : Controller
 
     #region Portfolio endpoints
 
-    /// <summary>API: Portfolio bilgilerini al.</summary>
+    /// <summary>API: Portfolio bilgilerini al. skipPriceUpdate=true ile hızlı yanıt (fiyat/risk güncellemesi atlanır).</summary>
     [HttpGet]
-    public async Task<IActionResult> GetPortfolio(string userId = "demo_user")
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true, Duration = 0)]
+    public async Task<IActionResult> GetPortfolio(string userId = "demo_user", bool skipPriceUpdate = false)
     {
         var timestamp = DateTime.UtcNow;
         try
         {
+            Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
             if (string.IsNullOrWhiteSpace(userId)) userId = "demo_user";
 
             var wallet = _walletService.GetWallet(userId);
             if (wallet == null)
                 wallet = _walletService.CreateWallet(userId);
 
-            await _positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
-            await _orderExecutor.ProcessPendingLadderOrdersAsync().ConfigureAwait(false);
-            await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) =>
+            if (!skipPriceUpdate)
+            {
+                await _positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
+                await _orderExecutor.ProcessPendingLadderOrdersAsync().ConfigureAwait(false);
+                await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) =>
             {
                 SafeLog(LogLevel.Information, "Position {Id} hit {Trigger}, closing...", pos.Id, trigger);
                 try
@@ -155,6 +159,7 @@ public class TradingBotController : Controller
                     SafeLog(LogLevel.Error, ex, "GetPortfolio: Failed to close position {Id} on {Trigger}", pos.Id, trigger);
                 }
             }).ConfigureAwait(false);
+            }
 
             var positions = _positionService.GetOpenPositions(userId);
             var recentTrades = _tradeHistory.GetRecentTrades(userId, 20);
