@@ -600,6 +600,102 @@ public class TradingBotController : Controller
         }
     }
 
+    /// <summary>API: Sadece verilen sembolleri tarar (Spot eşleşen ek tarama). Scanner ile aynı analiz; anlık güncel değer döner.</summary>
+    [HttpPost]
+    public async Task<IActionResult> ScanSymbols([FromBody] ScanSymbolsRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var symbols = request?.Symbols?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList() ?? new List<string>();
+            if (symbols.Count == 0)
+                return Json(new { success = true, message = "No symbols to scan.", timestamp, results = Array.Empty<object>() });
+
+            var results = await _marketScanner.ScanSymbolsAsync(symbols).ConfigureAwait(false);
+            var mapped = results
+                .Where(r => r != null && !string.IsNullOrWhiteSpace(r.Symbol))
+                .Select(r => MapAnalysisToResult(r!))
+                .ToList();
+
+            return Json(new
+            {
+                success = true,
+                message = "OK",
+                timestamp,
+                scannedCount = symbols.Count,
+                foundCount = mapped.Count,
+                results = mapped,
+                scanTime = DateTime.Now.ToString("HH:mm:ss")
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "ScanSymbols failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    private static object MapAnalysisToResult(CoinAnalysis r)
+    {
+        return new
+        {
+            symbol = r.Symbol,
+            currentPrice = r.CurrentPrice,
+            change24h = r.Change24h,
+            volume24h = r.Volume24h,
+            score = r.Score,
+            rationale = r.Rationale,
+            institutionalRating = r.InstitutionalRating,
+            detectedPatterns = r.DetectedPatterns,
+            isAboveCloud = r.IsAboveCloud,
+            isAboveCloud4h = r.IsAboveCloud4h,
+            pivot = r.PivotPoint,
+            pivotPoint = r.PivotPoint,
+            s1 = r.Support1,
+            r1 = r.Resistance1,
+            support1 = r.Support1,
+            resistance1 = r.Resistance1,
+            zScore = r.ZScore,
+            r2 = r.R2,
+            ev = r.ExpectedValue,
+            dw = r.DurbinWatson,
+            kelly = r.KellyFraction,
+            quantity = r.RecommendedQuantity,
+            execType = r.ExecutionType,
+            nATR = r.nATR,
+            divScore = r.DivergenceScore,
+            score1m = r.Score1m,
+            score5m = r.Score5m,
+            score1h = r.Score1h,
+            score4h = r.Score4h,
+            adx = r.ADX,
+            stopLoss = r.StopLoss,
+            takeProfit = r.TakeProfit,
+            passesFilters = r.PassesFilters,
+            regimeType = r.RegimeType,
+            hasBOS = r.HasBOS,
+            hasCHoCH = r.HasCHoCH,
+            hasFVG = r.HasFVG,
+            hasOrderBlock = r.HasOrderBlock,
+            fvgStrength = r.FVGStrength,
+            isTradeable = r.IsTradeable,
+            rejectReason = r.RejectReason,
+            suggestedEntryType = r.SuggestedEntryType,
+            riskScore = r.RiskScore,
+            volatilityScore = r.VolatilityScore,
+            liquidityScore = r.LiquidityScore,
+            trendStrengthScore = r.TrendStrengthScore,
+            rationaleSummary = r.RationaleSummary,
+            institutionalRationale = r.InstitutionalRationale,
+            ladderStagePrices = r.LadderStagePrices,
+            timestamp = DateTime.Now.ToString("HH:mm:ss")
+        };
+    }
+
     /// <summary>API: Kaldıraç türevleri (Futures USDT-M) 24h ticker. Scanner (spot) ile karşılaştırma için.</summary>
     [HttpPost]
     public async Task<IActionResult> GetFuturesTickers([FromBody] FuturesTickersRequest? request)
@@ -848,6 +944,10 @@ public class TradingBotController : Controller
                 if (analysis == null)
                     return Json(new { success = false, error = "Test coin analizi oluşturulamadı.", timestamp });
             }
+            else if (request.Snapshot != null && request.Snapshot.CurrentPrice > 0 && request.Snapshot.RecommendedQuantity > 0)
+            {
+                analysis = BuildAnalysisFromSnapshot(request.Symbol!, request.Snapshot);
+            }
             else
             {
                 analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
@@ -968,6 +1068,43 @@ public class TradingBotController : Controller
         };
     }
 
+    /// <summary>Scanner "Al" butonu: Sayfadaki mevcut analizi kullanır; cache/canlı analiz atlanır, anında emir.</summary>
+    private static CoinAnalysis BuildAnalysisFromSnapshot(string symbol, TradeRequestSnapshot snapshot)
+    {
+        decimal price = snapshot.CurrentPrice;
+        decimal atr = snapshot.nATR > 0
+            ? (price * (snapshot.nATR.Value / 100m))
+            : (price * TradingBotConstants.LadderFillAtrFallbackPercent);
+        decimal sl = snapshot.StopLoss > 0 ? snapshot.StopLoss : Math.Round(price - (TradingBotConstants.K1Min * atr), TradingBotConstants.PriceDecimalPlaces);
+        decimal tp = snapshot.TakeProfit > 0 ? snapshot.TakeProfit : Math.Round(price + (TradingBotConstants.K2Normal * atr), TradingBotConstants.PriceDecimalPlaces);
+        decimal price2 = TradingBotConstants.GetLadderStage2Price(price, atr);
+        decimal price3 = TradingBotConstants.GetLadderStage3Price(price, atr);
+        price2 = Math.Round(price2, TradingBotConstants.PriceDecimalPlaces);
+        price3 = Math.Round(price3, TradingBotConstants.PriceDecimalPlaces);
+
+        return new CoinAnalysis
+        {
+            Symbol = symbol,
+            CurrentPrice = price,
+            Change24h = 0,
+            Volume24h = 0,
+            Score = 70m,
+            InstitutionalRating = "A",
+            StopLoss = sl,
+            TakeProfit = tp,
+            PassesFilters = true,
+            IsTradeable = true,
+            RecommendedQuantity = Math.Round(snapshot.RecommendedQuantity, TradingBotConstants.QuantityDecimalPlaces),
+            ATR = atr,
+            LadderStagePrices = new List<decimal> { price2, price3 },
+            Rationale = "Scanner Al — anlık snapshot ile anında emir",
+            RationaleSummary = "Scanner Al (snapshot)",
+            ExecutionType = "MARKET",
+            DetectedPatterns = new List<string> { "ManualAl" },
+            AnalyzedAt = DateTime.UtcNow
+        };
+    }
+
     /// <summary>Scanner "Al" butonu: Cache'de yoksa canlı fiyat ile Test coin mantığında analiz üretir; kademeli alım yapılır.</summary>
     private async Task<CoinAnalysis?> BuildLiveAnalysisForSymbolAsync(string symbol)
     {
@@ -1083,6 +1220,11 @@ public class TradingBotController : Controller
         public decimal? MinScore { get; set; }
     }
 
+    public class ScanSymbolsRequest
+    {
+        public List<string>? Symbols { get; set; }
+    }
+
     public class PortfolioScanRequest
     {
         public string? UserId { get; set; }
@@ -1108,6 +1250,17 @@ public class TradingBotController : Controller
         public decimal Quantity { get; set; }
         /// <summary>true = Al butonu (cache yoksa canlı fiyat ile alım); false = Quantum Execute (yalnızca sinyal/cache geçerliyse).</summary>
         public bool AllowLiveAnalysis { get; set; }
+        /// <summary>Scanner'dan gönderilen anlık analiz; varsa cache/canlı analiz atlanır, anında emir atılır.</summary>
+        public TradeRequestSnapshot? Snapshot { get; set; }
+    }
+
+    public class TradeRequestSnapshot
+    {
+        public decimal CurrentPrice { get; set; }
+        public decimal RecommendedQuantity { get; set; }
+        public decimal StopLoss { get; set; }
+        public decimal TakeProfit { get; set; }
+        public decimal? nATR { get; set; }
     }
 }
 #endregion
