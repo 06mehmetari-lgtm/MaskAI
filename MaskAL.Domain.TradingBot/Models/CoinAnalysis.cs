@@ -52,6 +52,8 @@ public class CoinAnalysis
     public decimal IchimokuSenkouA { get; set; }
     public decimal IchimokuSenkouB { get; set; }
     public bool IsAboveCloud { get; set; }
+    /// <summary>FAZ 9 (F.4): 4h Ichimoku bulutunun üstünde mi; AA için zorunlu.</summary>
+    public bool IsAboveCloud4h { get; set; }
 
     // Candlestick Patterns
     public List<string> DetectedPatterns { get; set; } = new();
@@ -78,6 +80,8 @@ public class CoinAnalysis
     public decimal SellDepth { get; set; } // Top 20 ask volume
     public decimal OrderbookImbalance { get; set; } // (Buy - Sell) / (Buy + Sell)
     public decimal RecommendedQuantity { get; set; } // Volatility Adjusted Sizing
+    /// <summary>FAZ 10 (F.3): Hesaplamada kullanılan işlem başına risk (USDT) — nATR'ye göre 50 veya 100.</summary>
+    public decimal EffectiveRiskPerTradeUsdt { get; set; }
     public string ExecutionType { get; set; } = "LIMIT"; // LIMIT (Maker) or MARKET (Taker)
     
     // Skor

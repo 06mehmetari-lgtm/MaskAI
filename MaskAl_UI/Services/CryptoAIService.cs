@@ -1,6 +1,9 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using MaskAL.Domain.TradingBot;
+using MaskAl_UI.Options;
 using MaskAL.Domain.TradingBot.Analysis;
 using MaskAL.Domain.TradingBot.Services;
 using MaskAL.Domain.TradingBot.Models;
@@ -49,6 +52,10 @@ public class CryptoAIService : BackgroundService
                     var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
                     var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
                     var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
+                    var tradeHistory = scope.ServiceProvider.GetRequiredService<TradeHistoryService>();
+                    var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
+                    var opts = scope.ServiceProvider.GetRequiredService<IOptions<TradingBotOptions>>().Value;
+                    string userId = string.IsNullOrWhiteSpace(opts?.BackgroundUserId) ? "demo_user" : opts.BackgroundUserId.Trim();
 
                     int bullishCount = _marketCache.GlobalBullishCount;
                     int bearishCount = _marketCache.GlobalBearishCount;
@@ -57,6 +64,7 @@ public class CryptoAIService : BackgroundService
 
                     scanner.OnOpportunityFound += async (opp) =>
                     {
+                        if (opp == null) return;
                         if (opp.Score >= 50) bullishCount++; else bearishCount++;
 
                         await _hubContext.Clients.All.SendAsync("ReceiveAIOpportunity", new {
@@ -95,6 +103,7 @@ public class CryptoAIService : BackgroundService
                             pivot = Math.Round(opp.PivotPoint, 8),
                             s1 = Math.Round(opp.Support1, 8),
                             r1 = Math.Round(opp.Resistance1, 8),
+                            passesFilters = opp.PassesFilters,
                             timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
                             bullishTotal = bullishCount,
                             bearishTotal = bearishCount,
@@ -106,18 +115,55 @@ public class CryptoAIService : BackgroundService
                             await LogSignalToFile(opp);
                         }
 
-                        // A/AA/AAA bulunduğunda otomatik alım (Scanner Tetiklenen) – aynı coinde zaten pozisyon varsa tekrar alım yapma
-                        if (opp.InstitutionalRating == "A" || opp.InstitutionalRating == "AA" || opp.InstitutionalRating == "AAA")
+                        // Otomatik alım sadece AA ve AAA (rapor C.1); PassesFilters ve SL/TP > 0 zorunlu
+                        if (TradingBotConstants.IsAutoBuyRating(opp.InstitutionalRating))
                         {
+                            if (!opp.PassesFilters)
+                            {
+                                _logger.LogDebug("Auto-buy skipped: {Symbol} [{Rating}] PassesFilters=false.", opp.Symbol, opp.InstitutionalRating);
+                                return;
+                            }
+                            if (opp.StopLoss <= 0 || opp.TakeProfit <= 0)
+                            {
+                                _logger.LogDebug("Auto-buy skipped: {Symbol} invalid SL/TP (SL={SL}, TP={TP}).", opp.Symbol, opp.StopLoss, opp.TakeProfit);
+                                return;
+                            }
                             try
                             {
-                                var existingPosition = positionService.GetPositionBySymbol("demo_user", opp.Symbol);
+                                var existingPosition = positionService.GetPositionBySymbol(userId, opp.Symbol);
                                 if (existingPosition != null)
                                 {
                                     _logger.LogDebug("Zaten açık pozisyon var: {Symbol}, tekrar alım yapılmadı.", opp.Symbol);
                                     return;
                                 }
-                                var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync("demo_user", opp, "BOT_DISCOVERED");
+                                // FAZ 9 (F.6): Cooling-off — bu sembolde son X dakikada kapanan işlem varsa alım yapma
+                                if (tradeHistory.HasClosedTradeForSymbolInLastMinutes(userId, opp.Symbol, TradingBotConstants.CoolingOffMinutes))
+                                {
+                                    _logger.LogDebug("Cooling-off: {Symbol} son {Min} dk içinde kapanmış, otomatik alım atlandı.", opp.Symbol, TradingBotConstants.CoolingOffMinutes);
+                                    return;
+                                }
+                                // FAZ 9 (F.7): Maksimum açık pozisyon — tavan aşılıyorsa yeni alım yok
+                                var openPositions = positionService.GetOpenPositions(userId);
+                                if (openPositions.Count >= TradingBotConstants.MaxOpenPositions)
+                                {
+                                    _logger.LogDebug("Max açık pozisyon ({Max}) aşıldı, {Symbol} alımı atlandı.", TradingBotConstants.MaxOpenPositions, opp.Symbol);
+                                    return;
+                                }
+                                // FAZ 10 (F.3): Günlük zarar limiti — realized + unrealized zarar > limit veya bakiyenin %X'i ise yeni alım yok; config override destekli
+                                await positionService.UpdateAllPositionPricesAsync(userId);
+                                decimal todayRealizedLoss = tradeHistory.GetTodayRealizedLossMagnitude(userId);
+                                decimal unrealizedLossMagnitude = positionService.GetTotalUnrealizedLossMagnitude(userId);
+                                decimal totalDailyLossUsdt = todayRealizedLoss + unrealizedLossMagnitude;
+                                decimal referenceBalance = walletService.GetWallet(userId)?.InitialBalance ?? 0;
+                                decimal limitUsdt = opts?.DailyLossLimitUsdt > 0 ? opts.DailyLossLimitUsdt : TradingBotConstants.DailyLossLimitUsdt;
+                                decimal limitPct = opts?.DailyLossLimitPercentOfBalance > 0 ? opts.DailyLossLimitPercentOfBalance : TradingBotConstants.DailyLossLimitPercentOfBalance;
+                                if (TradingBotConstants.IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalance, limitUsdt, limitPct))
+                                {
+                                    _logger.LogDebug("FAZ 10: Günlük zarar limiti aşıldı | realized={Realized:F2} unrealized={Unrealized:F2} total={Total:F2} USDT | limit={Limit:F0} USDT / {Pct}% bakiye={Balance:F2} | {Symbol} atlandı.",
+                                        todayRealizedLoss, unrealizedLossMagnitude, totalDailyLossUsdt, limitUsdt, limitPct, referenceBalance, opp.Symbol);
+                                    return;
+                                }
+                                var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync(userId, opp, "BOT_DISCOVERED");
                                 if (firstOrder != null)
                                 {
                                     await _hubContext.Clients.All.SendAsync("ReceiveBotBuy", new

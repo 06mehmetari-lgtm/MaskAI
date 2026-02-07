@@ -102,6 +102,8 @@
 
         .glow-text-green { text-shadow: 0 0 10px var(--accent-green); color: var(--accent-green); }
         .glow-text-red { text-shadow: 0 0 10px var(--accent-red); color: var(--accent-red); }
+        /* FAZ 8: Klavye erişilebilirliği — sekme odağı belirgin */
+        #positionTabs .nav-link:focus-visible { outline: 2px solid var(--accent-green); outline-offset: 2px; border-radius: 6px; }
         .quantum-monitor-flash { animation: quantumGreenFlash 1.5s ease-out; }
         @@keyframes quantumGreenFlash {
             0% { box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.08); }
@@ -149,16 +151,16 @@
                 <div class="mt-2 small"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="quantum-card">
+        <div class="col-md-3" role="region" aria-label="Toplam kar zarar açık pozisyonlar">
+            <div class="quantum-card" title="Açık pozisyonların gerçekleşmemiş kar/zarar toplamı. Henüz satılmadı.">
                 <div class="card-label">Toplam Kar/Zarar</div>
                 <div class="card-value" id="valPnL">$0.00</div>
                 <div id="valPnLPercent" class="small fw-bold">0.00%</div>
-                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (tablo ile uyumlu)</div>
+                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (henüz satılmadı).</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="quantum-card">
+        <div class="col-md-3" role="region" aria-label="Win rate ve toplam işlem sayısı">
+            <div class="quantum-card" title="Kapanan işlemlerde kârla kapanan oranı (yüzde). Backend 0-100 aralığında gönderir.">
                 <div class="card-label">Algoritmik Başarı (Win Rate)</div>
                 <div class="card-value glow-text-green" id="valWinRate">0%</div>
                 <div class="mt-2 small"><span id="lblTotalTrades">0</span> Toplam İşlem</div>
@@ -188,14 +190,18 @@
                         <div class="text-muted">Toplam zarar</div>
                         <div class="fw-bold text-danger" id="summaryTotalLoss">$0.00</div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-6 col-md-2" title="Sadece kapanan işlemlerdeki gerçekleşen kar/zarar toplamı.">
                         <div class="text-muted">Net getiri</div>
                         <div class="fw-bold" id="summaryNetPnL">$0.00</div>
+                        <div class="text-muted" style="font-size: 0.7rem;">Sadece kapanan işlemler (gerçekleşen kâr/zarar).</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Kapanan işlem</div>
                         <div class="fw-bold" id="summaryTotalTrades">0</div>
                     </div>
+                </div>
+                <div class="alert alert-info mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(13, 110, 253, 0.08); border: 1px solid rgba(13, 110, 253, 0.3); border-radius: 8px; color: #000000;">
+                    <i class="fas fa-info-circle me-1"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
                 </div>
             </div>
         </div>
@@ -208,20 +214,23 @@
                 <div class="d-flex justify-content-between align-items-center mb-4 px-3 flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
-                        <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs">
-                            <li class="nav-item"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
-                            <li class="nav-item"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
+                        <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs" role="tablist" aria-label="Pozisyon filtreleri: Tümü, Scanner tetiklenen, Manuel veya Bot">
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" role="tab" aria-selected="true" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" role="tab" aria-selected="false" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="manual" id="tabManual" role="tab" aria-selected="false" style="color: #000;" title="Scanner dışı: manuel veya kademe dolumu ile açılan pozisyonlar">Manuel / Bot (<span id="countManual">0</span>)</a></li>
                         </ul>
                     </div>
                     <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
                         <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
                     </button>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-quantum" id="positionsTable">
+                <p id="positionFilterSummary" class="small text-muted mb-2 px-3" aria-live="polite">Scanner: 0 pozisyon | Scanner dışı (Manuel/Bot): 0 pozisyon</p>
+                <div class="table-responsive" id="positionsTablePanel" role="region" aria-labelledby="positionFilterSummary">
+                    <table class="table table-quantum" id="positionsTable" aria-label="Açık pozisyonlar listesi">
                         <thead>
                             <tr>
                                 <th>VARLIK</th>
+                                <th>KAYNAK</th>
                                 <th>MİKTAR</th>
                                 <th>GİRİŞ FİYATI</th>
                                 <th>GÜNCEL FİYAT</th>
@@ -489,6 +498,12 @@
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
     <script>
+        // FAZ 8 (rapor B.5): Tetikleyici kaynak sabitleri — tek kaynak; filtre ve etiketler buna göre
+        const TRIGGER_SOURCE_SCANNER = 'BOT_DISCOVERED';
+        const TRIGGER_SOURCE_LADDER = 'LADDER_FILL';
+        const POSITION_TAB_KEY = 'portfolioPositionTab';
+        const VALID_TABS = ['all', 'scanner', 'manual'];
+
         let currentSymbol = null;
         let portfolioData = null;
         let nearMissSetups = [];
@@ -517,39 +532,97 @@
 
         connection.start().catch(err => console.error("SignalR Connection Error: ", err));
 
+        function setPositionTab(tab) {
+            tab = VALID_TABS.includes(tab) ? tab : 'all';
+            currentPositionTab = tab;
+            try { localStorage.setItem(POSITION_TAB_KEY, tab); } catch (e) {}
+            if (typeof location !== 'undefined' && location.hash !== '#' + tab) location.hash = '#' + tab;
+            document.querySelectorAll('#positionTabs .nav-link').forEach(l => {
+                const isActive = (l.dataset.tab || 'all') === tab;
+                l.classList.toggle('active', isActive);
+                l.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                l.setAttribute('tabindex', isActive ? '0' : '-1');
+            });
+            if (portfolioData && portfolioData.positions) renderPositions(portfolioData.positions);
+            updatePositionFilterSummary(portfolioData ? portfolioData.positions || [] : []);
+        }
+
+        function updatePositionFilterSummary(positions) {
+            const el = document.getElementById('positionFilterSummary');
+            if (!el) return;
+            positions = positions || [];
+            const scannerCount = positions.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER).length;
+            const manualCount = positions.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER).length;
+            el.textContent = 'Scanner: ' + scannerCount + ' pozisyon | Scanner dışı (Manuel/Bot): ' + manualCount + ' pozisyon';
+        }
+
+        function initPositionTabFromState() {
+            const hash = (typeof location !== 'undefined' && location.hash) ? location.hash.slice(1) : '';
+            const fromHash = VALID_TABS.includes(hash) ? hash : null;
+            let tab = fromHash;
+            if (!tab) { try { tab = localStorage.getItem(POSITION_TAB_KEY); } catch (e) {} }
+            if (!VALID_TABS.includes(tab)) tab = 'all';
+            setPositionTab(tab);
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            initPositionTabFromState();
+            window.addEventListener('hashchange', () => {
+                const hash = (location.hash || '').slice(1);
+                if (VALID_TABS.includes(hash) && hash !== currentPositionTab) setPositionTab(hash);
+            });
             loadPortfolio();
             setInterval(loadPortfolio, 2000);
-            document.querySelectorAll('#positionTabs .nav-link').forEach(link => {
+            document.querySelectorAll('#positionTabs .nav-link').forEach((link) => {
                 link.addEventListener('click', (e) => {
                     e.preventDefault();
-                    currentPositionTab = link.dataset.tab;
-                    document.querySelectorAll('#positionTabs .nav-link').forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-                    if (portfolioData && portfolioData.positions) renderPositions(portfolioData.positions);
+                    setPositionTab(link.dataset.tab || 'all');
                 });
+            });
+            document.getElementById('positionTabs')?.addEventListener('keydown', (e) => {
+                const tabs = Array.from(document.querySelectorAll('#positionTabs .nav-link'));
+                const curr = tabs.findIndex(t => (t.dataset.tab || 'all') === currentPositionTab);
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const next = e.key === 'ArrowLeft' ? (curr <= 0 ? tabs.length - 1 : curr - 1) : (curr >= tabs.length - 1 ? 0 : curr + 1);
+                    setPositionTab(tabs[next].dataset.tab || 'all');
+                    tabs[next].focus();
+                }
             });
         });
 
         function loadPortfolio() {
             fetch('/TradingBot/GetPortfolio?userId=demo_user')
-                .then(r => r.json())
-                .then(data => {
-                    if(data.success) {
-                        console.log(">>> QUANTUM SYNC RECEIVED:", data); 
+                .then(function(r) {
+                    if (!r.ok) throw new Error('Ağ hatası: ' + r.status);
+                    return r.json();
+                })
+                .then(function(data) {
+                    if (data && data.success) {
                         portfolioData = data;
-                        renderWallet(data.wallet, data.positions);
+                        renderWallet(data.wallet || {}, data.positions || []);
                         renderStats(data.stats);
-                        renderSessionSummary(data.wallet, data.stats);
-                        updatePositionTabCounts(data.positions);
-                        renderPositions(data.positions);
-                        renderPendingOrders(data.orders);
-                        renderLivePositionsSummary(data.positions);
-                        renderLiveMarketTable(data.positions);
-                        renderRecentTrades(data.recentTrades);
-                        document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
+                        renderSessionSummary(data.wallet || {}, data.stats);
+                        updatePositionTabCounts(data.positions || []);
+                        renderPositions(data.positions || []);
+                        renderPendingOrders(data.orders || []);
+                        renderLivePositionsSummary(data.positions || []);
+                        renderLiveMarketTable(data.positions || []);
+                        renderRecentTrades(data.recentTrades || []);
+                        var lastSync = document.getElementById('lastSyncTime');
+                        if (lastSync) lastSync.innerText = new Date().toLocaleTimeString();
                         updateModalIfOpen();
+                    } else {
+                        var errMsg = (data && data.error) ? data.error : 'Portfolio yüklenemedi.';
+                        var lastSync = document.getElementById('lastSyncTime');
+                        if (lastSync) lastSync.innerText = 'Hata';
+                        console.warn('GetPortfolio:', errMsg);
                     }
+                })
+                .catch(function(err) {
+                    var lastSync = document.getElementById('lastSyncTime');
+                    if (lastSync) lastSync.innerText = 'Bağlantı hatası';
+                    console.error('GetPortfolio fetch error:', err);
                 });
         }
 
@@ -719,69 +792,103 @@
             }
         }
 
+        // FAZ 8 (rapor B.5, §5.3): Scanner dışı = triggerSource !== 'BOT_DISCOVERED' (Manuel / Bot sekmesi)
         function updatePositionTabCounts(positions) {
-            const all = (positions && positions.length) || 0;
-            const scanner = (positions && positions.filter(p => p.triggerSource === 'BOT_DISCOVERED').length) || 0;
+            positions = positions || [];
+            const all = positions.length;
+            const scanner = positions.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER).length;
+            const manual = positions.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER).length;
             const elAll = document.getElementById('countAll');
             const elScanner = document.getElementById('countScanner');
+            const elManual = document.getElementById('countManual');
             if (elAll) elAll.textContent = all;
             if (elScanner) elScanner.textContent = scanner;
+            if (elManual) elManual.textContent = manual;
+            updatePositionFilterSummary(positions);
+        }
+
+        function safeNumber(val, defaultVal) {
+            if (val === null || val === undefined) return defaultVal != null ? defaultVal : 0;
+            var n = Number(val);
+            return (typeof n === 'number' && !isNaN(n)) ? n : (defaultVal != null ? defaultVal : 0);
         }
 
         function renderWallet(wallet, positions) {
-            document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
-            document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
-            document.getElementById('valLocked').innerText = formatCurrency(wallet.lockedBalance);
-            // Toplam Kar/Zarar: Açık pozisyonlardaki gerçekleşmemiş K/Z toplamı (tablodaki verilerle uyumlu)
-            let pnl = wallet.totalPnL;
-            let pnlPercent = wallet.totalPnLPercent;
-            if (positions && positions.length > 0) {
-                const totalUnrealized = positions.reduce((s, p) => s + (p.unrealizedPnL || 0), 0);
-                const totalInvested = positions.reduce((s, p) => s + (p.investedAmount || 0), 0);
+            wallet = wallet || {};
+            positions = positions || [];
+            var elTotal = document.getElementById('valTotal');
+            var elBalance = document.getElementById('valBalance');
+            var elLocked = document.getElementById('valLocked');
+            if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
+            if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
+            if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
+            var pnl = safeNumber(wallet.totalPnL, 0);
+            var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
+            if (positions.length > 0) {
+                var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
+                var totalInvested = positions.reduce(function(s, p) { return s + safeNumber(p.investedAmount, 0); }, 0);
                 pnl = totalUnrealized;
                 pnlPercent = totalInvested > 0 ? (totalUnrealized / totalInvested) * 100 : 0;
             }
-            const pnlEl = document.getElementById('valPnL');
-            const pnlPercEl = document.getElementById('valPnLPercent');
-            pnlEl.innerText = formatCurrency(pnl);
-            pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
-            pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
-            pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
-            const subEl = document.getElementById('valPnLSub');
-            if (subEl) subEl.style.display = (positions && positions.length > 0) ? 'block' : 'none';
+            pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
+            var pnlEl = document.getElementById('valPnL');
+            var pnlPercEl = document.getElementById('valPnLPercent');
+            if (pnlEl) {
+                pnlEl.innerText = formatCurrency(pnl);
+                pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
+            }
+            if (pnlPercEl) {
+                pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
+                pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
+            }
+            var subEl = document.getElementById('valPnLSub');
+            if (subEl) subEl.style.display = 'block';
         }
 
         function renderStats(stats) {
-            if(!stats) return;
-            document.getElementById('valWinRate').innerText = (stats.winRate * 100).toFixed(1) + '%';
-            document.getElementById('lblTotalTrades').innerText = stats.totalTrades;
+            var elWinRate = document.getElementById('valWinRate');
+            var elTrades = document.getElementById('lblTotalTrades');
+            if (elTrades) elTrades.innerText = safeNumber(stats && stats.totalTrades, 0);
+            if (!stats || elWinRate == null) return;
+            var raw = Number(stats.winRate);
+            if (isNaN(raw)) {
+                elWinRate.innerText = '0%';
+                return;
+            }
+            var winRatePct = raw;
+            if (winRatePct >= 0 && winRatePct <= 1)
+                winRatePct = raw * 100;
+            winRatePct = Math.max(0, Math.min(100, winRatePct));
+            elWinRate.innerText = winRatePct.toFixed(1) + '%';
         }
 
         function renderSessionSummary(wallet, stats) {
-            const init = document.getElementById('summaryInitialBalance');
-            const totalVal = document.getElementById('summaryTotalValue');
-            const profit = document.getElementById('summaryTotalProfit');
-            const loss = document.getElementById('summaryTotalLoss');
-            const net = document.getElementById('summaryNetPnL');
-            const trades = document.getElementById('summaryTotalTrades');
-            if (init) init.innerText = wallet ? formatCurrency(wallet.initialBalance) : '$0.00';
-            if (totalVal) totalVal.innerText = wallet ? formatCurrency(wallet.totalValue) : '$0.00';
+            wallet = wallet || {};
+            stats = stats || {};
+            var init = document.getElementById('summaryInitialBalance');
+            var totalVal = document.getElementById('summaryTotalValue');
+            var profit = document.getElementById('summaryTotalProfit');
+            var loss = document.getElementById('summaryTotalLoss');
+            var net = document.getElementById('summaryNetPnL');
+            var trades = document.getElementById('summaryTotalTrades');
+            if (init) init.innerText = formatCurrency(wallet.initialBalance);
+            if (totalVal) totalVal.innerText = formatCurrency(wallet.totalValue);
+            var vProfit = safeNumber(stats.totalProfit, 0);
             if (profit) {
-                const v = stats && stats.totalProfit != null ? stats.totalProfit : 0;
-                profit.innerText = formatCurrency(v);
+                profit.innerText = formatCurrency(vProfit);
                 profit.className = 'fw-bold text-success';
             }
+            var vLoss = safeNumber(stats.totalLoss, 0);
             if (loss) {
-                const v = stats && stats.totalLoss != null ? stats.totalLoss : 0;
-                loss.innerText = formatCurrency(v);
+                loss.innerText = formatCurrency(vLoss);
                 loss.className = 'fw-bold text-danger';
             }
+            var vNet = safeNumber(stats.totalPnL, safeNumber(wallet.totalPnL, 0));
             if (net) {
-                const v = stats && stats.totalPnL != null ? stats.totalPnL : (wallet && wallet.totalPnL != null ? wallet.totalPnL : 0);
-                net.innerText = formatCurrency(v);
-                net.className = 'fw-bold ' + (v >= 0 ? 'text-success' : 'text-danger');
+                net.innerText = formatCurrency(vNet);
+                net.className = 'fw-bold ' + (vNet >= 0 ? 'text-success' : 'text-danger');
             }
-            if (trades) trades.innerText = stats ? stats.totalTrades : 0;
+            if (trades) trades.innerText = safeNumber(stats.totalTrades, 0);
         }
 
         function renderPositions(positions) {
@@ -789,23 +896,31 @@
             tbody.innerHTML = '';
             let list = positions || [];
             if (currentPositionTab === 'scanner')
-                list = list.filter(p => p.triggerSource === 'BOT_DISCOVERED');
+                list = list.filter(p => (p.triggerSource || '').toUpperCase() === TRIGGER_SOURCE_SCANNER);
+            else if (currentPositionTab === 'manual')
+                list = list.filter(p => (p.triggerSource || '').toUpperCase() !== TRIGGER_SOURCE_SCANNER);
 
             if(list.length === 0) {
                 const hasOrders = portfolioData && portfolioData.orders && portfolioData.orders.some(o => o.status === 'PENDING');
                 let msg = currentPositionTab === 'scanner'
                     ? 'Bu sekmede sadece Scanner (A/AA/AAA) ile otomatik alınan pozisyonlar listelenir. Bot alım yaptıysa "Tümü" sekmesinde de kontrol edin; bekleyen emirler gerçekleşince pozisyon burada görünür.'
+                    : currentPositionTab === 'manual'
+                    ? 'Bu sekmede Scanner dışı (manuel veya kademe dolumu ile açılan) pozisyonlar listelenir. Manuel alım veya LADDER_FILL ile açılan pozisyonlar burada görünür.'
                     : 'Açık pozisyon yok. Scanner A/AA/AAA bulduğunda otomatik alım yapılır veya Scanner sayfasından "Quantum Execute" ile manuel başlatabilirsiniz.';
-                if (hasOrders) msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
+                if (hasOrders && currentPositionTab !== 'manual') msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
                 return;
             }
 
             list.forEach(pos => {
                 const pnlClass = pos.unrealizedPnL >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+                const src = (pos.triggerSource || '').toUpperCase();
+                const sourceLabel = src === TRIGGER_SOURCE_SCANNER ? 'Scanner' : src === TRIGGER_SOURCE_LADDER ? 'Kademe' : 'Manuel';
+                const sourceBadgeClass = src === TRIGGER_SOURCE_SCANNER ? 'bg-success' : src === TRIGGER_SOURCE_LADDER ? 'bg-info text-dark' : 'bg-secondary';
                 const row = `
                     <tr role="button" class="position-row" onclick="showTradeDetails('${pos.symbol}')" style="cursor: pointer;">
                         <td><span class="symbol-badge">${pos.symbol}</span></td>
+                        <td><span class="badge ${sourceBadgeClass}" title="${pos.triggerSource || 'MANUAL'}">${sourceLabel}</span></td>
                         <td>${pos.quantity.toFixed(4)}</td>
                         <td>${formatCurrencyNoSymbol(pos.entryPrice)}</td>
                         <td>${formatCurrencyNoSymbol(pos.currentPrice)}</td>
@@ -874,12 +989,16 @@
             const pos = portfolioData.positions.find(p => p.symbol === symbol);
             if(!pos) return;
 
-            const isScanner = (pos.triggerSource || '').toUpperCase() === 'BOT_DISCOVERED';
-            const kaynakText = isScanner ? 'Scanner A/AA/AAA sinyali ile otomatik alım' : 'Manuel kademeli giriş';
+            const src = (pos.triggerSource || '').toUpperCase();
+            const isScanner = src === TRIGGER_SOURCE_SCANNER;
+            const isLadderFill = src === TRIGGER_SOURCE_LADDER;
+            const triggerLabel = isScanner ? 'SCANNER TETİKLENEN' : isLadderFill ? 'KADEME DOLUMU' : 'MANUEL';
+            const triggerClass = isScanner ? 'badge bg-success' : isLadderFill ? 'badge bg-info text-dark' : 'badge bg-secondary';
 
             document.getElementById('modalSymbolBadge').innerText = symbol;
-            document.getElementById('modalTriggerSource').textContent = isScanner ? 'SCANNER TETİKLENEN' : 'MANUEL';
-            document.getElementById('modalTriggerSource').className = isScanner ? 'badge bg-success' : 'badge bg-secondary';
+            document.getElementById('modalTriggerSource').textContent = triggerLabel;
+            document.getElementById('modalTriggerSource').className = triggerClass;
+            document.getElementById('modalTriggerSource').setAttribute('title', pos.triggerSource || 'MANUAL');
             document.getElementById('modalNedenAlıyoruz').innerHTML = isScanner
                 ? 'Bot, Scanner\'ın bu varlık için verdiği <strong>A/AA/AAA</strong> sinyalini gördü ve otomatik kademeli alım başlattı. Amaç: yükseliş potansiyelinden faydalanmak ve ortalama maliyeti OTE seviyelerinde düşürmek.'
                 : 'Bu pozisyon manuel olarak (Quantum Execute) başlatıldı. Bot, kademeli giriş ile ortalama maliyeti düşürmeyi hedefliyor.';
@@ -927,11 +1046,13 @@
         }
 
         function formatCurrency(val) {
-            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+            var n = safeNumber(val, 0);
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
         }
 
         function formatCurrencyNoSymbol(val) {
-            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(val);
+            var n = safeNumber(val, 0);
+            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n);
         }
 
         function closePositionCurrent() {

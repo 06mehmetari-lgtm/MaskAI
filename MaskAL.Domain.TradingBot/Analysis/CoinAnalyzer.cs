@@ -1,12 +1,17 @@
 using Microsoft.Extensions.Logging;
 using MaskAL.Domain.TradingBot.Interfaces;
 using MaskAL.Domain.TradingBot.Models;
+using MaskAL.Domain.TradingBot;
 
 namespace MaskAL.Domain.TradingBot.Analysis;
 
 /// <summary>
-/// Tek bir coini analiz eder (indikatörler + filtreleme + skorlama)
+/// Tek bir coini analiz eder (indikatörler + filtreleme + skorlama).
 /// </summary>
+/// <remarks>
+/// FAZ 4 (rapor B.2, C.4, C.5, §2.4, §2.5): SL/TP k1≥1.8, k2/k1≥1.5; RecommendedQuantity tavanı;
+/// WhaleTransfers/SentimentScore placeholder (0); skor ve alım kararı bu metriklerden bağımsız.
+/// </remarks>
 public class CoinAnalyzer
 {
     private readonly IBinanceRestClient _binanceClient;
@@ -56,7 +61,7 @@ public class CoinAnalyzer
                 BuyDepth = buyDepth,
                 SellDepth = sellDepth,
                 OrderbookImbalance = Math.Round(imbalance, 4),
-                PassesFilters = true 
+                PassesFilters = false
             };
 
             // 3. MULTI-TIMEFRAME SCORING (Ensemble)
@@ -96,24 +101,34 @@ public class CoinAnalyzer
             var (upper, middle, lower) = TechnicalIndicators.CalculateBollingerBands(closes1h);
             decimal bbWidth = middle > 0 ? (upper - lower) / middle : 0;
             
-            // Volatiliteye göre k1, k2 katsayılarını uyarla
-            decimal k1 = 2.0m; // Stop multiplier
-            decimal k2 = 3.0m; // Profit multiplier
-            
-            if (bbWidth < 0.02m) // Çok düşük volatilite
-            {
+            // ─── FAZ 4 — SL/TP formülleri (rapor B.2 adım 4, C.4, §2.4): k1 ≥ K1Min, k2/k1 ≥ MinRewardRiskRatio ───
+            decimal k1 = TradingBotConstants.GetK1FromBbWidth(bbWidth);
+            decimal k2 = TradingBotConstants.GetK2FromBbWidth(bbWidth);
+            k2 = TradingBotConstants.ClampK2(k1, k2);
+            if (bbWidth < TradingBotConstants.BbWidthLowVolThreshold)
                 analysis.IsLowVolatilitySignal = true;
-                k1 = 1.5m; // Daha dar stop
-                k2 = 2.0m; // Daha mütevazı hedef
-            }
-            else if (bbWidth > 0.10m) // Yüksek volatilite
-            {
-                k1 = 2.5m; // Daha geniş stop
-                k2 = 4.0m; // Daha agresif hedef
-            }
 
-            analysis.StopLoss = analysis.CurrentPrice - (k1 * atr);
-            analysis.TakeProfit = analysis.CurrentPrice + (k2 * atr);
+            if (atr > 0 && analysis.CurrentPrice > 0)
+            {
+                decimal sl = analysis.CurrentPrice - (k1 * atr);
+                decimal tp = analysis.CurrentPrice + (k2 * atr);
+                // Geçerlilik: long için SL < Price < TP; geçersizse alım yapılmaz (PassesFilters SL/TP > 0 şartı)
+                if (sl > 0 && tp > analysis.CurrentPrice)
+                {
+                    analysis.StopLoss = Math.Round(sl, TradingBotConstants.PriceDecimalPlaces);
+                    analysis.TakeProfit = Math.Round(tp, TradingBotConstants.PriceDecimalPlaces);
+                }
+                else
+                {
+                    analysis.StopLoss = 0;
+                    analysis.TakeProfit = 0;
+                }
+            }
+            else
+            {
+                analysis.StopLoss = 0;
+                analysis.TakeProfit = 0;
+            }
 
             // 6. EXPECTED VALUE & KELLY (Capital Allocation)
             decimal riskPerUnit = Math.Abs(analysis.CurrentPrice - analysis.StopLoss);
@@ -132,6 +147,22 @@ public class CoinAnalyzer
 
             // 6.5. INSTITUTIONAL INDICATORS (Ichimoku + Patterns + Pivots)
             analysis.DetectedPatterns = TechnicalIndicators.DetectPatterns(k1h);
+            var ichi1h = TechnicalIndicators.CalculateIchimoku(k1h);
+            if (k1h.Count >= 52)
+                analysis.IsAboveCloud = analysis.CurrentPrice > Math.Max(ichi1h.senkouA, ichi1h.senkouB);
+            else
+                analysis.IsAboveCloud = false;
+
+            // FAZ 9 (F.4): ADX(1h, 14) ve 4h IsAboveCloud — rating ve otomatik alım kriterleri
+            analysis.ADX = TechnicalIndicators.CalculateADX(k1h, 14);
+            if (k4h.Count >= 52)
+            {
+                var ichi4h = TechnicalIndicators.CalculateIchimoku(k4h);
+                decimal close4h = k4h.Last().Close;
+                analysis.IsAboveCloud4h = close4h > Math.Max(ichi4h.senkouA, ichi4h.senkouB);
+            }
+            else
+                analysis.IsAboveCloud4h = false;
             
             // 6.7. SMC & FVG INTEGRATION (ULTRA ADDITION)
             var (smcType, smcPrice, isShift) = TechnicalIndicators.DetectSMC(k1h);
@@ -150,13 +181,22 @@ public class CoinAnalyzer
             analysis.Support1 = s1;
             analysis.Resistance1 = r1;
 
-            // 6.6. INSTITUTIONAL RATING (AAA-C)
+            // 6.6. INSTITUTIONAL RATING (AAA-C) — sabitler: TradingBotConstants (rapor B.2)
             analysis.InstitutionalRating = CalculateRating(analysis);
-            // Rule: R_cash = 100 USDT risk per trade
-            decimal cashToRisk = 100m; 
-            if (riskPerUnit > 0)
+
+            // ─── FAZ 4 + FAZ 10 (F.3) — RecommendedQuantity: risk başına nATR'ye göre (nATR>5 → 50 USDT volatil, aksi halde 100 USDT); tavan MAX_POSITION_SIZE_USDT/CurrentPrice; anormal nATR korumalı ───
+            decimal cashToRisk = TradingBotConstants.GetRiskPerTradeUsdtByNATR(analysis.nATR);
+            analysis.EffectiveRiskPerTradeUsdt = cashToRisk;
+            if (riskPerUnit > 0 && analysis.CurrentPrice > 0 && analysis.StopLoss > 0)
             {
-                analysis.RecommendedQuantity = cashToRisk / riskPerUnit;
+                decimal qtyFromRisk = cashToRisk / riskPerUnit;
+                decimal maxQtyBySize = TradingBotConstants.MaxPositionSizeUsdt / analysis.CurrentPrice;
+                decimal quantity = Math.Max(0, Math.Min(qtyFromRisk, maxQtyBySize));
+                analysis.RecommendedQuantity = Math.Round(quantity, TradingBotConstants.QuantityDecimalPlaces);
+            }
+            else
+            {
+                analysis.RecommendedQuantity = 0;
             }
 
             // 6b. EXECUTION LOGO (Smart Routing)
@@ -178,9 +218,9 @@ public class CoinAnalyzer
                 analysis.ProfitLadder.Add(analysis.CurrentPrice * (1 + (i * 0.01m)));
             }
 
-            // 8. INSTITUTIONAL METRICS (Placeholders for Phase 15)
-            analysis.WhaleTransfers = new Random().Next(0, 5);
-            analysis.SentimentScore = (decimal)(new Random().NextDouble() * 100);
+            // ─── FAZ 4 — Whale/Sentiment (rapor C.5, §2.5): skorlama ve alım kararında kullanılmaz; tek kaynak TradingBotConstants ───
+            analysis.WhaleTransfers = TradingBotConstants.WhaleTransfersPlaceholder;
+            analysis.SentimentScore = TradingBotConstants.SentimentScorePlaceholder;
 
             // 9. SHADOW TRADING (Phase 16)
             if (analysis.Score > 80)
@@ -262,15 +302,17 @@ public class CoinAnalyzer
         return Math.Round(score * 100, 2);
     }
 
+    /// <summary>InstitutionalRating (AAA/AA/A/B/C) — rapor B.2, C.3; Faz 9 (F.4): AA için ADX≥20 ve 4h bulut üstü; ADX&lt;15 ise sadece AAA.</summary>
     private string CalculateRating(CoinAnalysis a)
     {
-        // AAA requires SMC (BOS) or very high score
         bool smcConfirmed = a.AuditLog?.Contains("BOS_BULLISH") == true;
-        
-        if (a.Score >= 85 && a.R2 >= 0.75m && a.ExpectedValue > 0 && a.IsAboveCloud && smcConfirmed) return "AAA";
-        if (a.Score >= 75 && a.R2 >= 0.60m) return "AA";
-        if (a.Score >= 65) return "A";
-        if (a.Score >= 50) return "B";
+        decimal adx = a.ADX;
+
+        if (a.Score >= TradingBotConstants.MinScoreAaa && a.R2 >= TradingBotConstants.MinR2Aaa && a.ExpectedValue > 0 && a.IsAboveCloud && smcConfirmed) return "AAA";
+        // AA: Faz 9 — ADX >= 20 ve 4h bulut üstü; ADX < 15 ise AA verilmez
+        if (adx >= TradingBotConstants.ADXMinForAa && a.IsAboveCloud4h && a.Score >= TradingBotConstants.MinScoreAa && a.R2 >= TradingBotConstants.MinR2Aa && a.ExpectedValue > 0) return "AA";
+        if (a.Score >= TradingBotConstants.MinScoreA && a.R2 >= TradingBotConstants.MinR2A && a.ExpectedValue > 0) return "A";
+        if (a.Score >= TradingBotConstants.MinScoreB) return "B";
         return "C";
     }
 
@@ -283,12 +325,15 @@ public class CoinAnalyzer
         if (a.ZScore < -1.5m) { reasons.Add("İstatistiksel Dip Onayı"); audit.Add($"Z-Score ({a.ZScore:F2}) < -1.5: Mean-reversion olasılığı yüksek."); }
         if (r2 > 0.8m) { reasons.Add("Lineer Trend Güveni"); audit.Add($"R2 ({r2:F2}) > 0.8: Trend matematiksel olarak pürüzsüz."); }
 
-        // 2. Hacim ve Balina Gerekçeleri
-        var recentVol = klines.TakeLast(3).Average(k => k.Volume);
-        var avgVol = klines.Average(k => k.Volume);
+        // 2. Hacim ve Balina Gerekçeleri (FAZ 9 F.1: hacim onayı son 5/20 mum; en az 20 mum gerekli)
+        decimal recentVol = klines.Count >= 5 ? klines.TakeLast(5).Average(k => k.Volume) : 0;
+        decimal avgVol = klines.Count >= 20 ? klines.TakeLast(20).Average(k => k.Volume) : 0;
         decimal rvol = avgVol > 0 ? recentVol / avgVol : 0;
+        bool volumeConfirmed = klines.Count >= 20 && TradingBotConstants.PassesVolumeConfirm(recentVol, avgVol);
+        bool multiTimeframeOk = TradingBotConstants.PassesMultiTimeframeScore(a.Score1h, a.Score4h, a.RegressionSlope);
+        bool zScoreOk = TradingBotConstants.PassesZScoreForEntry(a.ZScore);
         if (rvol > 1.8m) { reasons.Add("Kurumsal Hacim Girişi"); audit.Add($"RVOL ({rvol:F2}) > 1.8: Anormal hacim artışı tespit edildi."); }
-        if (a.WhaleTransfers > 2) { reasons.Add("On-Chain Balina Aktivitesi"); audit.Add($"{a.WhaleTransfers} balina transferi tespit edildi."); }
+        // On-Chain Balina: WhaleTransfers placeholder kaldırıldı (rapor C.5); gerçek veri gelene kadar rationale'da kullanılmıyor
 
         // 3. Multi-Timeframe Confirmation (Phase 16)
         if (a.Score4h > 75) { reasons.Add("Institutional 4h Trend Alignment"); audit.Add($"4h Score ({a.Score4h:F2}) > 75: Kurumsal zaman dilimi onayı."); }
@@ -306,14 +351,14 @@ public class CoinAnalyzer
         if (a.AuditLog?.Contains("BOS_BULLISH") == true) reasons.Add("Market Structure Shift (BOS)");
         if (a.AuditLog?.Contains("FVG Found") == true) reasons.Add("Price Inefficiency (FVG)");
 
-        if (a.Score > 85) reasons.Add("Quantum Matrix Pattern");
+        if (a.Score > TradingBotConstants.MinScoreAaa) reasons.Add("Quantum Matrix Pattern");
         if (a.IsLowVolatilitySignal) reasons.Add("Düşük Volatilite Sıkışması");
 
         if (!reasons.Any()) reasons.Add("Stabil Piyasa Koşulları");
         
         a.Rationale = string.Join(" | ", reasons.Distinct().Take(3));
         
-        // Structured Audit Log (JSON placeholder pattern)
+        // Structured Audit Log (FAZ 4: whale/sentiment placeholder; skor ve alım kararı bu alanlara bağlı değil)
         a.AuditLog = System.Text.Json.JsonSerializer.Serialize(new {
             symbol = a.Symbol,
             score = a.Score,
@@ -323,19 +368,29 @@ public class CoinAnalyzer
                 rvol = rvol, 
                 imbalance = imbalance, 
                 whaleCount = a.WhaleTransfers, 
-                sentiment = a.SentimentScore, 
+                sentiment = a.SentimentScore,
+                phase4WhaleSentimentSource = "placeholder",
                 score4h = a.Score4h,
                 ev = a.ExpectedValue,
                 kelly = a.KellyFraction,
                 divScore = a.DivergenceScore,
-                dw = a.DurbinWatson
+                dw = a.DurbinWatson,
+                adx = a.ADX,
+                isAboveCloud4h = a.IsAboveCloud4h,
+                volumeConfirmed = volumeConfirmed,
+                multiTimeframeOk = multiTimeframeOk,
+                zScoreOk = zScoreOk,
+                riskPerTradeUsdt = a.EffectiveRiskPerTradeUsdt,
+                nATR = a.nATR
             },
             evidence = audit,
             timestamp = DateTime.UtcNow
         });
         
-        // Final Filter (ULTRA STRICT)
-        a.PassesFilters = a.Score >= 75 && a.R2 >= 0.60m && a.ExpectedValue > 0 && (a.InstitutionalRating == "AAA" || a.InstitutionalRating == "AA");
+        // PassesFilters = otomatik alım kriteri (B.2 adım 7); FAZ 9: giriş kalitesi (hacim, çok zaman dilimi, Z-Score)
+        a.PassesFilters = (a.InstitutionalRating == "AA" || a.InstitutionalRating == "AAA") && a.ExpectedValue > 0 && a.R2 >= TradingBotConstants.PassesFiltersMinR2
+            && a.StopLoss > 0 && a.TakeProfit > 0
+            && zScoreOk && volumeConfirmed && multiTimeframeOk;
     }
 
     private decimal CalculateDivergenceScore(List<Kline> klines)

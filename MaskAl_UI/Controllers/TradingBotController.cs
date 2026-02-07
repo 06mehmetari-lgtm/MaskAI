@@ -274,7 +274,7 @@ public class TradingBotController : Controller
                 wallet = _walletService.CreateWallet(userId);
             }
 
-            // Pozisyon fiyatlarını güncelle + Risk & Ladder Kontrolü (Simüle Arkaplan Görevi)
+            // Pozisyon fiyatlarını güncelle + Risk & Ladder (Faz 7: aynı 3 adım arka planda periyodik çalışır; burada anlık güncel veri için)
             await _positionService.UpdateAllPositionPricesAsync(userId);
             await _orderExecutor.ProcessPendingLadderOrdersAsync();
             await _positionService.UpdatePositionsRiskAsync(userId, (pos, trigger) => {

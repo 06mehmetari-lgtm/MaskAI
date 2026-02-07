@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
+using MaskAL.Domain.TradingBot;
 using MaskAL.Domain.TradingBot.Models;
 
 namespace MaskAL.Domain.TradingBot.Services;
@@ -50,6 +51,31 @@ public class TradeHistoryService
     }
 
     /// <summary>
+    /// FAZ 10 (F.3): Bugün (UTC günü) kapanan işlemlerdeki gerçekleşen zararın toplam büyüklüğü (USDT, pozitif).
+    /// Günlük zarar limiti kontrolünde kullanılır; sadece zarar eden işlemler (RealizedPnL &lt; 0) sayılır.
+    /// Tarih karşılaştırması UTC üzerinden yapılır (ClosedAt UTC kabul edilir).
+    /// </summary>
+    public decimal GetTodayRealizedLossMagnitude(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return 0;
+        var todayUtc = DateTime.UtcNow.Date;
+        return _trades.Values
+            .Where(t => t.UserId == userId && t.ClosedAt.Date == todayUtc && t.RealizedPnL < 0)
+            .Sum(t => -t.RealizedPnL);
+    }
+
+    /// <summary>
+    /// FAZ 9 (F.6): Bu sembolde son X dakika içinde kapanan işlem var mı? Cooling-off kontrolü için.
+    /// </summary>
+    public bool HasClosedTradeForSymbolInLastMinutes(string userId, string symbol, int minutes)
+    {
+        if (minutes <= 0 || string.IsNullOrWhiteSpace(symbol)) return false;
+        var cutoff = DateTime.UtcNow.AddMinutes(-minutes);
+        return _trades.Values
+            .Any(t => t.UserId == userId && string.Equals(t.Symbol, symbol.Trim(), StringComparison.OrdinalIgnoreCase) && t.ClosedAt >= cutoff);
+    }
+
+    /// <summary>
     /// Trade istatistikleri
     /// </summary>
     public TradeStats GetStats(string userId)
@@ -64,12 +90,21 @@ public class TradeHistoryService
         var winners = trades.Where(t => t.IsWinner).ToList();
         var losers = trades.Where(t => !t.IsWinner).ToList();
 
+        // WinRate her zaman 0-100 aralığında; frontend ek * 100 yapmamalı (TRADINGBOT rapor B.5, C.10).
+        decimal winRatePct = 0;
+        if (trades.Count > 0)
+        {
+            winRatePct = (decimal)winners.Count / trades.Count * 100;
+            if (winRatePct < 0) winRatePct = 0;
+            if (winRatePct > 100) winRatePct = 100;
+        }
+
         return new TradeStats
         {
             TotalTrades = trades.Count,
             WinningTrades = winners.Count,
             LosingTrades = losers.Count,
-            WinRate = trades.Count > 0 ? (decimal)winners.Count / trades.Count * 100 : 0,
+            WinRate = winRatePct,
             TotalPnL = trades.Sum(t => t.RealizedPnL),
             TotalProfit = winners.Sum(t => t.RealizedPnL),
             TotalLoss = losers.Sum(t => t.RealizedPnL),

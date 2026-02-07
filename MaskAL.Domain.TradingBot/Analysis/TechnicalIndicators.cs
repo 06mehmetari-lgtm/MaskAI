@@ -107,11 +107,12 @@ public static class TechnicalIndicators
     }
 
     /// <summary>
-    /// ADX (Average Directional Index) - Trend gücü (0-100)
+    /// ADX (Average Directional Index) — Wilder smoothing ile trend gücü (0–100). FAZ 9 (F.4) AA/AAA kriteri.
     /// </summary>
+    /// <remarks>+DM, -DM, TR Wilder smoothing; DX = 100*|+DI - -DI|/(+DI+-DI); ADX = smoothed DX.</remarks>
     public static decimal CalculateADX(List<Models.Kline> klines, int period = 14)
     {
-        if (klines.Count < period + 1) return 0;
+        if (klines == null || klines.Count < period + 1) return 0;
 
         var plusDM = new List<decimal>();
         var minusDM = new List<decimal>();
@@ -119,31 +120,39 @@ public static class TechnicalIndicators
 
         for (int i = 1; i < klines.Count; i++)
         {
-            var highDiff = klines[i].High - klines[i - 1].High;
-            var lowDiff = klines[i - 1].Low - klines[i].Low;
-
+            decimal highDiff = klines[i].High - klines[i - 1].High;
+            decimal lowDiff = klines[i - 1].Low - klines[i].Low;
             plusDM.Add(highDiff > lowDiff && highDiff > 0 ? highDiff : 0);
             minusDM.Add(lowDiff > highDiff && lowDiff > 0 ? lowDiff : 0);
 
-            var high = klines[i].High;
-            var low = klines[i].Low;
-            var prevClose = klines[i - 1].Close;
+            decimal high = klines[i].High, low = klines[i].Low, prevClose = klines[i - 1].Close;
             tr.Add(Math.Max(high - low, Math.Max(Math.Abs(high - prevClose), Math.Abs(low - prevClose))));
         }
 
-        var avgPlusDM = plusDM.TakeLast(period).Average();
-        var avgMinusDM = minusDM.TakeLast(period).Average();
-        var avgTR = tr.TakeLast(period).Average();
+        decimal wilder = 1m / period;
+        decimal smPlus = plusDM.Take(period).Sum();
+        decimal smMinus = minusDM.Take(period).Sum();
+        decimal smTR = tr.Take(period).Sum();
+        if (smTR == 0) smTR = 0.0001m;
 
-        if (avgTR == 0) return 0;
+        decimal prevPlusDI = 100 * smPlus / smTR;
+        decimal prevMinusDI = 100 * smMinus / smTR;
+        decimal prevDX = Math.Abs(prevPlusDI - prevMinusDI) / (prevPlusDI + prevMinusDI > 0 ? prevPlusDI + prevMinusDI : 0.0001m) * 100;
+        decimal adx = prevDX;
 
-        var plusDI = 100 * avgPlusDM / avgTR;
-        var minusDI = 100 * avgMinusDM / avgTR;
+        for (int i = period; i < plusDM.Count; i++)
+        {
+            smPlus = smPlus - (smPlus * wilder) + plusDM[i];
+            smMinus = smMinus - (smMinus * wilder) + minusDM[i];
+            smTR = smTR - (smTR * wilder) + tr[i];
+            if (smTR <= 0) smTR = 0.0001m;
+            decimal plusDI = 100 * smPlus / smTR;
+            decimal minusDI = 100 * smMinus / smTR;
+            decimal dx = (plusDI + minusDI > 0) ? Math.Abs(plusDI - minusDI) / (plusDI + minusDI) * 100 : 0;
+            adx = adx * (1 - wilder) + dx * wilder;
+        }
 
-        var dx = Math.Abs(plusDI - minusDI) / (plusDI + minusDI) * 100;
-        var adx = dx; // Simplified (should be smoothed)
-
-        return Math.Round(adx, 2);
+        return Math.Round(Math.Min(100, Math.Max(0, adx)), 2);
     }
 
     /// <summary>
