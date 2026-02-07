@@ -1,47 +1,148 @@
 namespace MaskAL.Domain.TradingBot.Models;
 
 /// <summary>
-/// Açık pozisyon; SL/TP ve trailing stop ile risk yönetimi (rapor B.4).
+/// Institutional-grade trade position model: open positions with SL/TP, trailing stop, and laddered execution (rapor B.4).
 /// </summary>
 /// <remarks>
-/// FAZ 5: InitialStopLoss açılışta ve kademe dolumunda atanır; trailing stop sadece kâr eşiğinden sonra StopLoss'u yukarı çeker ve asla InitialStopLoss'un altına indirmez.
+/// FAZ 5: InitialStopLoss set at open or ladder fill; trailing only raises StopLoss above InitialStopLoss.
+/// Phases 5, 6: PositionService, OrderExecutor, Portfolio, TradeHistoryService depend on this model.
 /// </remarks>
 public class Position
 {
+    #region Identity & core (do not remove or rename)
+
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
     public string Symbol { get; set; } = string.Empty;
-    public decimal Quantity { get; set; }        // Miktar (coin)
-    public decimal EntryPrice { get; set; }      // Giriş fiyatı
-    public decimal CurrentPrice { get; set; }    // Anlık fiyat
-    public decimal UnrealizedPnL { get; set; }   // Gerçekleşmemiş kâr/zarar
+    public decimal Quantity { get; set; }
+    public decimal EntryPrice { get; set; }
+    public decimal CurrentPrice { get; set; }
+    public decimal UnrealizedPnL { get; set; }
     public decimal UnrealizedPnLPercent { get; set; }
-    public decimal InvestedAmount { get; set; }  // Yatırılan tutar (USDT)
-    public decimal CurrentValue { get; set; }    // Anlık değer (USDT)
+    public decimal InvestedAmount { get; set; }
+    public decimal CurrentValue { get; set; }
     public DateTime OpenedAt { get; set; } = DateTime.UtcNow;
     public PositionStatus Status { get; set; } = PositionStatus.OPEN;
 
-    // ULTRA BOT EKLEMELERİ
-    public string Rationale { get; set; } = string.Empty; // Robotun bu işlemi açma gerekçesi (SMC/Formasyon)
-    public decimal StopLoss { get; set; }                 // Dinamik Zarar Durdur (trailing ile yukarı çekilebilir)
-    /// <summary>Orijinal SL; açılışta veya kademe dolumunda atanır. Trailing stop asla bu değerin altına inmez (rapor B.4, Faz 5).</summary>
-    public decimal InitialStopLoss { get; set; }
-    public decimal TakeProfit { get; set; }               // Dinamik Kâr Al
-    public bool TrailingStopEnabled { get; set; }         // İz süren stop aktif mi?
-    public decimal LastPeakPrice { get; set; }            // Trailing stop takibi için görülen en yüksek fiyat
-    public double R2 { get; set; }                        // İşlemin güven skoru (Scanner'dan gelir)
-    /// <summary>MANUAL = kullanıcı butonu, BOT_DISCOVERED = Scanner A/AA/AAA otomatik alım, LADDER_FILL = kademe 2/3 dolumu ile açıldı.</summary>
-    public string TriggerSource { get; set; } = "MANUAL";
+    #endregion
 
-    /// <summary>FAZ 6 (rapor B.3, 6.2): Açılışta veya kademe dolumunda SL/TP hesaplamak için kullanılan ATR. 0 ise fallback (EntryPrice * %2) kullanılır.</summary>
+    #region Rationale & SL/TP (do not remove or rename)
+
+    /// <summary>Robotun bu işlemi açma gerekçesi (SMC/Formasyon).</summary>
+    public string Rationale { get; set; } = string.Empty;
+    /// <summary>Dinamik zarar durdur; trailing ile yukarı çekilebilir.</summary>
+    public decimal StopLoss { get; set; }
+    /// <summary>Orijinal SL; trailing asla bu değerin altına inmez (Faz 5, rapor B.4).</summary>
+    public decimal InitialStopLoss { get; set; }
+    /// <summary>Dinamik kâr al hedefi.</summary>
+    public decimal TakeProfit { get; set; }
+    /// <summary>İz süren stop aktif mi?</summary>
+    public bool TrailingStopEnabled { get; set; }
+    /// <summary>Trailing takibi için görülen en yüksek fiyat.</summary>
+    public decimal LastPeakPrice { get; set; }
+    /// <summary>İşlem güven skoru (Scanner R²).</summary>
+    public double R2 { get; set; }
+    /// <summary>MANUAL, BOT_DISCOVERED, LADDER_FILL.</summary>
+    public string TriggerSource { get; set; } = "MANUAL";
+    /// <summary>FAZ 6: Açılışta/kademe dolumunda kullanılan ATR; 0 ise fallback.</summary>
     public decimal ATRAtOpen { get; set; }
 
-    /// <summary>
-    /// Pozisyon süresini hesapla
-    /// </summary>
+    #endregion
+
+    #region Institutional trade state (additive)
+
+    /// <summary>Entry strategy: Market, OTE_Ladder, Manual.</summary>
+    public string EntryStrategy { get; set; } = "Manual";
+    /// <summary>Lifecycle: Pending, Open, Partial, Closed, Stopped.</summary>
+    public string LifecycleState { get; set; } = "Open";
+    /// <summary>Stage 1 (market) filled.</summary>
+    public bool Stage1Filled { get; set; } = true;
+    /// <summary>Stage 2 (limit) filled.</summary>
+    public bool Stage2Filled { get; set; }
+    /// <summary>Stage 3 (limit) filled.</summary>
+    public bool Stage3Filled { get; set; }
+
+    #endregion
+
+    #region Risk intelligence (additive)
+
+    /// <summary>Risk (USDT) allocated to this trade.</summary>
+    public decimal RiskPerTradeUsdt { get; set; }
+    /// <summary>Max loss (USDT) allowed for this position.</summary>
+    public decimal MaxLossAllowedUsdt { get; set; }
+    /// <summary>Current drawdown from peak (%).</summary>
+    public decimal CurrentDrawdownPercent { get; set; }
+    /// <summary>Realized PnL (e.g. from partial closes).</summary>
+    public decimal RealizedPnL { get; set; }
+    /// <summary>Estimated fees (optional).</summary>
+    public decimal FeesEstimate { get; set; }
+
+    #endregion
+
+    #region SL/TP + trailing tracking (additive)
+
+    /// <summary>Trailing activation threshold (%).</summary>
+    public decimal TrailingActivationPercent { get; set; }
+    /// <summary>Trailing step (%).</summary>
+    public decimal TrailingStepPercent { get; set; }
+    /// <summary>Last time trailing stop was updated.</summary>
+    public DateTime? LastTrailingUpdateAt { get; set; }
+
+    #endregion
+
+    #region Laddered execution (additive)
+
+    /// <summary>Planned entry price stage 1.</summary>
+    public decimal PlannedEntryPrice1 { get; set; }
+    /// <summary>Planned entry price stage 2.</summary>
+    public decimal PlannedEntryPrice2 { get; set; }
+    /// <summary>Planned entry price stage 3.</summary>
+    public decimal PlannedEntryPrice3 { get; set; }
+    /// <summary>Filled quantity at stage 1.</summary>
+    public decimal FilledStage1Quantity { get; set; }
+    /// <summary>Filled quantity at stage 2.</summary>
+    public decimal FilledStage2Quantity { get; set; }
+    /// <summary>Filled quantity at stage 3.</summary>
+    public decimal FilledStage3Quantity { get; set; }
+    /// <summary>Optional partial close history (e.g. JSON).</summary>
+    public string? PartialCloseHistory { get; set; }
+
+    #endregion
+
+    #region Computed (read-only)
+
+    /// <summary>Pozisyon süresi.</summary>
     public TimeSpan Duration => DateTime.UtcNow - OpenedAt;
+
+    /// <summary>Pozisyon açık mı?</summary>
+    public bool IsOpen => Status == PositionStatus.OPEN;
+
+    /// <summary>Pozisyon kapalı mı?</summary>
+    public bool IsClosed => Status == PositionStatus.CLOSED;
+
+    /// <summary>Kâr/zarar yüzdesi (InvestedAmount bazlı).</summary>
+    public decimal ProfitPercent => InvestedAmount > 0
+        ? (CurrentValue - InvestedAmount) / InvestedAmount * 100
+        : 0;
+
+    /// <summary>Risk/ödül oranı (TP-Entry)/(Entry-SL); geçerli değilse 0.</summary>
+    public decimal RiskRewardRatio
+    {
+        get
+        {
+            if (EntryPrice <= 0 || StopLoss >= EntryPrice) return 0;
+            decimal risk = EntryPrice - StopLoss;
+            if (risk <= 0) return 0;
+            if (TakeProfit <= EntryPrice) return 0;
+            decimal reward = TakeProfit - EntryPrice;
+            return reward / risk;
+        }
+    }
+
+    #endregion
 }
 
+/// <summary>Pozisyon durumu; mevcut kullanım korunur.</summary>
 public enum PositionStatus
 {
     OPEN,

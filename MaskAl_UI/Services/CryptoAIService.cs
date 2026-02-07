@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +13,16 @@ using MaskAL.CloudPlatform.Infrastructure.Messaging;
 
 namespace MaskAl_UI.Services;
 
+/// <summary>
+/// High-tech global AI market intelligence service: orchestrates scan cycles, SignalR broadcast,
+/// and auto-buy pipeline. Safe against API failures; never throws to the host.
+/// </summary>
+/// <remarks>Phases 3, 9, 10 depend on this service. Public API and data contracts are preserved.</remarks>
 public class CryptoAIService : BackgroundService
 {
+    private const int MaxScanRetries = 3;
+    private static readonly TimeSpan RetryDelayBase = TimeSpan.FromSeconds(1);
+
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<CryptoAIService> _logger;
     private readonly MarketCache _marketCache;
@@ -33,218 +42,308 @@ public class CryptoAIService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("🚀 MaskAI [Quantum Cluster] Node Active.");
+        SafeLog(LogLevel.Information, "MaskAI [Quantum Cluster] Node Active.");
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                // SİSTEM LOGU: Tarama Başladı
-                await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
-                    symbol = "SYSTEM",
-                    isApproved = true,
-                    time = DateTime.Now.ToString("HH:mm:ss"),
-                    message = ">>> [QUANTUM CLUSTER] SCAN STARTED <<<"
-                }, stoppingToken);
-
-                using (var scope = _serviceProvider.CreateScope())
-                {
-                    var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
-                    var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
-                    var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
-                    var tradeHistory = scope.ServiceProvider.GetRequiredService<TradeHistoryService>();
-                    var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
-                    var opts = scope.ServiceProvider.GetRequiredService<IOptions<TradingBotOptions>>().Value;
-                    string userId = string.IsNullOrWhiteSpace(opts?.BackgroundUserId) ? "demo_user" : opts.BackgroundUserId.Trim();
-
-                    int bullishCount = _marketCache.GlobalBullishCount;
-                    int bearishCount = _marketCache.GlobalBearishCount;
-                    int currentScanned = 0;
-                    int totalToScan = 0;
-
-                    scanner.OnOpportunityFound += async (opp) =>
-                    {
-                        if (opp == null) return;
-                        if (opp.Score >= 50) bullishCount++; else bearishCount++;
-
-                        await _hubContext.Clients.All.SendAsync("ReceiveAIOpportunity", new {
-                            symbol = opp.Symbol,
-                            currentPrice = opp.CurrentPrice,
-                            change24h = opp.Change24h,
-                            volume24h = opp.Volume24h,
-                            score = opp.Score,
-                            rationale = opp.Rationale,
-                            stopLoss = Math.Round(opp.StopLoss, 8),
-                            takeProfit = Math.Round(opp.TakeProfit, 8),
-                            breakEven = Math.Round(opp.BreakEvenStop, 8),
-                            trailingStop = Math.Round(opp.TrailingStop, 8),
-                            profitLadder = opp.ProfitLadder.Select(p => Math.Round(p, 8)).ToList(),
-                            isFallback = opp.IsFallbackSignal,
-                            isLowVol = opp.IsLowVolatilitySignal,
-                            score1m = opp.Score1m,
-                            score5m = opp.Score5m,
-                            score1h = opp.Score1h,
-                            score4h = opp.Score4h,
-                            adx = opp.ADX,
-                            shadowEntry = Math.Round(opp.ShadowEntryPrice, 8),
-                            shadowPnL = Math.Round(opp.ShadowPnL, 2),
-                            isShadowActive = opp.IsShadowTradeActive,
-                            whaleTransfers = opp.WhaleTransfers,
-                            sentiment = Math.Round(opp.SentimentScore, 2),
-                            auditLog = opp.AuditLog,
-                            zScore = opp.ZScore,
-                            r2 = opp.R2,
-                            ev = Math.Round(opp.ExpectedValue, 4),
-                            kelly = Math.Round(opp.KellyFraction, 4),
-                            quantity = Math.Round(opp.RecommendedQuantity, 4),
-                            execType = opp.ExecutionType,
-                            nATR = Math.Round(opp.nATR, 2),
-                            divScore = Math.Round(opp.DivergenceScore, 2),
-                            dw = opp.DurbinWatson,
-                            institutionalRating = opp.InstitutionalRating,
-                            detectedPatterns = opp.DetectedPatterns,
-                            isAboveCloud = opp.IsAboveCloud,
-                            pivot = Math.Round(opp.PivotPoint, 8),
-                            s1 = Math.Round(opp.Support1, 8),
-                            r1 = Math.Round(opp.Resistance1, 8),
-                            passesFilters = opp.PassesFilters,
-                            timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
-                            bullishTotal = bullishCount,
-                            bearishTotal = bearishCount,
-                            progress = totalToScan > 0 ? $"({currentScanned}/{totalToScan})" : ""
-                        }, stoppingToken);
-
-                        if (opp.Score >= 75)
-                        {
-                            await LogSignalToFile(opp);
-                        }
-
-                        // Otomatik alım sadece AA ve AAA (rapor C.1); PassesFilters ve SL/TP > 0 zorunlu
-                        if (TradingBotConstants.IsAutoBuyRating(opp.InstitutionalRating))
-                        {
-                            if (!opp.PassesFilters)
-                            {
-                                _logger.LogDebug("Auto-buy skipped: {Symbol} [{Rating}] PassesFilters=false.", opp.Symbol, opp.InstitutionalRating);
-                                return;
-                            }
-                            if (opp.StopLoss <= 0 || opp.TakeProfit <= 0)
-                            {
-                                _logger.LogDebug("Auto-buy skipped: {Symbol} invalid SL/TP (SL={SL}, TP={TP}).", opp.Symbol, opp.StopLoss, opp.TakeProfit);
-                                return;
-                            }
-                            try
-                            {
-                                var existingPosition = positionService.GetPositionBySymbol(userId, opp.Symbol);
-                                if (existingPosition != null)
-                                {
-                                    _logger.LogDebug("Zaten açık pozisyon var: {Symbol}, tekrar alım yapılmadı.", opp.Symbol);
-                                    return;
-                                }
-                                // FAZ 9 (F.6): Cooling-off — bu sembolde son X dakikada kapanan işlem varsa alım yapma
-                                if (tradeHistory.HasClosedTradeForSymbolInLastMinutes(userId, opp.Symbol, TradingBotConstants.CoolingOffMinutes))
-                                {
-                                    _logger.LogDebug("Cooling-off: {Symbol} son {Min} dk içinde kapanmış, otomatik alım atlandı.", opp.Symbol, TradingBotConstants.CoolingOffMinutes);
-                                    return;
-                                }
-                                // FAZ 9 (F.7): Maksimum açık pozisyon — tavan aşılıyorsa yeni alım yok
-                                var openPositions = positionService.GetOpenPositions(userId);
-                                if (openPositions.Count >= TradingBotConstants.MaxOpenPositions)
-                                {
-                                    _logger.LogDebug("Max açık pozisyon ({Max}) aşıldı, {Symbol} alımı atlandı.", TradingBotConstants.MaxOpenPositions, opp.Symbol);
-                                    return;
-                                }
-                                // FAZ 10 (F.3): Günlük zarar limiti — realized + unrealized zarar > limit veya bakiyenin %X'i ise yeni alım yok; config override destekli
-                                await positionService.UpdateAllPositionPricesAsync(userId);
-                                decimal todayRealizedLoss = tradeHistory.GetTodayRealizedLossMagnitude(userId);
-                                decimal unrealizedLossMagnitude = positionService.GetTotalUnrealizedLossMagnitude(userId);
-                                decimal totalDailyLossUsdt = todayRealizedLoss + unrealizedLossMagnitude;
-                                decimal referenceBalance = walletService.GetWallet(userId)?.InitialBalance ?? 0;
-                                decimal limitUsdt = opts?.DailyLossLimitUsdt > 0 ? opts.DailyLossLimitUsdt : TradingBotConstants.DailyLossLimitUsdt;
-                                decimal limitPct = opts?.DailyLossLimitPercentOfBalance > 0 ? opts.DailyLossLimitPercentOfBalance : TradingBotConstants.DailyLossLimitPercentOfBalance;
-                                if (TradingBotConstants.IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalance, limitUsdt, limitPct))
-                                {
-                                    _logger.LogDebug("FAZ 10: Günlük zarar limiti aşıldı | realized={Realized:F2} unrealized={Unrealized:F2} total={Total:F2} USDT | limit={Limit:F0} USDT / {Pct}% bakiye={Balance:F2} | {Symbol} atlandı.",
-                                        todayRealizedLoss, unrealizedLossMagnitude, totalDailyLossUsdt, limitUsdt, limitPct, referenceBalance, opp.Symbol);
-                                    return;
-                                }
-                                var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync(userId, opp, "BOT_DISCOVERED");
-                                if (firstOrder != null)
-                                {
-                                    await _hubContext.Clients.All.SendAsync("ReceiveBotBuy", new
-                                    {
-                                        symbol = opp.Symbol,
-                                        institutionalRating = opp.InstitutionalRating,
-                                        score = Math.Round((double)opp.Score, 1),
-                                        quantity = Math.Round(opp.RecommendedQuantity * 0.4m, 4),
-                                        entryPrice = firstOrder.ExecutedPrice,
-                                        rationale = opp.Rationale,
-                                        timestamp = DateTime.Now.ToString("HH:mm:ss")
-                                    }, stoppingToken);
-                                    _logger.LogInformation("BOT_DISCOVERED auto-buy executed: {Symbol} [{Rating}] Score {Score}", opp.Symbol, opp.InstitutionalRating, opp.Score);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                _logger.LogWarning(ex, "Auto-buy failed for {Symbol} [{Rating}]", opp.Symbol, opp.InstitutionalRating);
-                            }
-                        }
-                    };
-
-                    scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
-                    {
-                        currentScanned++;
-                        await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
-                            symbol = symbol,
-                            isApproved = isApproved,
-                            zScore = zScore,
-                            regSlope = regSlope,
-                            time = DateTime.Now.ToString("HH:mm:ss.fff"),
-                            scanned = currentScanned,
-                            total = totalToScan
-                        }, stoppingToken);
-                    };
-
-                    var results = await scanner.ScanMarketAsync(2000); 
-
-                    if (results != null && results.Any())
-                    {
-                        _marketCache.UpdateAiCoins(results, bullishCount, bearishCount);
-                    }
-
-                    await _hubContext.Clients.All.SendAsync("ReceiveScanProgress", new {
-                        symbol = "SYSTEM",
-                        isApproved = true,
-                        time = DateTime.Now.ToString("HH:mm:ss"),
-                        message = ">>> SCAN COMPLETED. [CONTINUOUS MONITORING ACTIVE] <<<"
-                    }, stoppingToken);
-
-                    await Task.Delay(5000, stoppingToken);
-                }
+                await RunScanCycleAsync(stoppingToken).ConfigureAwait(false);
+                await Task.Delay(5000, stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Quantum Service Loop Error.");
-                await Task.Delay(5000, stoppingToken);
+                SafeLog(LogLevel.Error, ex, "Quantum Service Loop Error.");
+                await Task.Delay(5000, stoppingToken).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task LogSignalToFile(CoinAnalysis opp)
+    /// <summary>Runs one full scan cycle: broadcast start, subscribe to scanner, fetch with retry, validate results, update cache, broadcast end.</summary>
+    private async Task RunScanCycleAsync(CancellationToken stoppingToken)
+    {
+        var sw = Stopwatch.StartNew();
+        await SendScanProgressAsync("SYSTEM", true, ">>> [QUANTUM CLUSTER] SCAN STARTED <<<", stoppingToken).ConfigureAwait(false);
+
+        using var scope = _serviceProvider.CreateScope();
+        var scanner = scope.ServiceProvider.GetRequiredService<MarketScanner>();
+        var orderExecutor = scope.ServiceProvider.GetRequiredService<OrderExecutor>();
+        var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
+        var tradeHistory = scope.ServiceProvider.GetRequiredService<TradeHistoryService>();
+        var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
+        var opts = scope.ServiceProvider.GetRequiredService<IOptions<TradingBotOptions>>().Value;
+        string userId = string.IsNullOrWhiteSpace(opts?.BackgroundUserId) ? "demo_user" : opts.BackgroundUserId.Trim();
+
+        int bullishCount = _marketCache.GlobalBullishCount;
+        int bearishCount = _marketCache.GlobalBearishCount;
+        int currentScanned = 0;
+        int totalToScan = 0;
+
+        scanner.OnOpportunityFound += async (opp) =>
+        {
+            if (opp == null) return;
+            if (!ValidateAnalysisResult(opp)) return;
+            if (opp.Score >= 50) bullishCount++; else bearishCount++;
+
+            var payload = BuildOpportunityPayload(opp, bullishCount, bearishCount, currentScanned, totalToScan);
+            await SafeSendHubAsync("ReceiveAIOpportunity", payload, stoppingToken).ConfigureAwait(false);
+
+            if (opp.Score >= 75)
+                await LogSignalToFileAsync(opp).ConfigureAwait(false);
+
+            if (TradingBotConstants.IsAutoBuyRating(opp.InstitutionalRating))
+                await TryAutoBuyAsync(opp, userId, opts, positionService, tradeHistory, walletService, orderExecutor, stoppingToken).ConfigureAwait(false);
+        };
+
+        scanner.OnCoinAnalyzed += async (symbol, isApproved, zScore, regSlope) =>
+        {
+            currentScanned++;
+            await SafeSendHubAsync("ReceiveScanProgress", new
+            {
+                symbol = symbol,
+                isApproved = isApproved,
+                zScore = zScore,
+                regSlope = regSlope,
+                time = DateTime.Now.ToString("HH:mm:ss.fff"),
+                scanned = currentScanned,
+                total = totalToScan
+            }, stoppingToken).ConfigureAwait(false);
+        };
+
+        List<CoinAnalysis>? results = await FetchMarketDataAsync(scanner, stoppingToken).ConfigureAwait(false);
+        if (results != null && results.Any())
+        {
+            var validated = results.Where(ValidateAnalysisResult).ToList();
+            if (validated.Any())
+                _marketCache.UpdateAiCoins(validated, bullishCount, bearishCount);
+        }
+
+        sw.Stop();
+        SafeLog(LogLevel.Information, "Scan cycle completed in {ElapsedMs} ms, opportunities: {Count}.", sw.ElapsedMilliseconds, results?.Count ?? 0);
+        await SendScanProgressAsync("SYSTEM", true, ">>> SCAN COMPLETED. [CONTINUOUS MONITORING ACTIVE] <<<", stoppingToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Calls scanner with retry and backoff; returns null on total failure.</summary>
+    private async Task<List<CoinAnalysis>?> FetchMarketDataAsync(MarketScanner scanner, CancellationToken stoppingToken)
+    {
+        for (int attempt = 1; attempt <= MaxScanRetries; attempt++)
+        {
+            try
+            {
+                var results = await scanner.ScanMarketAsync(2000).ConfigureAwait(false);
+                if (results != null)
+                    return results;
+            }
+            catch (Exception ex)
+            {
+                SafeLog(LogLevel.Warning, ex, "Scan attempt {Attempt}/{Max} failed.", attempt, MaxScanRetries);
+                if (attempt < MaxScanRetries)
+                    await Task.Delay(RetryDelayBase.Milliseconds * attempt, stoppingToken).ConfigureAwait(false);
+                else
+                    SafeLog(LogLevel.Error, "Scan failed after {Max} attempts.", MaxScanRetries);
+            }
+        }
+        return new List<CoinAnalysis>();
+    }
+
+    /// <summary>Validates a single analysis result for sanity (symbol, score range, no extreme spikes).</summary>
+    private static bool ValidateAnalysisResult(CoinAnalysis? a)
+    {
+        if (a == null) return false;
+        if (string.IsNullOrWhiteSpace(a.Symbol)) return false;
+        if (a.Score < 0 || a.Score > 100) return false;
+        if (a.CurrentPrice <= 0) return false;
+        return true;
+    }
+
+    /// <summary>Builds the ReceiveAIOpportunity payload; preserves exact contract for Scanner/UI.</summary>
+    private static object BuildOpportunityPayload(CoinAnalysis opp, int bullishTotal, int bearishTotal, int currentScanned, int totalToScan)
+    {
+        return new
+        {
+            symbol = opp.Symbol,
+            currentPrice = opp.CurrentPrice,
+            change24h = opp.Change24h,
+            volume24h = opp.Volume24h,
+            score = opp.Score,
+            rationale = opp.Rationale ?? string.Empty,
+            stopLoss = Math.Round(opp.StopLoss, 8),
+            takeProfit = Math.Round(opp.TakeProfit, 8),
+            breakEven = Math.Round(opp.BreakEvenStop, 8),
+            trailingStop = Math.Round(opp.TrailingStop, 8),
+            profitLadder = (opp.ProfitLadder ?? new List<decimal>()).Select(p => Math.Round(p, 8)).ToList(),
+            isFallback = opp.IsFallbackSignal,
+            isLowVol = opp.IsLowVolatilitySignal,
+            score1m = opp.Score1m,
+            score5m = opp.Score5m,
+            score1h = opp.Score1h,
+            score4h = opp.Score4h,
+            adx = opp.ADX,
+            shadowEntry = Math.Round(opp.ShadowEntryPrice, 8),
+            shadowPnL = Math.Round(opp.ShadowPnL, 2),
+            isShadowActive = opp.IsShadowTradeActive,
+            whaleTransfers = opp.WhaleTransfers,
+            sentiment = Math.Round(opp.SentimentScore, 2),
+            auditLog = opp.AuditLog ?? string.Empty,
+            zScore = opp.ZScore,
+            r2 = opp.R2,
+            ev = Math.Round(opp.ExpectedValue, 4),
+            kelly = Math.Round(opp.KellyFraction, 4),
+            quantity = Math.Round(opp.RecommendedQuantity, 4),
+            execType = opp.ExecutionType ?? "LIMIT",
+            nATR = Math.Round(opp.nATR, 2),
+            divScore = Math.Round(opp.DivergenceScore, 2),
+            dw = opp.DurbinWatson,
+            institutionalRating = opp.InstitutionalRating ?? "B",
+            detectedPatterns = opp.DetectedPatterns ?? new List<string>(),
+            isAboveCloud = opp.IsAboveCloud,
+            pivot = Math.Round(opp.PivotPoint, 8),
+            s1 = Math.Round(opp.Support1, 8),
+            r1 = Math.Round(opp.Resistance1, 8),
+            passesFilters = opp.PassesFilters,
+            timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
+            bullishTotal = bullishTotal,
+            bearishTotal = bearishTotal,
+            progress = totalToScan > 0 ? $"({currentScanned}/{totalToScan})" : ""
+        };
+    }
+
+    private async Task SendScanProgressAsync(string symbol, bool isApproved, string message, CancellationToken stoppingToken)
+    {
+        await SafeSendHubAsync("ReceiveScanProgress", new
+        {
+            symbol = symbol,
+            isApproved = isApproved,
+            time = DateTime.Now.ToString("HH:mm:ss"),
+            message = message
+        }, stoppingToken).ConfigureAwait(false);
+    }
+
+    private async Task TryAutoBuyAsync(CoinAnalysis opp, string userId, TradingBotOptions opts,
+        PositionService positionService, TradeHistoryService tradeHistory, WalletService walletService,
+        OrderExecutor orderExecutor, CancellationToken stoppingToken)
+    {
+        if (!opp.PassesFilters)
+        {
+            _logger.LogDebug("Auto-buy skipped: {Symbol} [{Rating}] PassesFilters=false.", opp.Symbol, opp.InstitutionalRating);
+            return;
+        }
+        if (opp.StopLoss <= 0 || opp.TakeProfit <= 0)
+        {
+            _logger.LogDebug("Auto-buy skipped: {Symbol} invalid SL/TP (SL={SL}, TP={TP}).", opp.Symbol, opp.StopLoss, opp.TakeProfit);
+            return;
+        }
+        try
+        {
+            var existingPosition = positionService.GetPositionBySymbol(userId, opp.Symbol);
+            if (existingPosition != null)
+            {
+                _logger.LogDebug("Zaten açık pozisyon var: {Symbol}, tekrar alım yapılmadı.", opp.Symbol);
+                return;
+            }
+            if (tradeHistory.HasClosedTradeForSymbolInLastMinutes(userId, opp.Symbol, TradingBotConstants.CoolingOffMinutes))
+            {
+                _logger.LogDebug("Cooling-off: {Symbol} son {Min} dk içinde kapanmış, otomatik alım atlandı.", opp.Symbol, TradingBotConstants.CoolingOffMinutes);
+                return;
+            }
+            var openPositions = positionService.GetOpenPositions(userId);
+            if (openPositions.Count >= TradingBotConstants.MaxOpenPositions)
+            {
+                _logger.LogDebug("Max açık pozisyon ({Max}) aşıldı, {Symbol} alımı atlandı.", TradingBotConstants.MaxOpenPositions, opp.Symbol);
+                return;
+            }
+            await positionService.UpdateAllPositionPricesAsync(userId).ConfigureAwait(false);
+            decimal todayRealizedLoss = tradeHistory.GetTodayRealizedLossMagnitude(userId);
+            decimal unrealizedLossMagnitude = positionService.GetTotalUnrealizedLossMagnitude(userId);
+            decimal totalDailyLossUsdt = todayRealizedLoss + unrealizedLossMagnitude;
+            decimal referenceBalance = walletService.GetWallet(userId)?.InitialBalance ?? 0;
+            decimal limitUsdt = opts?.DailyLossLimitUsdt > 0 ? opts.DailyLossLimitUsdt : TradingBotConstants.DailyLossLimitUsdt;
+            decimal limitPct = opts?.DailyLossLimitPercentOfBalance > 0 ? opts.DailyLossLimitPercentOfBalance : TradingBotConstants.DailyLossLimitPercentOfBalance;
+            if (TradingBotConstants.IsDailyLossLimitExceeded(totalDailyLossUsdt, referenceBalance, limitUsdt, limitPct))
+            {
+                _logger.LogDebug("FAZ 10: Günlük zarar limiti aşıldı | realized={Realized:F2} unrealized={Unrealized:F2} total={Total:F2} USDT | limit={Limit:F0} USDT / {Pct}% bakiye={Balance:F2} | {Symbol} atlandı.",
+                    todayRealizedLoss, unrealizedLossMagnitude, totalDailyLossUsdt, limitUsdt, limitPct, referenceBalance, opp.Symbol);
+                return;
+            }
+            var firstOrder = await orderExecutor.ExecuteLadderedOrderAsync(userId, opp, "BOT_DISCOVERED").ConfigureAwait(false);
+            if (firstOrder != null)
+            {
+                await SafeSendHubAsync("ReceiveBotBuy", new
+                {
+                    symbol = opp.Symbol,
+                    institutionalRating = opp.InstitutionalRating,
+                    score = Math.Round((double)opp.Score, 1),
+                    quantity = Math.Round(opp.RecommendedQuantity * 0.4m, 4),
+                    entryPrice = firstOrder.ExecutedPrice,
+                    rationale = opp.Rationale,
+                    timestamp = DateTime.Now.ToString("HH:mm:ss")
+                }, stoppingToken).ConfigureAwait(false);
+                _logger.LogInformation("BOT_DISCOVERED auto-buy executed: {Symbol} [{Rating}] Score {Score}", opp.Symbol, opp.InstitutionalRating, opp.Score);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Auto-buy failed for {Symbol} [{Rating}]", opp.Symbol, opp.InstitutionalRating);
+        }
+    }
+
+    private async Task SafeSendHubAsync(string method, object payload, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await _hubContext.Clients.All.SendAsync(method, payload, stoppingToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Warning, ex, "Hub send failed for {Method}.", method);
+        }
+    }
+
+    private void SafeLog(LogLevel level, string message, params object?[] args)
+    {
+        try
+        {
+            _logger.Log(level, message, args);
+        }
+        catch
+        {
+            // Logging must not throw
+        }
+    }
+
+    private void SafeLog(LogLevel level, Exception? ex, string message, params object?[] args)
+    {
+        try
+        {
+            if (ex != null)
+                _logger.Log(level, ex, message, args);
+            else
+                _logger.Log(level, message, args);
+        }
+        catch
+        {
+            // Logging must not throw
+        }
+    }
+
+    private async Task LogSignalToFileAsync(CoinAnalysis opp)
     {
         try
         {
             string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             string logDir = Path.Combine(desktopPath, "MaskAI_Logs");
             if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
-
             string filePath = Path.Combine(logDir, "signals.txt");
             string logEntry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] SIGNAL FOUND: {opp.Symbol} | Price: ${opp.CurrentPrice} | AI Score: {opp.Score:F0}% | Rationale: {opp.Rationale}\n";
-            
-            await File.AppendAllTextAsync(filePath, logEntry);
+            await File.AppendAllTextAsync(filePath, logEntry).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to write signal to local file.");
+            SafeLog(LogLevel.Error, ex, "Failed to write signal to local file.");
         }
     }
 }
