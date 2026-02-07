@@ -64,12 +64,21 @@ public class TradeHistoryService
         var winners = trades.Where(t => t.IsWinner).ToList();
         var losers = trades.Where(t => !t.IsWinner).ToList();
 
+        // WinRate her zaman 0-100 aralığında; frontend ek * 100 yapmamalı (TRADINGBOT rapor B.5, C.10).
+        decimal winRatePct = 0;
+        if (trades.Count > 0)
+        {
+            winRatePct = (decimal)winners.Count / trades.Count * 100;
+            if (winRatePct < 0) winRatePct = 0;
+            if (winRatePct > 100) winRatePct = 100;
+        }
+
         return new TradeStats
         {
             TotalTrades = trades.Count,
             WinningTrades = winners.Count,
             LosingTrades = losers.Count,
-            WinRate = trades.Count > 0 ? (decimal)winners.Count / trades.Count * 100 : 0,
+            WinRate = winRatePct,
             TotalPnL = trades.Sum(t => t.RealizedPnL),
             TotalProfit = winners.Sum(t => t.RealizedPnL),
             TotalLoss = losers.Sum(t => t.RealizedPnL),

@@ -149,16 +149,16 @@
                 <div class="mt-2 small"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="quantum-card">
+        <div class="col-md-3" role="region" aria-label="Toplam kar zarar açık pozisyonlar">
+            <div class="quantum-card" title="Açık pozisyonların gerçekleşmemiş kar/zarar toplamı. Henüz satılmadı.">
                 <div class="card-label">Toplam Kar/Zarar</div>
                 <div class="card-value" id="valPnL">$0.00</div>
                 <div id="valPnLPercent" class="small fw-bold">0.00%</div>
-                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (tablo ile uyumlu)</div>
+                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (henüz satılmadı).</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="quantum-card">
+        <div class="col-md-3" role="region" aria-label="Win rate ve toplam işlem sayısı">
+            <div class="quantum-card" title="Kapanan işlemlerde kârla kapanan oranı (yüzde). Backend 0-100 aralığında gönderir.">
                 <div class="card-label">Algoritmik Başarı (Win Rate)</div>
                 <div class="card-value glow-text-green" id="valWinRate">0%</div>
                 <div class="mt-2 small"><span id="lblTotalTrades">0</span> Toplam İşlem</div>
@@ -188,14 +188,18 @@
                         <div class="text-muted">Toplam zarar</div>
                         <div class="fw-bold text-danger" id="summaryTotalLoss">$0.00</div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-6 col-md-2" title="Sadece kapanan işlemlerdeki gerçekleşen kar/zarar toplamı.">
                         <div class="text-muted">Net getiri</div>
                         <div class="fw-bold" id="summaryNetPnL">$0.00</div>
+                        <div class="text-muted" style="font-size: 0.7rem;">Sadece kapanan işlemler (gerçekleşen kâr/zarar).</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Kapanan işlem</div>
                         <div class="fw-bold" id="summaryTotalTrades">0</div>
                     </div>
+                </div>
+                <div class="alert alert-info mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(13, 110, 253, 0.08); border: 1px solid rgba(13, 110, 253, 0.3); border-radius: 8px; color: #000000;">
+                    <i class="fas fa-info-circle me-1"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
                 </div>
             </div>
         </div>
@@ -533,23 +537,36 @@
 
         function loadPortfolio() {
             fetch('/TradingBot/GetPortfolio?userId=demo_user')
-                .then(r => r.json())
-                .then(data => {
-                    if(data.success) {
-                        console.log(">>> QUANTUM SYNC RECEIVED:", data); 
+                .then(function(r) {
+                    if (!r.ok) throw new Error('Ağ hatası: ' + r.status);
+                    return r.json();
+                })
+                .then(function(data) {
+                    if (data && data.success) {
                         portfolioData = data;
-                        renderWallet(data.wallet, data.positions);
+                        renderWallet(data.wallet || {}, data.positions || []);
                         renderStats(data.stats);
-                        renderSessionSummary(data.wallet, data.stats);
-                        updatePositionTabCounts(data.positions);
-                        renderPositions(data.positions);
-                        renderPendingOrders(data.orders);
-                        renderLivePositionsSummary(data.positions);
-                        renderLiveMarketTable(data.positions);
-                        renderRecentTrades(data.recentTrades);
-                        document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
+                        renderSessionSummary(data.wallet || {}, data.stats);
+                        updatePositionTabCounts(data.positions || []);
+                        renderPositions(data.positions || []);
+                        renderPendingOrders(data.orders || []);
+                        renderLivePositionsSummary(data.positions || []);
+                        renderLiveMarketTable(data.positions || []);
+                        renderRecentTrades(data.recentTrades || []);
+                        var lastSync = document.getElementById('lastSyncTime');
+                        if (lastSync) lastSync.innerText = new Date().toLocaleTimeString();
                         updateModalIfOpen();
+                    } else {
+                        var errMsg = (data && data.error) ? data.error : 'Portfolio yüklenemedi.';
+                        var lastSync = document.getElementById('lastSyncTime');
+                        if (lastSync) lastSync.innerText = 'Hata';
+                        console.warn('GetPortfolio:', errMsg);
                     }
+                })
+                .catch(function(err) {
+                    var lastSync = document.getElementById('lastSyncTime');
+                    if (lastSync) lastSync.innerText = 'Bağlantı hatası';
+                    console.error('GetPortfolio fetch error:', err);
                 });
         }
 
@@ -728,60 +745,88 @@
             if (elScanner) elScanner.textContent = scanner;
         }
 
+        function safeNumber(val, defaultVal) {
+            if (val === null || val === undefined) return defaultVal != null ? defaultVal : 0;
+            var n = Number(val);
+            return (typeof n === 'number' && !isNaN(n)) ? n : (defaultVal != null ? defaultVal : 0);
+        }
+
         function renderWallet(wallet, positions) {
-            document.getElementById('valTotal').innerText = formatCurrency(wallet.totalValue);
-            document.getElementById('valBalance').innerText = formatCurrency(wallet.currentBalance);
-            document.getElementById('valLocked').innerText = formatCurrency(wallet.lockedBalance);
-            // Toplam Kar/Zarar: Açık pozisyonlardaki gerçekleşmemiş K/Z toplamı (tablodaki verilerle uyumlu)
-            let pnl = wallet.totalPnL;
-            let pnlPercent = wallet.totalPnLPercent;
-            if (positions && positions.length > 0) {
-                const totalUnrealized = positions.reduce((s, p) => s + (p.unrealizedPnL || 0), 0);
-                const totalInvested = positions.reduce((s, p) => s + (p.investedAmount || 0), 0);
+            wallet = wallet || {};
+            positions = positions || [];
+            var elTotal = document.getElementById('valTotal');
+            var elBalance = document.getElementById('valBalance');
+            var elLocked = document.getElementById('valLocked');
+            if (elTotal) elTotal.innerText = formatCurrency(wallet.totalValue);
+            if (elBalance) elBalance.innerText = formatCurrency(wallet.currentBalance);
+            if (elLocked) elLocked.innerText = formatCurrency(wallet.lockedBalance);
+            var pnl = safeNumber(wallet.totalPnL, 0);
+            var pnlPercent = safeNumber(wallet.totalPnLPercent, 0);
+            if (positions.length > 0) {
+                var totalUnrealized = positions.reduce(function(s, p) { return s + safeNumber(p.unrealizedPnL, 0); }, 0);
+                var totalInvested = positions.reduce(function(s, p) { return s + safeNumber(p.investedAmount, 0); }, 0);
                 pnl = totalUnrealized;
                 pnlPercent = totalInvested > 0 ? (totalUnrealized / totalInvested) * 100 : 0;
             }
-            const pnlEl = document.getElementById('valPnL');
-            const pnlPercEl = document.getElementById('valPnLPercent');
-            pnlEl.innerText = formatCurrency(pnl);
-            pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
-            pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
-            pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
-            const subEl = document.getElementById('valPnLSub');
-            if (subEl) subEl.style.display = (positions && positions.length > 0) ? 'block' : 'none';
+            pnlPercent = (typeof pnlPercent === 'number' && !isNaN(pnlPercent)) ? pnlPercent : 0;
+            var pnlEl = document.getElementById('valPnL');
+            var pnlPercEl = document.getElementById('valPnLPercent');
+            if (pnlEl) {
+                pnlEl.innerText = formatCurrency(pnl);
+                pnlEl.className = 'card-value ' + (pnl >= 0 ? 'glow-text-green' : 'glow-text-red');
+            }
+            if (pnlPercEl) {
+                pnlPercEl.innerText = (pnl >= 0 ? '+' : '') + pnlPercent.toFixed(2) + '%';
+                pnlPercEl.className = 'small fw-bold ' + (pnl >= 0 ? 'text-success' : 'text-danger');
+            }
+            var subEl = document.getElementById('valPnLSub');
+            if (subEl) subEl.style.display = 'block';
         }
 
         function renderStats(stats) {
-            if(!stats) return;
-            document.getElementById('valWinRate').innerText = (stats.winRate * 100).toFixed(1) + '%';
-            document.getElementById('lblTotalTrades').innerText = stats.totalTrades;
+            var elWinRate = document.getElementById('valWinRate');
+            var elTrades = document.getElementById('lblTotalTrades');
+            if (elTrades) elTrades.innerText = safeNumber(stats && stats.totalTrades, 0);
+            if (!stats || elWinRate == null) return;
+            var raw = Number(stats.winRate);
+            if (isNaN(raw)) {
+                elWinRate.innerText = '0%';
+                return;
+            }
+            var winRatePct = raw;
+            if (winRatePct >= 0 && winRatePct <= 1)
+                winRatePct = raw * 100;
+            winRatePct = Math.max(0, Math.min(100, winRatePct));
+            elWinRate.innerText = winRatePct.toFixed(1) + '%';
         }
 
         function renderSessionSummary(wallet, stats) {
-            const init = document.getElementById('summaryInitialBalance');
-            const totalVal = document.getElementById('summaryTotalValue');
-            const profit = document.getElementById('summaryTotalProfit');
-            const loss = document.getElementById('summaryTotalLoss');
-            const net = document.getElementById('summaryNetPnL');
-            const trades = document.getElementById('summaryTotalTrades');
-            if (init) init.innerText = wallet ? formatCurrency(wallet.initialBalance) : '$0.00';
-            if (totalVal) totalVal.innerText = wallet ? formatCurrency(wallet.totalValue) : '$0.00';
+            wallet = wallet || {};
+            stats = stats || {};
+            var init = document.getElementById('summaryInitialBalance');
+            var totalVal = document.getElementById('summaryTotalValue');
+            var profit = document.getElementById('summaryTotalProfit');
+            var loss = document.getElementById('summaryTotalLoss');
+            var net = document.getElementById('summaryNetPnL');
+            var trades = document.getElementById('summaryTotalTrades');
+            if (init) init.innerText = formatCurrency(wallet.initialBalance);
+            if (totalVal) totalVal.innerText = formatCurrency(wallet.totalValue);
+            var vProfit = safeNumber(stats.totalProfit, 0);
             if (profit) {
-                const v = stats && stats.totalProfit != null ? stats.totalProfit : 0;
-                profit.innerText = formatCurrency(v);
+                profit.innerText = formatCurrency(vProfit);
                 profit.className = 'fw-bold text-success';
             }
+            var vLoss = safeNumber(stats.totalLoss, 0);
             if (loss) {
-                const v = stats && stats.totalLoss != null ? stats.totalLoss : 0;
-                loss.innerText = formatCurrency(v);
+                loss.innerText = formatCurrency(vLoss);
                 loss.className = 'fw-bold text-danger';
             }
+            var vNet = safeNumber(stats.totalPnL, safeNumber(wallet.totalPnL, 0));
             if (net) {
-                const v = stats && stats.totalPnL != null ? stats.totalPnL : (wallet && wallet.totalPnL != null ? wallet.totalPnL : 0);
-                net.innerText = formatCurrency(v);
-                net.className = 'fw-bold ' + (v >= 0 ? 'text-success' : 'text-danger');
+                net.innerText = formatCurrency(vNet);
+                net.className = 'fw-bold ' + (vNet >= 0 ? 'text-success' : 'text-danger');
             }
-            if (trades) trades.innerText = stats ? stats.totalTrades : 0;
+            if (trades) trades.innerText = safeNumber(stats.totalTrades, 0);
         }
 
         function renderPositions(positions) {
@@ -927,11 +972,13 @@
         }
 
         function formatCurrency(val) {
-            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+            var n = safeNumber(val, 0);
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
         }
 
         function formatCurrencyNoSymbol(val) {
-            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(val);
+            var n = safeNumber(val, 0);
+            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n);
         }
 
         function closePositionCurrent() {
