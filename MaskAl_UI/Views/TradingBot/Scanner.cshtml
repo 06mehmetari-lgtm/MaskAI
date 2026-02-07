@@ -322,11 +322,40 @@
                 </h5>
             </div>
             <div class="modal-body p-3">
-                <div class="row">
-                    <div class="col-12 mb-3">
-                        <div class="p-2 rounded bg-dark border border-secondary mb-2 small text-muted">Fiyat (son 48 saat, 1 saatlik mumlar — Binance)</div>
+                <div class="row mb-2">
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="small text-muted me-1">Zaman dilimi:</span>
+                            <div class="btn-group btn-group-sm" id="chartIntervalGroup" role="group">
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1m" data-limit="120">Dakika</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="5m" data-limit="96">5m</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="15m" data-limit="96">15m</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn active" data-interval="1h" data-limit="48">Saatlik</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="4h" data-limit="42">4 Saat</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1d" data-limit="30">Günlük</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1w" data-limit="52">Haftalık</button>
+                                <button type="button" class="btn btn-outline-secondary chart-interval-btn" data-interval="1M" data-limit="24">Aylık</button>
+                            </div>
+                            <span class="small text-muted ms-2" id="chartIntervalLabel">Saatlik mumlar (Binance)</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-lg-8 mb-3 mb-lg-0">
+                        <div class="p-2 rounded bg-dark border border-secondary mb-2 small text-muted" id="chartTitleLabel">Fiyat — saatlik (son 48 mum)</div>
                         <canvas id="chartCanvas" height="280" style="max-height: 320px;"></canvas>
                     </div>
+                    <div class="col-lg-4">
+                        <div class="p-2 rounded bg-dark border border-info h-100">
+                            <h6 class="text-info border-bottom border-secondary pb-2 mb-2 small"><i class="fas fa-layer-group me-1"></i>Anlık derinlik (Order Book)</h6>
+                            <div id="chartDepthPanel">
+                                <div class="small text-muted">Yükleniyor…</div>
+                            </div>
+                            <div class="mt-2 small text-muted" id="chartDepthUpdated">—</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
                     <div class="col-12">
                         <h6 class="text-warning border-bottom border-secondary pb-2 mb-2"><i class="fas fa-cogs me-2"></i>Sistemden Gelen Teknik Değerler</h6>
                         <div id="chartModalTechValues" class="row g-2 small"></div>
@@ -720,10 +749,75 @@
         });
 
         let chartInstance = null;
+        let chartModalSymbol = null;
+        let chartDepthRefreshTimer = null;
+        const chartIntervalLabels = { '1m': 'Dakikalık', '5m': '5 dakika', '15m': '15 dakika', '1h': 'Saatlik', '4h': '4 saatlik', '1d': 'Günlük', '1w': 'Haftalık', '1M': 'Aylık' };
+
+        function loadChartDepth(symbol) {
+            const panel = document.getElementById('chartDepthPanel');
+            const updatedEl = document.getElementById('chartDepthUpdated');
+            if (!panel || !symbol) return;
+            fetch('https://api.binance.com/api/v3/depth?symbol=' + encodeURIComponent(symbol) + '&limit=20')
+                .then(r => r.json())
+                .then(data => {
+                    const bids = (data.bids || []).map(b => [parseFloat(b[0]), parseFloat(b[1])]);
+                    const asks = (data.asks || []).map(a => [parseFloat(a[0]), parseFloat(a[1])]);
+                    const totalBidQty = bids.reduce((s, b) => s + b[1], 0);
+                    const totalAskQty = asks.reduce((s, a) => s + a[1], 0);
+                    let html = '<div class="d-flex justify-content-between mb-2"><span class="text-success fw-bold">Alım (bid)</span><span class="text-success">' + totalBidQty.toFixed(4) + ' coin</span></div>';
+                    html += '<div class="d-flex justify-content-between mb-2"><span class="text-danger fw-bold">Satım (ask)</span><span class="text-danger">' + totalAskQty.toFixed(4) + ' coin</span></div>';
+                    html += '<div class="small text-muted border-top border-secondary pt-2 mt-2">En iyi 5 seviye:</div>';
+                    html += '<div class="small mt-1"><span class="text-success">Bid:</span> ';
+                    bids.slice(0, 5).forEach(b => { html += b[0].toFixed(4) + ' × ' + b[1].toFixed(2) + ' &nbsp; '; });
+                    html += '</div><div class="small mt-1"><span class="text-danger">Ask:</span> ';
+                    asks.slice(0, 5).forEach(a => { html += a[0].toFixed(4) + ' × ' + a[1].toFixed(2) + ' &nbsp; '; });
+                    html += '</div>';
+                    panel.innerHTML = html;
+                    if (updatedEl) updatedEl.textContent = 'Güncellendi: ' + new Date().toLocaleTimeString('tr-TR');
+                })
+                .catch(() => {
+                    panel.innerHTML = '<div class="small text-warning">Derinlik yüklenemedi (Binance API).</div>';
+                    if (updatedEl) updatedEl.textContent = '';
+                });
+        }
+
+        function loadChartKlines(symbol, interval, limit) {
+            if (!symbol || !chartInstance) return;
+            const canvas = document.getElementById('chartCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const label = chartIntervalLabels[interval] || interval;
+            document.getElementById('chartIntervalLabel').textContent = label + ' mumlar (Binance)';
+            document.getElementById('chartTitleLabel').textContent = 'Fiyat — ' + label.toLowerCase() + ' (son ' + limit + ' mum)';
+            fetch('https://api.binance.com/api/v3/klines?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval) + '&limit=' + limit)
+                .then(r => r.json())
+                .then(klines => {
+                    const labels = klines.map(k => {
+                        const d = new Date(k[0]);
+                        if (interval === '1m' || interval === '5m' || interval === '15m') return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+                        if (interval === '1h' || interval === '4h') return d.toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+                        return d.toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
+                    });
+                    const closes = klines.map(k => parseFloat(k[4]));
+                    chartInstance.data.labels = labels;
+                    chartInstance.data.datasets[0].data = closes;
+                    chartInstance.update('none');
+                })
+                .catch(() => {});
+        }
+
         function showChartModal(symbol) {
             const item = opportunities.find(o => o.symbol === symbol);
             if (!item) return;
+            chartModalSymbol = symbol;
             document.getElementById('chartModalSymbol').innerText = item.symbol;
+
+            document.querySelectorAll('#chartIntervalGroup .chart-interval-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if ((btn.dataset.interval || '') === '1h') btn.classList.add('active');
+            });
+            document.getElementById('chartIntervalLabel').textContent = 'Saatlik mumlar (Binance)';
+            document.getElementById('chartTitleLabel').textContent = 'Fiyat — saatlik (son 48 mum)';
 
             const techEl = document.getElementById('chartModalTechValues');
             const techPairs = [
@@ -745,6 +839,21 @@
                 { label: 'Mevcut Fiyat', value: item.currentPrice != null ? item.currentPrice : '—' },
                 { label: 'İcra Tipi', value: item.execType || '—' },
                 { label: 'Bulut Üstü (1h)', value: item.isAboveCloud != null ? (item.isAboveCloud ? 'Evet' : 'Hayır') : '—' },
+                { label: 'Bulut Üstü (4h)', value: item.isAboveCloud4h != null ? (item.isAboveCloud4h ? 'Evet' : 'Hayır') : '—' },
+                { label: 'Rejim', value: item.regimeType || '—' },
+                { label: 'BOS', value: item.hasBOS ? 'Evet' : 'Hayır', cls: item.hasBOS ? 'text-success' : 'text-muted' },
+                { label: 'CHoCH', value: item.hasCHoCH ? 'Evet' : 'Hayır', cls: item.hasCHoCH ? 'text-success' : 'text-muted' },
+                { label: 'FVG', value: item.hasFVG ? 'Evet' : 'Hayır', cls: item.hasFVG ? 'text-success' : 'text-muted' },
+                { label: 'Order Block', value: item.hasOrderBlock ? 'Evet' : 'Hayır', cls: item.hasOrderBlock ? 'text-success' : 'text-muted' },
+                { label: 'İşlenebilir', value: item.isTradeable ? 'Evet' : 'Hayır', cls: item.isTradeable ? 'text-success' : 'text-warning' },
+                { label: 'Red nedeni', value: (item.rejectReason || '—').substring(0, 40) + ((item.rejectReason && item.rejectReason.length > 40) ? '…' : '') },
+                { label: 'Önerilen giriş', value: item.suggestedEntryType || '—' },
+                { label: 'Risk skoru', value: (item.riskScore != null ? item.riskScore.toFixed(0) : '—') },
+                { label: 'Volatilite skoru', value: (item.volatilityScore != null ? item.volatilityScore.toFixed(0) : '—') },
+                { label: 'Likidite skoru', value: (item.liquidityScore != null ? item.liquidityScore.toFixed(0) : '—') },
+                { label: 'Trend gücü', value: (item.trendStrengthScore != null ? item.trendStrengthScore.toFixed(0) : '—') },
+                { label: 'Kademe fiyatları', value: (item.ladderStagePrices && item.ladderStagePrices.length) ? item.ladderStagePrices.map(function(x){ return typeof x === 'number' ? x.toFixed(4) : x; }).join(', ') : '—' },
+                { label: 'Gerekçe özeti', value: (item.rationaleSummary || item.rationale || '—').substring(0, 60) + ((item.rationaleSummary || item.rationale || '').length > 60 ? '…' : '') },
                 { label: 'Gerekçe', value: (item.rationale || '—').substring(0, 80) + (item.rationale && item.rationale.length > 80 ? '…' : '') }
             ];
             techEl.innerHTML = techPairs.map(p => `
@@ -760,44 +869,53 @@
             const ctx = canvas.getContext('2d');
             if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
 
-            fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(item.symbol)}&interval=1h&limit=48`)
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels: [], datasets: [{ label: 'Kapanış (USDT)', data: [], borderColor: 'rgba(0, 255, 157, 0.9)', backgroundColor: 'rgba(0, 255, 157, 0.1)', fill: true, tension: 0.2 }] },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: { legend: { display: true, labels: { color: '#8b949e' } } },
+                    scales: { x: { ticks: { color: '#8b949e', maxTicksLimit: 12 } }, y: { ticks: { color: '#8b949e' } } }
+                }
+            });
+
+            fetch('https://api.binance.com/api/v3/klines?symbol=' + encodeURIComponent(item.symbol) + '&interval=1h&limit=48')
                 .then(r => r.json())
                 .then(klines => {
                     const labels = klines.map(k => new Date(k[0]).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
                     const closes = klines.map(k => parseFloat(k[4]));
-                    chartInstance = new Chart(ctx, {
-                        type: 'line',
-                        data: {
-                            labels: labels,
-                            datasets: [{
-                                label: 'Kapanış (USDT)',
-                                data: closes,
-                                borderColor: 'rgba(0, 255, 157, 0.9)',
-                                backgroundColor: 'rgba(0, 255, 157, 0.1)',
-                                fill: true,
-                                tension: 0.2
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: true,
-                            plugins: { legend: { display: true, labels: { color: '#8b949e' } } },
-                            scales: {
-                                x: { ticks: { color: '#8b949e', maxTicksLimit: 12 } },
-                                y: { ticks: { color: '#8b949e' } }
-                            }
-                        }
-                    });
+                    chartInstance.data.labels = labels;
+                    chartInstance.data.datasets[0].data = closes;
+                    chartInstance.update('none');
                 })
                 .catch(() => {
                     techEl.insertAdjacentHTML('afterbegin', '<div class="col-12"><div class="alert alert-warning small py-2">Grafik verisi yüklenemedi (Binance API). Sadece sistem değerleri gösteriliyor.</div></div>');
                 });
 
+            loadChartDepth(item.symbol);
+            if (chartDepthRefreshTimer) clearInterval(chartDepthRefreshTimer);
+            chartDepthRefreshTimer = setInterval(function () {
+                if (chartModalSymbol) loadChartDepth(chartModalSymbol);
+            }, 4000);
+
             $('#chartModal').modal('show');
-            $('#chartModal').one('hidden.bs.modal', function () {
+            $('#chartModal').off('hidden.bs.modal.chartCleanup').on('hidden.bs.modal.chartCleanup', function () {
                 if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+                if (chartDepthRefreshTimer) { clearInterval(chartDepthRefreshTimer); chartDepthRefreshTimer = null; }
+                chartModalSymbol = null;
             });
         }
+
+        document.getElementById('chartIntervalGroup') && document.getElementById('chartIntervalGroup').addEventListener('click', function(e) {
+            var btn = e.target && e.target.closest && e.target.closest('.chart-interval-btn');
+            if (!btn || !chartModalSymbol || !chartInstance) return;
+            document.querySelectorAll('#chartIntervalGroup .chart-interval-btn').forEach(function(b) { b.classList.remove('active'); });
+            btn.classList.add('active');
+            var interval = btn.dataset.interval || '1h';
+            var limit = parseInt(btn.dataset.limit || '48', 10);
+            loadChartKlines(chartModalSymbol, interval, limit);
+        });
 
         function showQuantModal(symbol) {
             const item = opportunities.find(o => o.symbol === symbol);
@@ -879,10 +997,30 @@
                                 </div>
                                 <div class="mt-2 p-2 border border-info rounded bg-dark small">
                                     <h6 class="text-info border-bottom border-secondary pb-1 small fw-bold">KURUMSAL VERİLER</h6>
-                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu:</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
-                                    <div class="d-flex justify-content-between"><span>Pivot (Günlük):</span> <b>${formatPrice(item.pivot || 0, quote)}</b></div>
-                                    <div class="d-flex justify-content-between"><span>S1 / R1:</span> <b>${formatPrice(item.s1 || 0, quote)} / ${formatPrice(item.r1 || 0, quote)}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu (1h):</span> <b class="${item.isAboveCloud ? 'text-success' : 'text-danger'}">${item.isAboveCloud ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Ichimoku Bulutu (4h):</span> <b class="${item.isAboveCloud4h ? 'text-success' : 'text-muted'}">${item.isAboveCloud4h ? 'BULUT ÜSTÜ' : 'BULUT ALTI'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Pivot (Günlük):</span> <b>${formatPrice(item.pivot || item.pivotPoint || 0, quote)}</b></div>
+                                    <div class="d-flex justify-content-between"><span>S1 / R1:</span> <b>${formatPrice(item.s1 || item.support1 || 0, quote)} / ${formatPrice(item.r1 || item.resistance1 || 0, quote)}</b></div>
                                 </div>
+                                <div class="mt-2 p-2 border border-warning rounded bg-dark small">
+                                    <h6 class="text-warning border-bottom border-secondary pb-1 small fw-bold">REJİM & SMC</h6>
+                                    <div class="d-flex justify-content-between"><span>Rejim:</span> <b>${item.regimeType || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>BOS:</span> <b class="${item.hasBOS ? 'text-success' : 'text-muted'}">${item.hasBOS ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>CHoCH:</span> <b class="${item.hasCHoCH ? 'text-success' : 'text-muted'}">${item.hasCHoCH ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>FVG:</span> <b class="${item.hasFVG ? 'text-success' : 'text-muted'}">${item.hasFVG ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Order Block:</span> <b class="${item.hasOrderBlock ? 'text-success' : 'text-muted'}">${item.hasOrderBlock ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>FVG Gücü:</span> <b>${(item.fvgStrength != null ? (item.fvgStrength * 100).toFixed(0) : '—')}%</b></div>
+                                </div>
+                                <div class="mt-2 p-2 border border-secondary rounded bg-dark small">
+                                    <h6 class="text-muted border-bottom border-secondary pb-1 small fw-bold">İŞLENEBİLİRLİK & SKORLAR</h6>
+                                    <div class="d-flex justify-content-between"><span>İşlenebilir:</span> <b class="${item.isTradeable ? 'text-success' : 'text-warning'}">${item.isTradeable ? 'Evet' : 'Hayır'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Red nedeni:</span> <b class="small">${item.rejectReason || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Önerilen giriş:</span> <b>${item.suggestedEntryType || '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Risk skoru:</span> <b>${item.riskScore != null ? item.riskScore.toFixed(0) : '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Trend gücü:</span> <b>${item.trendStrengthScore != null ? item.trendStrengthScore.toFixed(0) : '—'}</b></div>
+                                    <div class="d-flex justify-content-between"><span>Kademe fiyatları:</span> <b class="small">${(item.ladderStagePrices && item.ladderStagePrices.length) ? item.ladderStagePrices.map(function(x){ return typeof x === 'number' ? x.toFixed(4) : x; }).join(', ') : '—'}</b></div>
+                                </div>
+                                ${(item.rationaleSummary || item.institutionalRationale) ? '<div class="mt-2 p-2 border border-info rounded bg-dark small"><h6 class="text-info border-bottom border-secondary pb-1 small fw-bold">KURUMSAL GEREKÇE</h6><p class="mb-0 small">' + (item.rationaleSummary || item.institutionalRationale || '').substring(0, 200) + ((item.rationaleSummary || item.institutionalRationale || '').length > 200 ? '…' : '') + '</p></div>' : ''}
                             </div>
                         </div>
                     </div>
