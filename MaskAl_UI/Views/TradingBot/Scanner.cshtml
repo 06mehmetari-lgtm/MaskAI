@@ -125,6 +125,15 @@
         @@keyframes techValueFlash { 0% { background: rgba(255, 193, 7, 0.4) !important; box-shadow: 0 0 8px rgba(255,193,7,0.4); } 100% { background: transparent; box-shadow: none; } }
         #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
         .toast-bot-buy { background: linear-gradient(135deg, rgba(0,80,50,0.95), rgba(0,50,80,0.9)); border: 1px solid var(--accent-green); color: #fff; border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,255,157,0.2); }
+        #scanConsole, #scanConsole * { color: #fff !important; }
+        #scanConsole .text-success { color: #00ff9d !important; }
+        .console-panel, .console-panel * { color: #f0f6fc !important; }
+        .console-panel .text-white-50 { color: #c9d1d9 !important; }
+        .console-panel .text-white { color: #fff !important; }
+        .console-panel .console-symbols { color: #b1bac4 !important; font-size: 0.7rem; font-family: monospace; max-height: 48px; overflow-y: auto; }
+        #trackPanel .text-muted { color: #c9d1d9 !important; }
+        #trackSymbolsList { color: #b1bac4 !important; }
+        #executeConfirmModal .modal-body, #executeConfirmModal .modal-body .small, #executeConfirmModal .modal-body .text-muted { color: #f0f6fc !important; }
     </style>
 }
 
@@ -146,22 +155,62 @@
     </div>
 </div>
 
-<!-- CANLI TARAMA KONSOLU -->
+<!-- 4 KONSOL: İşlem Takip | Yükselecek | Kuantum Veri Hattı | Düşecek (hepsi beyaz metin) -->
 <div class="row px-2 mb-3 section-container section-collapsed" id="section-console">
-    <div class="col-md-12">
+    <div class="col-12">
         <div class="scanner-card shadow-lg" style="background: rgba(13, 17, 23, 0.9); border: 1px solid var(--border-color);">
             <div class="collapsible-header d-flex justify-content-between align-items-center p-3" onclick="toggleMainSection('console')">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-terminal text-success me-2"></i>
-                    <h6 class="text-white small mb-0 fw-bold text-uppercase">Kuantum Veri Hattı</h6>
+                    <h6 class="text-white small mb-0 fw-bold text-uppercase">Kuantum Konsolları</h6>
                     <span class="badge badge-success ms-3 px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
                 </div>
                 <i class="fas fa-chevron-down collapse-icon"></i>
             </div>
             <div class="card-body-wrapper">
                 <div class="p-3 pt-0">
-                    <div id="scanConsole" style="height: 120px; overflow-y: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 8px;">
-                        <div id="consolePlaceholder" class="text-muted italic">Yapay Zeka Robotu Bağlantısı Bekleniyor...</div>
+                    <div class="row g-2">
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.25); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
+                                <div id="trackPanel" class="console-panel-text">
+                                    <div class="mb-2"><span class="text-white-50">Şu an:</span> <span id="trackCurrentOp" style="color:#00ff9d">Beklemede</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son tam tarama:</span> <span id="trackFullScanTime" class="text-white">—</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son ek tarama:</span> <span id="trackTopListTime" class="text-white">—</span> <span id="trackTopListCount" class="text-info small"></span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Taranan semboller:</span><div id="trackSymbolsList" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-line text-success me-2"></i>Yükselecek Potansiyel Kriptolar</h6>
+                                <div id="consoleBullishSummary" class="console-panel-text" style="font-size: 0.75rem;">
+                                    <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBullishCount" class="text-white">0</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Kuantum tarama:</span> <span id="consoleBullishQuantum" class="text-white">—</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBullishTime" class="text-white">—</span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Semboller:</span><div id="consoleBullishSymbols" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.3); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
+                                <div id="scanConsole" style="height: 100px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #fff; line-height: 1.3; padding: 8px; background: rgba(0,0,0,0.4); border-radius: 6px;">
+                                    <div id="consolePlaceholder" class="text-white-50">Bağlantı bekleniyor...</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(255,77,77,0.06); border: 1px solid rgba(255,77,77,0.2); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-area text-danger me-2"></i>Düşecek Potansiyel Kriptolar</h6>
+                                <div id="consoleBearishSummary" class="console-panel-text" style="font-size: 0.75rem;">
+                                    <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBearishCount" class="text-white">0</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Kuantum tarama:</span> <span id="consoleBearishQuantum" class="text-white">—</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBearishTime" class="text-white">—</span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Semboller:</span><div id="consoleBearishSymbols" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -478,6 +527,9 @@
         let previousBullishOrder = [];
         let previousBearishOrder = [];
         let previousScoresBySymbol = {};
+        let bullishRefreshTimer = null;
+        let bearishRefreshTimer = null;
+        const TOPLIST_REFRESH_INTERVAL_MS = 4000;
 
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
@@ -514,6 +566,11 @@
 
             if (data.symbol === "SYSTEM") {
                 log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary">[${data.time}] ${data.message}</div>`;
+                const msg = (data.message || '').toUpperCase();
+                const trackOp = document.getElementById('trackCurrentOp');
+                const trackFull = document.getElementById('trackFullScanTime');
+                if (trackOp) trackOp.textContent = msg.indexOf('STARTED') >= 0 ? 'Tam tarama çalışıyor' : (msg.indexOf('COMPLETED') >= 0 ? 'Tam tarama tamamlandı' : trackOp.textContent);
+                if (trackFull && msg.indexOf('COMPLETED') >= 0) trackFull.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             } else {
                 const status = data.isApproved ? '<span class="text-success fw-bold">ONAYLANDI ✓</span>' : '<span class="text-muted">Analiz ediliyor...</span>';
                 const progressInfo = window.currentTotalToScan ? `<span class="text-white-50 ms-2">[${data.scanned}/${window.currentTotalToScan}]</span>` : '';
@@ -604,11 +661,127 @@
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.results) {
-                    // Sayfa açılışında verileri anında (saliselik) yüklemek için direkt atama ve render
                     opportunities = data.results;
-                    renderTables(true); // TRUE: Throttle'ı atla, anında bas.
+                    renderTables(true);
+                    startTopListRefresh();
                 }
             });
+        }
+
+        function getFilteredOpportunities() {
+            const term = (document.getElementById('cryptoSearch') && document.getElementById('cryptoSearch').value) ? document.getElementById('cryptoSearch').value.toUpperCase() : '';
+            return opportunities.filter(o => {
+                const matchesSearch = term === '' || (o.symbol && o.symbol.includes(term));
+                const matchesTab = currentMarketTab === 'ALL' || (o.symbol && o.symbol.endsWith(currentMarketTab));
+                return matchesSearch && matchesTab;
+            });
+        }
+
+        function getCurrentBullishSymbols() {
+            const filtered = getFilteredOpportunities();
+            const ratingBull = currentBullishRatingTab.split(',');
+            const bullish = filtered
+                .filter(o => (o.score || 0) >= 50 && ratingBull.includes(o.institutionalRating || 'B') && (currentBullishMode === 'GENEL' || (o.detectedPatterns && o.detectedPatterns.length > 0)))
+                .sort((a, b) => { const r = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 }; const rA = r[a.institutionalRating] || 4, rB = r[b.institutionalRating] || 4; if (rA !== rB) return rA - rB; return (b.score || 0) - (a.score || 0); });
+            const bDisplay = bullishExpanded ? bullish : bullish.slice(0, 10);
+            return bDisplay.map(o => o.symbol).filter(Boolean);
+        }
+
+        function getCurrentBearishSymbols() {
+            const filtered = getFilteredOpportunities();
+            const ratingBear = currentBearishRatingTab.split(',');
+            const bearish = filtered
+                .filter(o => (o.score || 0) < 50 && ratingBear.includes(o.institutionalRating || 'B') && (currentBearishMode === 'GENEL' || (o.detectedPatterns && o.detectedPatterns.length > 0)))
+                .sort((a, b) => { const r = { 'AAA': 1, 'AA': 2, 'A': 3, 'B': 4, 'C': 5 }; const rA = r[a.institutionalRating] || 4, rB = r[b.institutionalRating] || 4; if (rA !== rB) return rA - rB; return (a.score || 0) - (b.score || 0); });
+            const dDisplay = bearishExpanded ? bearish : bearish.slice(0, 10);
+            return dDisplay.map(o => o.symbol).filter(Boolean);
+        }
+
+        function getCurrentDisplaySymbols() {
+            const bull = getCurrentBullishSymbols();
+            const bear = getCurrentBearishSymbols();
+            return [...new Set([...bull, ...bear])];
+        }
+
+        function refreshBullishOnly() {
+            const symbols = getCurrentBullishSymbols();
+            var qEl = document.getElementById('consoleBullishQuantum');
+            if (qEl) qEl.textContent = symbols.length === 0 ? '—' : 'Taranıyor (' + symbols.length + ')…';
+            if (symbols.length === 0) return;
+            fetch('/TradingBot/ScanSymbols', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbols: symbols }) })
+                .then(r => r.json())
+                .then(data => {
+                    if (document.getElementById('trackCurrentOp')) document.getElementById('trackCurrentOp').textContent = 'Beklemede';
+                    var q = document.getElementById('consoleBullishQuantum');
+                    var t = document.getElementById('consoleBullishTime');
+                    var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    if (q) q.textContent = nowStr + ' (' + (data.foundCount != null ? data.foundCount : symbols.length) + ' güncellendi)';
+                    if (t) t.textContent = nowStr;
+                    var trackTime = document.getElementById('trackTopListTime'); if (trackTime) trackTime.textContent = 'Y ' + nowStr;
+                    var trackCount = document.getElementById('trackTopListCount'); if (trackCount) trackCount.textContent = '(Yükselen)';
+                    if (data && data.success && data.results && data.results.length) {
+                        data.results.forEach(item => {
+                            const idx = opportunities.findIndex(o => o.symbol === item.symbol);
+                            if (idx >= 0) opportunities[idx] = { ...opportunities[idx], ...item };
+                            else opportunities.push(item);
+                        });
+                        renderTables(true);
+                        updateTrackPanelSymbols(getCurrentDisplaySymbols());
+                    }
+                })
+                .catch(() => { var q = document.getElementById('consoleBullishQuantum'); if (q) q.textContent = '—'; if (document.getElementById('trackCurrentOp')) document.getElementById('trackCurrentOp').textContent = 'Beklemede'; });
+        }
+
+        function refreshBearishOnly() {
+            const symbols = getCurrentBearishSymbols();
+            var qEl = document.getElementById('consoleBearishQuantum');
+            if (qEl) qEl.textContent = symbols.length === 0 ? '—' : 'Taranıyor (' + symbols.length + ')…';
+            if (symbols.length === 0) return;
+            fetch('/TradingBot/ScanSymbols', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbols: symbols }) })
+                .then(r => r.json())
+                .then(data => {
+                    if (document.getElementById('trackCurrentOp')) document.getElementById('trackCurrentOp').textContent = 'Beklemede';
+                    var q = document.getElementById('consoleBearishQuantum');
+                    var t = document.getElementById('consoleBearishTime');
+                    var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    if (q) q.textContent = nowStr + ' (' + (data.foundCount != null ? data.foundCount : symbols.length) + ' güncellendi)';
+                    if (t) t.textContent = nowStr;
+                    var trackTime = document.getElementById('trackTopListTime'); if (trackTime) trackTime.textContent = 'D ' + nowStr;
+                    var trackCount = document.getElementById('trackTopListCount'); if (trackCount) trackCount.textContent = '(Düşen)';
+                    if (data && data.success && data.results && data.results.length) {
+                        data.results.forEach(item => {
+                            const idx = opportunities.findIndex(o => o.symbol === item.symbol);
+                            if (idx >= 0) opportunities[idx] = { ...opportunities[idx], ...item };
+                            else opportunities.push(item);
+                        });
+                        renderTables(true);
+                        updateTrackPanelSymbols(getCurrentDisplaySymbols());
+                    }
+                })
+                .catch(() => { var q = document.getElementById('consoleBearishQuantum'); if (q) q.textContent = '—'; if (document.getElementById('trackCurrentOp')) document.getElementById('trackCurrentOp').textContent = 'Beklemede'; });
+        }
+
+        function startTopListRefresh() {
+            if (bullishRefreshTimer || bearishRefreshTimer) return;
+            var trackOp = document.getElementById('trackCurrentOp');
+            bullishRefreshTimer = setInterval(function() {
+                if (trackOp) trackOp.textContent = 'Yükselen Kuantum tarama…';
+                refreshBullishOnly();
+            }, TOPLIST_REFRESH_INTERVAL_MS);
+            bearishRefreshTimer = setInterval(function() {
+                if (trackOp) trackOp.textContent = 'Düşen Kuantum tarama…';
+                refreshBearishOnly();
+            }, TOPLIST_REFRESH_INTERVAL_MS);
+            setTimeout(refreshBullishOnly, 600);
+            setTimeout(refreshBearishOnly, 2600);
+        }
+
+        function updateTrackPanelSymbols(symbols) {
+            const el = document.getElementById('trackSymbolsList');
+            if (!el) return;
+            if (!symbols || symbols.length === 0) { el.innerHTML = '<span class="text-muted">—</span>'; return; }
+            const lines = symbols.slice(0, 25).join(', ');
+            el.textContent = lines + (symbols.length > 25 ? ' +' + (symbols.length - 25) + '…' : '');
         }
 
         function addOrUpdateOpportunity(item) {
@@ -702,6 +875,15 @@
 
                 document.getElementById('bullishExpandBtn').innerText = bullishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bullish.length})`;
                 document.getElementById('bearishExpandBtn').innerText = bearishExpanded ? "KISALT (10)" : `TÜMÜNÜ GÖSTER (${bearish.length})`;
+                const trackSymbols = [...new Set([...bDisplay.map(o => o.symbol), ...dDisplay.map(o => o.symbol)])].filter(Boolean);
+                updateTrackPanelSymbols(trackSymbols);
+                var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                var elB = document.getElementById('consoleBullishCount'); if (elB) elB.textContent = bullish.length;
+                var elB2 = document.getElementById('consoleBullishTime'); if (elB2) elB2.textContent = nowStr;
+                var elB3 = document.getElementById('consoleBullishSymbols'); if (elB3) elB3.textContent = bDisplay.slice(0, 8).map(o => o.symbol).join(', ') + (bDisplay.length > 8 ? '…' : '') || '—';
+                var elD = document.getElementById('consoleBearishCount'); if (elD) elD.textContent = bearish.length;
+                var elD2 = document.getElementById('consoleBearishTime'); if (elD2) elD2.textContent = nowStr;
+                var elD3 = document.getElementById('consoleBearishSymbols'); if (elD3) elD3.textContent = dDisplay.slice(0, 8).map(o => o.symbol).join(', ') + (dDisplay.length > 8 ? '…' : '') || '—';
             };
 
             if (immediate) {
@@ -793,6 +975,8 @@
         function showExecuteConfirmModal(event, symbol, redirectOnSuccess) {
             event.stopPropagation();
             if (redirectOnSuccess === undefined) redirectOnSuccess = true;
+            var submitBtn = document.getElementById('executeConfirmSubmitBtn');
+            if (submitBtn) submitBtn.disabled = false;
             var item = opportunities.find(function(o) { return o.symbol === symbol; });
             if (!item) {
                 showScannerAlert('Hata', 'Bu sembol için veri bulunamadı. Lütfen tabloyu yenileyin.');
@@ -851,7 +1035,7 @@
             document.getElementById('executeConfirmAdvice').textContent = advice;
 
             var modalEl = document.getElementById('executeConfirmModal');
-            var submitBtn = document.getElementById('executeConfirmSubmitBtn');
+            if (!submitBtn) submitBtn = document.getElementById('executeConfirmSubmitBtn');
             var overlay = document.getElementById('executeLoadingOverlay');
             var loadingBar = document.getElementById('executeLoadingBar');
             var loadingText = document.getElementById('executeLoadingText');
