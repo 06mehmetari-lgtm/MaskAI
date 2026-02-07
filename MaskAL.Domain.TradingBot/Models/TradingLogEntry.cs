@@ -12,6 +12,8 @@ public class TradingLogEntry
     public string? Symbol { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Reason { get; set; }
+    /// <summary>Zarar/kar analizi için detaylı açıklama: neden alındı, neden satıldı, neden zarar etti vb.</summary>
+    public string? Explanation { get; set; }
     public string? CalculationSummary { get; set; }
     public string? DetailJson { get; set; }
     public string? Side { get; set; }
