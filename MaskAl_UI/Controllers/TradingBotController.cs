@@ -629,7 +629,8 @@ public class TradingBotController : Controller
                 var positionService = scope.ServiceProvider.GetRequiredService<PositionService>();
                 var hub = scope.ServiceProvider.GetRequiredService<IHubContext<TradingHub>>();
                 var logger = scope.ServiceProvider.GetRequiredService<ILogger<TradingBotController>>();
-                await RunPortfolioScanAsync(scanner, orderExecutor, positionService, hub, logger, userId, symbols).ConfigureAwait(false);
+                var opts = scope.ServiceProvider.GetRequiredService<IOptions<TradingBotOptions>>().Value;
+                await RunPortfolioScanAsync(scanner, orderExecutor, positionService, hub, logger, userId, symbols, opts).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -640,7 +641,7 @@ public class TradingBotController : Controller
         return Json(new { success = true, message = "Portfolio scan started.", timestamp, symbolsToScan = symbols.Count });
     }
 
-    private static async Task RunPortfolioScanAsync(MarketScanner scanner, OrderExecutor orderExecutor, PositionService positionService, IHubContext<TradingHub> hub, ILogger<TradingBotController> logger, string userId, List<string> symbols)
+    private static async Task RunPortfolioScanAsync(MarketScanner scanner, OrderExecutor orderExecutor, PositionService positionService, IHubContext<TradingHub> hub, ILogger<TradingBotController> logger, string userId, List<string> symbols, TradingBotOptions? scanOpts = null)
     {
         int scanned = 0;
         int total = symbols.Count;
@@ -666,7 +667,8 @@ public class TradingBotController : Controller
 
         try
         {
-            var results = await scanner.ScanSymbolsAsync(symbols).ConfigureAwait(false);
+            int? portfolioParallelism = (scanOpts != null && scanOpts.ScanPortfolioParallelism > 0) ? scanOpts.ScanPortfolioParallelism : null;
+            var results = await scanner.ScanSymbolsAsync(symbols, portfolioParallelism).ConfigureAwait(false);
             var changesList = new List<object>();
             foreach (var analysis in results)
             {

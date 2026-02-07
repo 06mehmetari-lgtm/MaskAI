@@ -14,8 +14,9 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private const string BaseUrl = "https://api.binance.com/api/v3";
     private const string FailoverUrl = "https://api1.binance.com/api/v3"; // Secondary Gateway
     private const int MaxRequestsPerMinute = 1200;
-    private const int RetryCount = 3;
+    private const int RetryCount = 4;
     private const int RetryDelayMs = 1000;
+    private const int RateLimitBackoffMaxSeconds = 60;
 
     public BinanceRestClient(HttpClient httpClient, ILogger<BinanceRestClient> logger)
     {
@@ -149,8 +150,16 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
                     
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
-                        _logger.LogWarning("Rate limit hit ({Base}), switching/waiting...", currentBase);
-                        await Task.Delay(RetryDelayMs * (attempt + 1));
+                        int backoffSec = RateLimitBackoffMaxSeconds;
+                        if (response.Headers.RetryAfter?.Delta is { } delta)
+                            backoffSec = Math.Min(RateLimitBackoffMaxSeconds, (int)delta.TotalSeconds);
+                        else if (response.Headers.RetryAfter?.Date is { } retryDate)
+                            backoffSec = Math.Min(RateLimitBackoffMaxSeconds, (int)(retryDate - DateTimeOffset.UtcNow).TotalSeconds);
+                        else
+                            backoffSec = Math.Min(RateLimitBackoffMaxSeconds, (int)Math.Pow(2, attempt + 1));
+                        if (backoffSec < 1) backoffSec = 2;
+                        _logger.LogWarning("Rate limit (429) at {Base}. Backoff {Sec}s (attempt {Attempt}).", currentBase, backoffSec, attempt + 1);
+                        await Task.Delay(TimeSpan.FromSeconds(backoffSec));
                         continue;
                     }
 
