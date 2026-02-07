@@ -13,6 +13,7 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
     private readonly SemaphoreSlim _rateLimiter;
     private const string BaseUrl = "https://api.binance.com/api/v3";
     private const string FailoverUrl = "https://api1.binance.com/api/v3"; // Secondary Gateway
+    private const string FuturesBaseUrl = "https://fapi.binance.com/fapi/v1"; // USDT-M Perpetual
     private const int MaxRequestsPerMinute = 1200;
     private const int RetryCount = 4;
     private const int RetryDelayMs = 1000;
@@ -128,6 +129,45 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
             IsBuyerMaker = t.isBuyerMaker,
             IsBestMatch = t.isBestMatch
         }).ToList() ?? new List<Trade>();
+    }
+
+    /// <summary>Kaldıraç türevleri (USDT-M perpetual) 24h ticker. Spot taraması ile karşılaştırma için.</summary>
+    public async Task<List<Ticker>> Get24hFuturesTickerAsync()
+    {
+        var json = await GetFuturesWithRetryAsync("/ticker/24hr");
+        var rawData = JsonSerializer.Deserialize<List<BinanceTickerResponse>>(json);
+        return rawData?.Select(MapToTicker).ToList() ?? new List<Ticker>();
+    }
+
+    private async Task<string> GetFuturesWithRetryAsync(string endpoint)
+    {
+        for (int attempt = 0; attempt < RetryCount; attempt++)
+        {
+            try
+            {
+                await _rateLimiter.WaitAsync();
+                try
+                {
+                    var requestUrl = FuturesBaseUrl + endpoint;
+                    var response = await _httpClient.GetAsync(requestUrl);
+                    if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Min(60, (attempt + 1) * 2)));
+                        continue;
+                    }
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadAsStringAsync();
+                }
+                finally { _rateLimiter.Release(); }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Futures API attempt {Attempt}", attempt + 1);
+                if (attempt == RetryCount - 1) throw;
+                await Task.Delay(RetryDelayMs * (attempt + 1));
+            }
+        }
+        throw new Exception("Futures API failed after retries");
     }
 
     private async Task<string> GetWithRetryAsync(string endpoint)
