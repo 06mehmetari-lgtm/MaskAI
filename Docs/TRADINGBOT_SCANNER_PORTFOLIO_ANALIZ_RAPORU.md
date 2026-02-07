@@ -479,4 +479,116 @@ GetPortfolio bu çağrıları yapmaya devam edebilir (anlık güncel veri); anca
 4. **Arka plan (periyodik):** Limit emirleri kontrol → dolanlar için miktar/ortalama giriş + SL/TP güncelleme veya yeni pozisyon SL/TP ile açma; tüm açık pozisyonlar için fiyat güncelleme → SL/TP/trailing kontrolü → tetiklenenler satış.
 5. **Trailing:** Sadece kâr % ≥ eşik; StopLoss = Max(yeni trailing stop, InitialStopLoss).
 
-Bu doküman, algoritmanın kusursuz ve tekrarlanabilir şekilde uygulanması için gerekli tüm kuralları ve adımları içerir. Geliştirme sırasında Bölüm B (Kusursuz Algoritma Spesifikasyonu) ana referans olarak kullanılmalıdır.
+---
+
+## BÖLÜM F — KAR ODAKLI ALGORİTMA GELİŞTİRMELERİ
+
+Bu bölüm, **kar etmek** için algoritmanın nasıl daha da geliştirilebileceğini somut kurallar ve parametrelerle tanımlar. Bölüm B uygulandıktan sonra bu ek kurallar getiriyi artırır.
+
+### F.1 Giriş Kalitesi (Daha Az İşlem, Daha Yüksek Kalite)
+
+**Hedef:** Zayıf sinyalleri elemek; sadece yüksek olasılıklı fırsatlarda pozisyon açmak.
+
+| Kural | Açıklama | Parametre / Uygulama |
+|-------|----------|------------------------|
+| **Çok zaman dilimi uyumu** | 1h ve 4h skorları aynı yönde olsun (ikisi de yukarı trend). | `Score1h >= 65 && Score4h >= 65 && RegressionSlope (1h) > 0`. AAA/AA verirken 4h slope da pozitif kontrolü eklenebilir. |
+| **Hacim onayı** | Son mumlarda hacim ortalamanın üzerinde olsun (güçlü hareket). | `recentVolume / avgVolume >= 1.2` (ör. son 5 mum ort. / 20 mum ort.). Bu şart sağlanmazsa otomatik alım yapılmasın veya sadece AAA’ya izin verilsin. |
+| **R2 eşiği** | Trend ne kadar “düzgün” (regresyon güvenilir). | AA için `R2 >= 0.65`, AAA için `R2 >= 0.78` (mevcut 0.60/0.75’ten sıkı). |
+| **Z-Score filtresi** | Aşırı tepede alım yapmamak. | `ZScore < 2.0` (fiyat 2 standart sapmanın üzerinde değilse; aşırı alım bölgesi sınırı). |
+
+**Uygulama:** CoinAnalyzer’da rating ve PassesFilters hesaplanırken yukarıdaki koşullar eklenir; CryptoAIService aynı filtreleri kullanır (tek kaynak).
+
+---
+
+### F.2 Çıkış ve Kâr Kilitleme (Daha Fazla Gerçekleşen Kâr)
+
+**Hedef:** Kârı erken dağıtmamak ama bir kısmını garanti altına almak; trailing ile kalanı büyütmek.
+
+| Kural | Açıklama | Parametre / Uygulama |
+|-------|----------|------------------------|
+| **Kademeli kâr al (partial TP)** | Tek TP yerine iki hedef: birinci hedefte pozisyonun %40–50’si satılsın, kalan için trailing. | TP1 = Entry + 1.0 * ATR (veya mevcut TP’nin %50’si); TP2 = mevcut TP. Fiyat TP1’e gelince miktarın yarısı satılır, SL kalan pozisyon için break-even veya Entry + 0.5*ATR’ye çekilir. |
+| **Break-even zamanlı** | Belirli süre sonra kârda ise stop’u en az girişe taşı. | Pozisyon açıldıktan 30–60 dakika sonra `unrealizedPercent > 0.5` ise `InitialStopLoss = Max(InitialStopLoss, EntryPrice)` (veya `StopLoss = EntryPrice`). Böylece zarar riski azalır. |
+| **Trailing tetikleme eşiği** | Trailing çok erken devreye girmesin (gürültüde kapanmasın). | `TRAILING_ACTIVATION_PERCENT = 1.5` veya 2.0 (mevcut 1.0 yerine). Yani en az %1.5–2 kârda iken trailing devreye girsin. |
+| **TP/SL oranı** | Her işlemde risk başına kâr hedefi yüksek olsun. | `MIN_REWARD_RISK_RATIO = 2.0` (mevcut 1.5 yerine). k2 = Max(k2, k1 * 2.0). |
+
+**Uygulama:** PositionService’te TP1/TP2 veya “partial close” mantığı eklenebilir; veya ilk aşamada sadece TP/SL oranı ve trailing eşiği sıkılaştırılır.
+
+---
+
+### F.3 Pozisyon ve Sermaye Yönetimi (Risk Başına Karşılık)
+
+**Hedef:** Tek işlemin portföyü sarsmaması; kazanan işlemlerden daha fazla pay almak.
+
+| Kural | Açıklama | Parametre / Uygulama |
+|-------|----------|------------------------|
+| **Maksimum eşzamanlı pozisyon** | Aynı anda çok fazla sembol açılmasın; likidite ve takip kolay olsun. | Örn. en fazla 15–20 açık pozisyon. Yeni AA/AAA sinyali geldiğinde açık pozisyon sayısı >= 20 ise otomatik alım yapılmasın (veya en zayıf pozisyon kapatılıp yeni açılsın — daha karmaşık). |
+| **Sembol başına tek pozisyon** | Aynı coinde çift pozisyon zaten yok (mevcut); aynı coin farklı parite (BTC/TRY ve BTC/USDT) ise toplam risk sınırı. | Aynı base asset (örn. BTC) için toplam risk veya toplam pozisyon değeri tavanı (örn. 3000 USDT). |
+| **Risk başına tutar** | Volatil yapılarda daha az risk. | `riskPerTrade = nATR > 5 ? 50m : 100m` (yüksek nATR’de 50 USDT, normalde 100). Böylece volatil coinlerde miktar küçülür. |
+| **Günlük maksimum kayıp** | Belirli bir günlük zarar aşılırsa yeni alım durdurulsun. | Günlük realized + unrealized zarar > 500 USDT (veya başlangıç bakiyesinin %5’i) ise o gün yeni otomatik alım yapılmasın. |
+
+**Uygulama:** CryptoAIService’te alım öncesi açık pozisyon sayısı ve (opsiyonel) günlük zarar kontrolü; CoinAnalyzer’da nATR’ye göre risk tutarı.
+
+---
+
+### F.4 Piyasa Rejimi Filtresi (Trend vs Range)
+
+**Hedef:** Belirgin downtrend veya çok düşük ADX’te (trendsiz) alım yapmamak.
+
+| Kural | Açıklama | Parametre / Uygulama |
+|-------|----------|------------------------|
+| **1h trend yönü** | Sadece yukarı trendde long al. | `RegressionSlope(1h) > 0` (zaten önerildi). Ek: son 20 mumun kapanış ortalaması > 40 mum ortalaması (kısa vadeli momentum yukarı). |
+| **ADX eşiği** | Trend güçlüyse sinyal daha anlamlı. | `ADX(1h, 14) >= 20` (trendsiz piyasada ADX düşük). ADX < 15 ise otomatik alım yapılmasın veya sadece AAA kabul edilsin. |
+| **4h mum konumu** | 4h’de fiyat bulutun üstünde veya en azından kritik destek üstünde. | 4h Ichimoku: `close > Min(senkouA, senkouB)` (4h için IsAboveCloud benzeri). Bu sağlanmıyorsa AA alımı yapılmasın, sadece AAA. |
+
+**Uygulama:** CoinAnalyzer’da ADX hesaplanıp analiz objesine yazılır; rating ve otomatik alım koşullarında ADX ve 4h trend kullanılır.
+
+---
+
+### F.5 Ek Skor Bileşenleri (Kar Odaklı Ağırlıklar)
+
+**Hedef:** Skor formülünde “kar getirme” ile korelasyonu yüksek faktörlere daha fazla ağırlık.
+
+| Bileşen | Açıklama | Önerilen ağırlık / kullanım |
+|---------|----------|-----------------------------|
+| **ExpectedValue** | Zaten var; pozitif ve yüksek olanlar tercih edilsin. | Otomatik alımda `ExpectedValue > 0` zorunlu (mevcut). Ek: `ExpectedValue > (ortalamadan 0.5 std sapma)` gibi dinamik eşik (opsiyonel). |
+| **R² (1h)** | Trend güvenilirliği; yüksek R2 daha az sahte kırılım. | Skor içinde R2’ye ek ağırlık (örn. Score’a `+ (R2 * 5)` gibi bonus). Veya sadece eşik: AA için R2 >= 0.65. |
+| **Volume spike** | Ani hacim artışı = olası hareket başlangıcı. | `recentVol/avgVol >= 1.3` ise skora küçük bonus (+2–3 puan) veya “volume confirmed” bayrağı; bu bayrak varsa alım önceliği. |
+| **FVG / SMC** | Kurumsal yapı; BOS_BULLISH zaten AAA’da. | AA için de “FVG Found” veya “BOS” varsa skor bonusu; böylece teknik yapı güçlü sinyaller öne çıkar. |
+
+**Uygulama:** CoinAnalyzer’da Score hesaplaması ve CalculateRating içinde bu bileşenler kullanılır; ağırlıklar A/B test ile ayarlanabilir.
+
+---
+
+### F.6 Zaman ve Sıklık (Aşırı İşlem Yükünü Azaltma)
+
+**Hedef:** Aynı sembole kısa sürede tekrar girmemek; piyasa “soğuduktan” sonra yeniden değerlendirmek.
+
+| Kural | Açıklama | Parametre / Uygulama |
+|-------|----------|------------------------|
+| **Cooling-off** | Bir sembolde pozisyon kapatıldıktan sonra X dakika aynı sembole otomatik alım yapılmasın. | Örn. son 60 dakikada bu sembolde kapanan pozisyon varsa (TradeHistory’den kontrol) yeni alım yapma. Böylece aynı coin’de stop yedikten hemen sonra tekrar giriş azalır. |
+| **Tarama sıklığı** | Çok sık tarama gereksiz yük ve aynı sinyallerin tekrarlanmasına yol açar. | Mevcut tarama aralığı korunabilir; ancak “son 2 taramada da AA/AAA çıkan” sembollere öncelik verilebilir (teyit). |
+| **Günün saati** | Opsiyonel: likidite düşük saatlerde daha az alım veya daha sıkı kriter. | UTC 00:00–04:00 gibi düşük hacim saatlerinde sadece AAA veya min Score 80 gibi kısıtlama (isteğe bağlı). |
+
+**Uygulama:** CryptoAIService’te alım öncesi TradeHistoryService’ten “son 1 saatte bu sembolde kapanan var mı?” kontrolü; varsa alım atlanır.
+
+---
+
+### F.7 Özet: Kar Odaklı Parametre Önerileri
+
+| Parametre | Mevcut / Bölüm B | Kar odaklı öneri |
+|-----------|-------------------|-------------------|
+| Otomatik alım | AA, AAA | Aynı; ek: 4h slope > 0, ADX >= 20, hacim onayı |
+| MIN_REWARD_RISK_RATIO | 1.5 | **2.0** |
+| TRAILING_ACTIVATION_PERCENT | 1.0 | **1.5 veya 2.0** |
+| R2 AA | 0.60 | **0.65** |
+| R2 AAA | 0.75 | **0.78** |
+| Max açık pozisyon | Yok | **20** (veya 15) |
+| Risk per trade (yüksek nATR) | 100 | **50** (nATR > 5 ise) |
+| Cooling-off (kapanan sembol) | Yok | **60 dakika** |
+| Partial TP | Yok | **TP1 = Entry + 1*ATR’de %50 sat** (ileride) |
+
+Bu kurallar uygulandığında: (1) daha az ama daha kaliteli işlem, (2) daha yüksek TP/SL oranı ve kademeli kâr alma, (3) pozisyon ve günlük risk tavanı, (4) trend ve hacim onayı ile sahte sinyallerin azalması, (5) aynı coinde tekrarlı girişin sınırlanması hedeflenir; net sonuç olarak kar artışı beklenir.
+
+---
+
+Bu doküman, algoritmanın kusursuz ve tekrarlanabilir şekilde uygulanması için gerekli tüm kuralları ve adımları içerir. **Kar etmek** için önce Bölüm B (Kusursuz Algoritma) uygulanmalı, ardından Bölüm F (Kar Odaklı Geliştirmeler) kademeli olarak devreye alınmalıdır. Geliştirme sırasında Bölüm B ana referans olarak kullanılmalıdır.
