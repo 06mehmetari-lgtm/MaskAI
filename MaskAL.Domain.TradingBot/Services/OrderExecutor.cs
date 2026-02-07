@@ -50,8 +50,9 @@ public class OrderExecutor
 
     /// <summary>
     /// Market order - Anında gerçekleşir. triggerSource: BUY kaynak; closeReason: SELL kapanış nedeni (STOP_LOSS, TAKE_PROFIT, MANUAL).
+    /// knownPrice: Scanner snapshot ile geliyorsa fiyat tekrar çekilmez, sadece orderbook alınır (hız).
     /// </summary>
-    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity, string? triggerSource = null, string? closeReason = null)
+    public async Task<Order> ExecuteMarketOrderAsync(string userId, string symbol, OrderSide side, decimal quantity, string? triggerSource = null, string? closeReason = null, decimal? knownPrice = null)
     {
         var order = new Order
         {
@@ -74,8 +75,21 @@ public class OrderExecutor
 
         try
         {
-            var currentPrice = await _binanceClient.GetPriceAsync(symbol).ConfigureAwait(false);
-            var orderbook = await _binanceClient.GetOrderBookAsync(symbol, 20).ConfigureAwait(false);
+            decimal currentPrice;
+            OrderBook orderbook;
+            if (knownPrice.HasValue && knownPrice.Value > 0)
+            {
+                currentPrice = knownPrice.Value;
+                orderbook = await _binanceClient.GetOrderBookAsync(symbol, 20).ConfigureAwait(false);
+            }
+            else
+            {
+                var priceTask = _binanceClient.GetPriceAsync(symbol);
+                var orderbookTask = _binanceClient.GetOrderBookAsync(symbol, 20);
+                await Task.WhenAll(priceTask, orderbookTask).ConfigureAwait(false);
+                currentPrice = await priceTask.ConfigureAwait(false);
+                orderbook = await orderbookTask.ConfigureAwait(false);
+            }
 
             if (!TrySimulateOrderFill(orderbook, side, quantity, currentPrice, out decimal executedPrice, out decimal slippage, out decimal commission, out string? rejectReason))
             {
@@ -291,7 +305,7 @@ public class OrderExecutor
             SafeLogExecution(LogLevel.Warning, "Laddered order clipped to max position size. {Symbol} requested={Qty} max={Max}", analysis.Symbol, analysis.RecommendedQuantity, maxQty);
         }
 
-        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource, null).ConfigureAwait(false);
+        var order1 = await ExecuteMarketOrderAsync(userId, analysis.Symbol, OrderSide.BUY, qty1, triggerSource, null, analysis.CurrentPrice).ConfigureAwait(false);
         order1.Rationale = analysis.Rationale ?? order1.Rationale;
         if (order1.Status != OrderStatus.FILLED)
             return null;
