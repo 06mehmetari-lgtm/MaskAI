@@ -131,6 +131,8 @@
         .console-panel .text-white-50 { color: #c9d1d9 !important; }
         .console-panel .text-white { color: #fff !important; }
         .console-panel .console-symbols { color: #b1bac4 !important; font-size: 0.7rem; font-family: monospace; max-height: 48px; overflow-y: auto; }
+        .console-panel h6, #section-console h6, .console-panel h6.fw-bold { color: #fff !important; }
+        #section-console .collapsible-header h6 { color: #fff !important; }
         #trackPanel .text-muted { color: #c9d1d9 !important; }
         #trackSymbolsList { color: #b1bac4 !important; }
         #executeConfirmModal .modal-body, #executeConfirmModal .modal-body .small, #executeConfirmModal .modal-body .text-muted { color: #f0f6fc !important; }
@@ -162,7 +164,7 @@
             <div class="collapsible-header d-flex justify-content-between align-items-center p-3" onclick="toggleMainSection('console')">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-terminal text-success me-2"></i>
-                    <h6 class="text-white small mb-0 fw-bold text-uppercase">Kuantum Konsolları</h6>
+                    <h6 class="text-white small mb-0 fw-bold text-uppercase" style="color:#fff!important">Kuantum Konsolları</h6>
                     <span class="badge badge-success ms-3 px-3" id="consoleStatus">SİNYAL HATTI AKTİF</span>
                 </div>
                 <i class="fas fa-chevron-down collapse-icon"></i>
@@ -172,7 +174,7 @@
                     <div class="row g-2">
                         <div class="col-12 col-md-6 col-lg-3">
                             <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.25); border-radius: 8px;">
-                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
+                                <h6 class="text-white small mb-2 fw-bold" style="color:#fff!important"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip – Neler yapılıyor?</h6>
                                 <div id="trackPanel" class="console-panel-text">
                                     <div class="mb-2"><span class="text-white-50">Şu an:</span> <span id="trackCurrentOp" style="color:#00ff9d">Beklemede</span></div>
                                     <div class="mb-2"><span class="text-white-50">Son tam tarama:</span> <span id="trackFullScanTime" class="text-white">—</span></div>
@@ -194,7 +196,7 @@
                         </div>
                         <div class="col-12 col-md-6 col-lg-3">
                             <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.3); border-radius: 8px;">
-                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
+                                <h6 class="text-white small mb-2 fw-bold" style="color:#fff!important"><i class="fas fa-terminal text-success me-2"></i>Kuantum Veri Hattı</h6>
                                 <div id="scanConsole" style="height: 100px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #fff; line-height: 1.3; padding: 8px; background: rgba(0,0,0,0.4); border-radius: 6px;">
                                     <div id="consolePlaceholder" class="text-white-50">Bağlantı bekleniyor...</div>
                                 </div>
@@ -1048,7 +1050,12 @@
                 once = true;
                 submitBtn.disabled = true;
                 var allowLiveAnalysis = (redirectOnSuccess === false);
+                var item = opportunities.find(function(o) { return o.symbol === symbol; });
                 var body = { userId: 'demo_user', symbol: symbol, allowLiveAnalysis: allowLiveAnalysis };
+                if (item && item.currentPrice > 0 && (item.quantity > 0 || item.recommendedQuantity > 0)) {
+                    var qty = (item.quantity != null && item.quantity > 0) ? item.quantity : (item.recommendedQuantity || 0);
+                    if (qty > 0) body.snapshot = { currentPrice: item.currentPrice, recommendedQuantity: qty, stopLoss: item.stopLoss || 0, takeProfit: item.takeProfit || 0, nATR: item.nATR != null ? item.nATR : null };
+                }
 
                 if (!redirectOnSuccess) {
                     bootstrap.Modal.getInstance(modalEl).hide();
@@ -1082,11 +1089,11 @@
                             overlay.style.display = 'none';
                             if (data.success) showScannerAlert('İşlem tamamlandı', symbol + ' için kademeli alım başlatıldı.');
                             else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
-                        }, 1200);
+                        }, 400);
                 } else {
                         if (data.success) {
                             showScannerAlert('Alım gönderildi', symbol + ' için kademeli alım başlatıldı. Portfolio sayfasına yönlendiriliyorsunuz…');
-                            setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 2500);
+                            setTimeout(function() { window.location.href = '/TradingBot/Portfolio'; }, 500);
                         } else showScannerAlert('Hata', data.error || 'Alım işlemi başarısız.');
                     }
                 })
@@ -1099,7 +1106,7 @@
                         setTimeout(function() {
                             overlay.style.display = 'none';
                             showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
-                        }, 1200);
+                        }, 400);
                     } else {
                         showScannerAlert('Hata', 'İstek hatası: ' + (err.message || err));
                     }

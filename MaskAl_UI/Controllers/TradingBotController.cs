@@ -944,6 +944,10 @@ public class TradingBotController : Controller
                 if (analysis == null)
                     return Json(new { success = false, error = "Test coin analizi oluşturulamadı.", timestamp });
             }
+            else if (request.Snapshot != null && request.Snapshot.CurrentPrice > 0 && request.Snapshot.RecommendedQuantity > 0)
+            {
+                analysis = BuildAnalysisFromSnapshot(request.Symbol!, request.Snapshot);
+            }
             else
             {
                 analysis = _marketCache.GetTopAiCoins().FirstOrDefault(c => string.Equals(c.Symbol, request.Symbol, StringComparison.OrdinalIgnoreCase));
@@ -1060,6 +1064,43 @@ public class TradingBotController : Controller
             SuggestedEntryType = "Market",
             ExecutionType = "MARKET",
             DetectedPatterns = new List<string> { "TestCoin" },
+            AnalyzedAt = DateTime.UtcNow
+        };
+    }
+
+    /// <summary>Scanner "Al" butonu: Sayfadaki mevcut analizi kullanır; cache/canlı analiz atlanır, anında emir.</summary>
+    private static CoinAnalysis BuildAnalysisFromSnapshot(string symbol, TradeRequestSnapshot snapshot)
+    {
+        decimal price = snapshot.CurrentPrice;
+        decimal atr = snapshot.nATR > 0
+            ? (price * (snapshot.nATR.Value / 100m))
+            : (price * TradingBotConstants.LadderFillAtrFallbackPercent);
+        decimal sl = snapshot.StopLoss > 0 ? snapshot.StopLoss : Math.Round(price - (TradingBotConstants.K1Min * atr), TradingBotConstants.PriceDecimalPlaces);
+        decimal tp = snapshot.TakeProfit > 0 ? snapshot.TakeProfit : Math.Round(price + (TradingBotConstants.K2Normal * atr), TradingBotConstants.PriceDecimalPlaces);
+        decimal price2 = TradingBotConstants.GetLadderStage2Price(price, atr);
+        decimal price3 = TradingBotConstants.GetLadderStage3Price(price, atr);
+        price2 = Math.Round(price2, TradingBotConstants.PriceDecimalPlaces);
+        price3 = Math.Round(price3, TradingBotConstants.PriceDecimalPlaces);
+
+        return new CoinAnalysis
+        {
+            Symbol = symbol,
+            CurrentPrice = price,
+            Change24h = 0,
+            Volume24h = 0,
+            Score = 70m,
+            InstitutionalRating = "A",
+            StopLoss = sl,
+            TakeProfit = tp,
+            PassesFilters = true,
+            IsTradeable = true,
+            RecommendedQuantity = Math.Round(snapshot.RecommendedQuantity, TradingBotConstants.QuantityDecimalPlaces),
+            ATR = atr,
+            LadderStagePrices = new List<decimal> { price2, price3 },
+            Rationale = "Scanner Al — anlık snapshot ile anında emir",
+            RationaleSummary = "Scanner Al (snapshot)",
+            ExecutionType = "MARKET",
+            DetectedPatterns = new List<string> { "ManualAl" },
             AnalyzedAt = DateTime.UtcNow
         };
     }
@@ -1209,6 +1250,17 @@ public class TradingBotController : Controller
         public decimal Quantity { get; set; }
         /// <summary>true = Al butonu (cache yoksa canlı fiyat ile alım); false = Quantum Execute (yalnızca sinyal/cache geçerliyse).</summary>
         public bool AllowLiveAnalysis { get; set; }
+        /// <summary>Scanner'dan gönderilen anlık analiz; varsa cache/canlı analiz atlanır, anında emir atılır.</summary>
+        public TradeRequestSnapshot? Snapshot { get; set; }
+    }
+
+    public class TradeRequestSnapshot
+    {
+        public decimal CurrentPrice { get; set; }
+        public decimal RecommendedQuantity { get; set; }
+        public decimal StopLoss { get; set; }
+        public decimal TakeProfit { get; set; }
+        public decimal? nATR { get; set; }
     }
 }
 #endregion
