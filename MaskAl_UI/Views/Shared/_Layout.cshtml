@@ -34,6 +34,15 @@
             transition: all 0.3s;
         }
         #backToTop:hover { transform: translateY(-5px); background: #ffdb4d; }
+        .nav-group-toggle { cursor: pointer; }
+        .nav-group-toggle .nav-chevron { transition: transform .25s ease; font-size: 0.7rem; opacity: 0.8; }
+        .nav-group-toggle[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
+        .nav-sidebar-menu .nav-link p { margin: 0; }
+        .content-wrapper h1, .content-wrapper h2, .content-wrapper h3,
+        .content-wrapper h4, .content-wrapper h5, .content-wrapper h6,
+        .content-wrapper .section-title, .content-wrapper .fw-bold.section-title {
+            color: #000 !important;
+        }
     </style>
     @RenderSection("Styles", required: false)
 </head>
@@ -57,7 +66,7 @@
             </a>
 
             <div class="sidebar-content">
-                <nav class="mt-2">
+                <nav class="mt-2 nav-sidebar-menu">
                     <ul class="nav nav-sidebar flex-column">
                         <li class="nav-item">
                             <a class="nav-link" asp-controller="Home" asp-action="Index">
@@ -65,95 +74,125 @@
                                 <p>Ana Sayfa</p>
                             </a>
                         </li>
-                        
-                        <li class="nav-header text-uppercase small fw-bold text-muted mt-3 mb-1 px-3">Piyasalar</li>
-                        
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Borsa" asp-action="Index">
-                                <i class="fas fa-chart-line nav-icon"></i>
-                                <p>Borsa İstanbul <span class="badge bg-success float-end">Canlı</span></p>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Market" asp-action="Index">
-                                <i class="fas fa-globe nav-icon"></i>
-                                <p>Küresel Piyasalar</p>
-                            </a>
-                        </li>
-
-                        <li class="nav-header text-uppercase small fw-bold text-muted mt-3 mb-1 px-3">Kripto & Algoritmik Trade</li>
 
                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="TradingBot" asp-action="Scanner">
-                                <i class="fas fa-radar nav-icon"></i>
-                                <p>Market Scanner <span class="badge bg-warning float-end">Yapay Zeka</span></p>
+                            <a class="nav-link nav-group-toggle" data-bs-toggle="collapse" href="#menuPiyasalar" role="button" aria-expanded="true" aria-controls="menuPiyasalar">
+                                <i class="fas fa-chart-pie nav-icon"></i>
+                                <p class="flex-grow-1">Piyasalar</p>
+                                <i class="fas fa-chevron-down nav-chevron"></i>
                             </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="TradingBot" asp-action="LivePrices">
-                                <i class="fas fa-list nav-icon text-info"></i>
-                                <p>Canlı Borsası</p>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="CoinData" asp-action="Index">
-                                <i class="fas fa-database nav-icon text-warning"></i>
-                                <p>Coin Veri Servisi</p>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="TradingBot" asp-action="TestCoin">
-                                <i class="fas fa-vial nav-icon text-info"></i>
-                                <p>Test Sayfamız</p>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="TradingBot" asp-action="Portfolio">
-                                <i class="fas fa-wallet nav-icon"></i>
-                                <p>Portföy Yönetimi</p>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="TradingBot" asp-action="Log">
-                                <i class="fas fa-clipboard-list nav-icon text-info"></i>
-                                <p>Alım/Satım Log</p>
-                            </a>
-                        </li>
-                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="Trading" asp-action="Index">
-                                <i class="fas fa-exchange-alt nav-icon"></i>
-                                <p>Manuel Al/Sat</p>
-                            </a>
+                            <ul class="nav flex-column collapse show ps-4 pb-1" id="menuPiyasalar">
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="Borsa" asp-action="Index">
+                                        <i class="fas fa-chart-line nav-icon"></i>
+                                        <p>Borsa İstanbul <span class="badge bg-success ms-1">Canlı</span></p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="Market" asp-action="Index">
+                                        <i class="fas fa-globe nav-icon"></i>
+                                        <p>Küresel Piyasalar</p>
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
 
-                        <li class="nav-header text-uppercase small fw-bold text-muted mt-3 mb-1 px-3">Teknoloji & Platform</li>
-                        
                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="AI" asp-action="Sentiment">
-                                <i class="fas fa-brain nav-icon"></i>
-                                <p>AI Analiz Merkezi</p>
+                            <a class="nav-link nav-group-toggle" data-bs-toggle="collapse" href="#menuKripto" role="button" aria-expanded="true" aria-controls="menuKripto">
+                                <i class="fas fa-coins nav-icon"></i>
+                                <p class="flex-grow-1">Kripto & Trade</p>
+                                <i class="fas fa-chevron-down nav-chevron"></i>
                             </a>
+                            <ul class="nav flex-column collapse show ps-4 pb-1" id="menuKripto">
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="TradingBot" asp-action="Scanner">
+                                        <i class="fas fa-radar nav-icon"></i>
+                                        <p>Market Scanner <span class="badge bg-warning text-dark ms-1">AI</span></p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="TradingBot" asp-action="Portfolio">
+                                        <i class="fas fa-wallet nav-icon"></i>
+                                        <p>Portföy</p>
+                                    </a>
+                                </li>
+                             
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="CoinData" asp-action="Index">
+                                        <i class="fas fa-database nav-icon"></i>
+                                        <p>Coin Veri Servisi</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="TradingBot" asp-action="TestCoin">
+                                        <i class="fas fa-vial nav-icon"></i>
+                                        <p>Test Sayfası</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="TradingBot" asp-action="LivePrices">
+                                        <i class="fas fa-list nav-icon"></i>
+                                        <p>Canlı Borsası</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="Trading" asp-action="Index">
+                                        <i class="fas fa-exchange-alt nav-icon"></i>
+                                        <p>Manuel Al/Sat</p>
+                                    </a>
+                                </li>
+
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="TradingBot" asp-action="Log">
+                                        <i class="fas fa-clipboard-list nav-icon"></i>
+                                        <p>Alım/Satım Log</p>
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
-                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="DataPlatform" asp-action="Index">
-                                <i class="fas fa-database nav-icon"></i>
-                                <p>Veri Platformu</p>
-                            </a>
-                        </li>
+
                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="CloudIntegration" asp-action="Index">
-                                <i class="fas fa-cloud nav-icon"></i>
-                                <p>Bulut Entegrasyonu</p>
+                            <a class="nav-link nav-group-toggle" data-bs-toggle="collapse" href="#menuTeknoloji" role="button" aria-expanded="false" aria-controls="menuTeknoloji">
+                                <i class="fas fa-microchip nav-icon"></i>
+                                <p class="flex-grow-1">Teknoloji</p>
+                                <i class="fas fa-chevron-down nav-chevron"></i>
                             </a>
+                            <ul class="nav flex-column collapse ps-4 pb-1" id="menuTeknoloji">
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="AI" asp-action="Sentiment">
+                                        <i class="fas fa-brain nav-icon"></i>
+                                        <p>AI Analiz Merkezi</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="DataPlatform" asp-action="Index">
+                                        <i class="fas fa-database nav-icon"></i>
+                                        <p>Veri Platformu</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="CloudIntegration" asp-action="Index">
+                                        <i class="fas fa-cloud nav-icon"></i>
+                                        <p>Bulut Entegrasyonu</p>
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
-                        
-                         <li class="nav-header text-uppercase small fw-bold text-muted mt-3 mb-1 px-3">Sistem</li>
-                        
-                         <li class="nav-item">
-                            <a class="nav-link" asp-controller="Governance" asp-action="Index">
+
+                        <li class="nav-item">
+                            <a class="nav-link nav-group-toggle" data-bs-toggle="collapse" href="#menuSistem" role="button" aria-expanded="false" aria-controls="menuSistem">
                                 <i class="fas fa-cogs nav-icon"></i>
-                                <p>Yönetim Paneli</p>
+                                <p class="flex-grow-1">Sistem</p>
+                                <i class="fas fa-chevron-down nav-chevron"></i>
                             </a>
+                            <ul class="nav flex-column collapse ps-4 pb-1" id="menuSistem">
+                                <li class="nav-item">
+                                    <a class="nav-link" asp-controller="Governance" asp-action="Index">
+                                        <i class="fas fa-sliders-h nav-icon"></i>
+                                        <p>Yönetim Paneli</p>
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                     </ul>
                 </nav>
@@ -206,11 +245,19 @@
             }
         }
         
-        // Active Link Highlighter
+        // Active Link Highlighter + open parent group
         const path = window.location.pathname;
-        document.querySelectorAll('.nav-sidebar .nav-link').forEach(link => {
-            if (link.getAttribute('href') === path) {
+        document.querySelectorAll('.nav-sidebar .nav-link[href]').forEach(link => {
+            const href = link.getAttribute('href');
+            if (href && (path === href || path === href + '/')) {
                 link.classList.add('active');
+                var parent = link.closest('.collapse');
+                if (parent && parent.id) {
+                    var bsCollapse = bootstrap.Collapse.getInstance(parent) || new bootstrap.Collapse(parent, { toggle: false });
+                    bsCollapse.show();
+                    var toggle = document.querySelector('[href="#' + parent.id + '"]');
+                    if (toggle) { toggle.setAttribute('aria-expanded', 'true'); }
+                }
             }
         });
 
