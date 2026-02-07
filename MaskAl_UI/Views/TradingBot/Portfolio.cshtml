@@ -5,128 +5,316 @@
             --card-inner: rgba(13, 17, 23, 0.7);
             --accent-green: #00ff9d;
             --accent-red: #ff4d4d;
-            --text-main: #f0f6fc;
-            --text-muted: #8b949e;
+            --accent-amber: #f59e0b;
+            --accent-blue: #3b82f6;
+            --text-main: #111111;
+            --text-muted: #444444;
             --border-glow: rgba(0, 255, 157, 0.2);
             --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.25);
+            --shadow-glow: 0 0 40px rgba(0, 255, 157, 0.08);
         }
 
-        body { 
-            background: var(--deep-night); 
-            color: var(--text-main); 
-            font-family: 'Inter', sans-serif;
+        body {
+            background: #f1f5f9;
+            color: #111111;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             overflow-x: hidden;
         }
 
-        /* Institutional Dashboard Header */
+        /* Command Center Header - açık zemin */
         .master-header {
-            background: linear-gradient(180deg, rgba(0,255,157,0.05) 0%, transparent 100%);
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.98) 100%);
             padding: 2rem 0;
             margin-bottom: 2rem;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+        .master-header::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent-green), transparent);
+            opacity: 0.3;
         }
 
+        /* Status pills - high-tech indicators */
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .status-pill-live {
+            background: rgba(0, 255, 157, 0.15);
+            border: 1px solid rgba(0, 255, 157, 0.4);
+            color: var(--accent-green);
+            box-shadow: 0 0 12px rgba(0, 255, 157, 0.2);
+        }
+        .status-pill-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+        @@keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.1); }
+        }
+
+        /* Glassmorphism cards - açık zemin üzerinde siyah yazı */
         .quantum-card {
-            background: var(--card-inner);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 0, 0, 0.1);
             border-radius: 16px;
             padding: 1.5rem;
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             position: relative;
             overflow: hidden;
+            box-shadow: var(--shadow-soft);
         }
-
+        .quantum-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+        }
         .quantum-card:hover {
-            border-color: var(--accent-green);
-            box-shadow: 0 0 30px rgba(0, 255, 157, 0.1);
-            transform: translateY(-5px);
+            border-color: rgba(0, 255, 157, 0.25);
+            box-shadow: var(--shadow-soft), var(--shadow-glow);
+            transform: translateY(-2px);
         }
 
-        .card-label { color: #000000 !important; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
-        .card-value { font-size: 1.8rem; font-weight: 800; margin: 0.5rem 0; font-family: 'JetBrains Mono', monospace; color: #000000 !important; }
+        .card-label {
+            color: #333333 !important;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-weight: 600;
+        }
+        .card-value {
+            font-size: 1.75rem;
+            font-weight: 800;
+            margin: 0.5rem 0;
+            font-family: 'JetBrains Mono', 'SF Mono', monospace;
+            color: #000000 !important;
+            letter-spacing: -0.02em;
+        }
 
-        /* Position Table Glassmorphism */
+        /* Glass table container - açık zemin, siyah yazı */
         .glass-table-container {
-            background: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(0,0,0,0.1);
-            border-radius: 12px;
-            padding: 1rem;
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            border-radius: 16px;
+            padding: 1.25rem;
+            box-shadow: var(--shadow-soft);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .glass-table-container:hover {
+            border-color: rgba(255, 255, 255, 0.12);
         }
 
-        .table-quantum { color: #000000 !important; margin-bottom: 0; }
-        .table-quantum th { border-top: none; color: #000000 !important; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; padding: 1.2rem; }
-        .table-quantum td { border-top: 1px solid rgba(0,0,0,0.1); vertical-align: middle; padding: 1.2rem; color: #000000 !important; }
-        .table-quantum tr.position-row:hover { background: rgba(0, 255, 157, 0.06); }
-        
+        .table-quantum {
+            color: var(--text-main) !important;
+            margin-bottom: 0;
+        }
+        .table-quantum th {
+            border-top: none;
+            border-bottom: 1px solid rgba(0,0,0,0.12);
+            color: #333333 !important;
+            font-weight: 700;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            padding: 1rem 1rem;
+        }
+        .table-quantum td {
+            border-top: 1px solid rgba(0,0,0,0.06);
+            vertical-align: middle;
+            padding: 1rem;
+            color: #000000 !important;
+        }
+        .table-quantum tbody tr.position-row {
+            transition: background 0.2s ease;
+        }
+        .table-quantum tbody tr.position-row:hover {
+            background: rgba(0, 255, 157, 0.05);
+        }
+
         .symbol-badge {
-            background: rgba(255,255,255,0.05);
-            padding: 0.4rem 0.8rem;
+            background: rgba(0,0,0,0.06);
+            padding: 0.4rem 0.75rem;
             border-radius: 8px;
             font-weight: 700;
-            border: 1px solid rgba(255,255,255,0.1);
+            font-size: 0.85rem;
+            border: 1px solid rgba(0,0,0,0.12);
+            color: #000 !important;
         }
 
-        /* Quantum Trade Modal */
+        /* Modal */
         .modal-quantum .modal-content {
-            background: var(--deep-night);
-            border: 1px solid var(--accent-green);
-            box-shadow: 0 0 50px rgba(0, 255, 157, 0.15);
+            background: #0d1117;
+            border: 1px solid rgba(0, 255, 157, 0.25);
+            box-shadow: 0 0 60px rgba(0, 255, 157, 0.12);
             border-radius: 20px;
-            color: var(--text-main);
+            color: #f0f6fc;
         }
-
-        .modal-header-quantum { border-bottom: 1px solid rgba(255,255,255,0.1); padding: 1.5rem; }
+        .modal-header-quantum {
+            border-bottom: 1px solid var(--glass-border);
+            padding: 1.5rem;
+        }
         .rationale-box {
             background: rgba(0, 255, 157, 0.05);
             border-left: 4px solid var(--accent-green);
             padding: 1rem;
-            border-radius: 4px;
+            border-radius: 8px;
             margin: 1rem 0;
             font-style: italic;
         }
-
         .ladder-step {
             display: flex;
             align-items: center;
             margin-bottom: 1rem;
             padding: 0.8rem;
-            background: rgba(255,255,255,0.02);
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            border: 1px solid var(--glass-border);
+        }
+        .step-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 1rem;
+            font-size: 0.8rem;
+        }
+        .step-active {
+            background: var(--accent-green);
+            color: #000;
+            box-shadow: 0 0 14px rgba(0, 255, 157, 0.5);
+        }
+        .step-pending {
+            background: rgba(0,0,0,0.06);
+            color: #444;
+            border: 1px solid rgba(0,0,0,0.12);
+        }
+        .btn-close-quantum {
+            background: var(--accent-red);
+            border: none;
+            font-weight: 700;
+            padding: 0.6rem 1.5rem;
+            border-radius: 8px;
+            width: 100%;
+            color: #fff;
+            transition: opacity 0.2s, transform 0.2s;
+        }
+        .btn-close-quantum:hover {
+            opacity: 0.9;
+            transform: scale(1.01);
+        }
+
+        .glow-text-green { color: var(--accent-green); text-shadow: 0 0 20px rgba(0, 255, 157, 0.4); }
+        .glow-text-red { color: var(--accent-red); text-shadow: 0 0 20px rgba(255, 77, 77, 0.4); }
+
+        #positionTabs .nav-link:focus-visible {
+            outline: 2px solid var(--accent-green);
+            outline-offset: 2px;
             border-radius: 8px;
         }
-        .step-icon { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 1rem; }
-        .step-active { background: var(--accent-green); color: black; box-shadow: 0 0 10px var(--accent-green); }
-        .step-pending { background: #30363d; color: var(--text-muted); }
+        #positionTabs .nav-link {
+            border-radius: 8px;
+            transition: background 0.2s, color 0.2s;
+        }
+        #positionTabs .nav-link.active {
+            background: rgba(0, 255, 157, 0.2) !important;
+            color: var(--accent-green) !important;
+            border: 1px solid rgba(0, 255, 157, 0.3);
+        }
 
-        .btn-close-quantum { background: var(--accent-red); border: none; font-weight: 700; padding: 0.6rem 1.5rem; border-radius: 8px; width: 100%; }
-
-        .glow-text-green { text-shadow: 0 0 10px var(--accent-green); color: var(--accent-green); }
-        .glow-text-red { text-shadow: 0 0 10px var(--accent-red); color: var(--accent-red); }
-        /* FAZ 8: Klavye erişilebilirliği — sekme odağı belirgin */
-        #positionTabs .nav-link:focus-visible { outline: 2px solid var(--accent-green); outline-offset: 2px; border-radius: 6px; }
-        .quantum-monitor-flash { animation: quantumGreenFlash 1.5s ease-out; }
+        .quantum-monitor-flash {
+            animation: quantumGreenFlash 1.5s ease-out;
+        }
         @@keyframes quantumGreenFlash {
             0% { box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.08); }
             70% { box-shadow: 0 0 25px 8px rgba(0, 255, 157, 0.25); background: rgba(0, 255, 157, 0.06); }
             100% { box-shadow: none; background: rgba(0,0,0,0.4); }
         }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 10px var(--accent-green);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        .btn-outline-command {
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
+            border-radius: 10px;
+            transition: border-color 0.2s, background 0.2s;
+        }
+        .btn-outline-command:hover {
+            border-color: var(--accent-green);
+            background: rgba(0, 255, 157, 0.08);
+            color: var(--accent-green);
+        }
+
+        .section-title {
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            color: #000000 !important;
+        }
+        .section-title .fa { opacity: 0.9; }
+
+        /* Sayfa içeriği metinleri siyah okunabilir */
+        .container-fluid { color: #111 !important; }
+        .container-fluid .card-value,
+        .container-fluid .card-label,
+        .container-fluid .table-quantum th,
+        .container-fluid .table-quantum td,
+        .container-fluid .section-title,
+        .container-fluid .fw-bold,
+        .container-fluid .small,
+        .container-fluid p { color: #111 !important; }
+        .container-fluid .text-muted,
+        .container-fluid .text-muted.small { color: #444 !important; }
     </style>
 }
 
 <div class="master-header">
     <div class="container-fluid">
-        <div class="d-flex justify-content-between align-items-center">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
-                <h4 class="mb-0 opacity-50" style="color: #000000 !important;">QUANTUM EXECUTION ENGINE</h4>
-                <h1 class="fw-black mb-0" style="color: #000000 !important;">PORTFOLIO COMMAND CENTER</h1>
+                <div class="small text-uppercase mb-1" style="letter-spacing: 0.15em; color: #444;">TradingBot</div>
+                <h1 class="fw-bold mb-0" style="color: #000000 !important; font-size: 1.75rem;">Portfolio Command Center</h1>
             </div>
-            <div class="text-end">
-                <div class="card-label" style="color: #000000 !important;">Sistem Durumu</div>
-                <div class="d-flex align-items-center justify-content-end">
-                    <span class="pulse-dot me-2"></span>
-                    <span class="fw-bold" style="color: #000000 !important;">OTONOM AKTİF</span>
-                </div>
-                <div class="small" style="font-size: 0.7rem; color: #000000 !important;">Son Senkronizasyon: <span id="lastSyncTime" style="color: #000000 !important;">--:--:--</span></div>
+            <div class="d-flex flex-column align-items-end gap-1">
+                <span class="status-pill status-pill-live">
+                    <span class="pulse-dot"></span>
+                    <span>LIVE</span>
+                </span>
+                <div class="small" style="font-size: 0.7rem; color: #444;">Son senkronizasyon: <span id="lastSyncTime">--:--:--</span></div>
             </div>
         </div>
     </div>
@@ -139,16 +327,16 @@
             <div class="quantum-card">
                 <div class="card-label">Net Portföy Değeri</div>
                 <div class="card-value" id="valTotal">$0.00</div>
-                <div class="progress mt-2" style="height: 4px; background: rgba(255,255,255,0.1);">
-                    <div class="progress-bar bg-success" style="width: 70%"></div>
+                <div class="progress mt-2" style="height: 4px; background: rgba(255,255,255,0.08); border-radius: 4px;">
+                    <div class="progress-bar bg-success" style="width: 70%; border-radius: 4px;"></div>
                 </div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="quantum-card">
                 <div class="card-label">Kullanılabilir Bakiye</div>
-                <div class="card-value text-muted" id="valBalance">$0.00</div>
-                <div class="mt-2 small"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
+                <div class="card-value" id="valBalance" style="color: #333 !important;">$0.00</div>
+                <div class="mt-2 small" style="color: #444;"><i class="fas fa-lock me-1"></i> <span id="valLocked">$0.00</span> Rezerve</div>
             </div>
         </div>
         <div class="col-md-3" role="region" aria-label="Toplam kar zarar açık pozisyonlar">
@@ -156,31 +344,31 @@
                 <div class="card-label">Toplam Kar/Zarar</div>
                 <div class="card-value" id="valPnL">$0.00</div>
                 <div id="valPnLPercent" class="small fw-bold">0.00%</div>
-                <div id="valPnLSub" class="small mt-1" style="color: #000000 !important; font-size: 0.7rem;">Açık pozisyonlar (henüz satılmadı).</div>
+                <div id="valPnLSub" class="small mt-1" style="font-size: 0.7rem; color: #444;">Açık pozisyonlar (henüz satılmadı).</div>
             </div>
         </div>
         <div class="col-md-3" role="region" aria-label="Win rate ve toplam işlem sayısı">
             <div class="quantum-card" title="Kapanan işlemlerde kârla kapanan oranı (yüzde). Backend 0-100 aralığında gönderir.">
                 <div class="card-label">Algoritmik Başarı (Win Rate)</div>
                 <div class="card-value glow-text-green" id="valWinRate">0%</div>
-                <div class="mt-2 small"><span id="lblTotalTrades">0</span> Toplam İşlem</div>
+                <div class="mt-2 small" style="color: #444;"><span id="lblTotalTrades">0</span> Toplam İşlem</div>
             </div>
         </div>
     </div>
 
-    <!-- İşlem özeti kartı: bakiye, kar/zarar, süre -->
+    <!-- İşlem özeti kartı -->
     <div class="row g-4 mb-4">
         <div class="col-12">
             <div class="glass-table-container p-4" id="sessionSummaryCard">
-                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-pie text-primary me-2"></i>İŞLEM ÖZETİ</h5>
-                <div class="row g-3 small" style="color: #000000 !important;">
+                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-chart-pie text-primary me-2"></i>İşlem Özeti</h5>
+                <div class="row g-3 small">
                     <div class="col-6 col-md-3">
                         <div class="text-muted">Başlangıç bakiyesi</div>
-                        <div class="fw-bold" id="summaryInitialBalance">$0.00</div>
+                        <div class="fw-bold" id="summaryInitialBalance" style="color: #000;">$0.00</div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="text-muted">Şu an portföy değeri</div>
-                        <div class="fw-bold" id="summaryTotalValue">$0.00</div>
+                        <div class="fw-bold" id="summaryTotalValue" style="color: #000;">$0.00</div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div class="text-muted">Toplam kâr (kazanılan)</div>
@@ -200,8 +388,8 @@
                         <div class="fw-bold" id="summaryTotalTrades">0</div>
                     </div>
                 </div>
-                <div class="alert alert-info mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(13, 110, 253, 0.08); border: 1px solid rgba(13, 110, 253, 0.3); border-radius: 8px; color: #000000;">
-                    <i class="fas fa-info-circle me-1"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
+                <div class="alert mt-3 mb-0 py-2 px-3 small" role="note" style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; color: #444;">
+                    <i class="fas fa-info-circle me-1 text-info"></i> Açık pozisyonlar kârda olsa bile, kapanan işlemlerde toplam zarar olabilir. &quot;Toplam Kar/Zarar&quot; açık pozisyonları, &quot;Net getiri&quot; ise yalnızca kapanan işlemleri gösterir.
                 </div>
             </div>
         </div>
@@ -212,16 +400,16 @@
         <div class="col-lg-8">
             <div class="glass-table-container mb-4">
                 <div class="d-flex justify-content-between align-items-center mb-4 px-3 flex-wrap gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-bolt text-warning me-2"></i>AÇIK POZİSYONLAR</h5>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="mb-0 fw-bold section-title"><i class="fas fa-bolt text-warning me-2"></i>Açık Pozisyonlar</h5>
                         <ul class="nav nav-pills nav-sm gap-1 mb-0" id="positionTabs" role="tablist" aria-label="Pozisyon filtreleri: Tümü, Scanner tetiklenen, Manuel veya Bot">
-                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" role="tab" aria-selected="true" style="color: #000;">Tümü (<span id="countAll">0</span>)</a></li>
-                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" role="tab" aria-selected="false" style="color: #000;">Scanner Tetiklenen (<span id="countScanner">0</span>)</a></li>
-                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="manual" id="tabManual" role="tab" aria-selected="false" style="color: #000;" title="Scanner dışı: manuel veya kademe dolumu ile açılan pozisyonlar">Manuel / Bot (<span id="countManual">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2 active" href="#" data-tab="all" id="tabAll" role="tab" aria-selected="true">Tümü (<span id="countAll">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="scanner" id="tabScanner" role="tab" aria-selected="false">Scanner (<span id="countScanner">0</span>)</a></li>
+                            <li class="nav-item" role="presentation"><a class="nav-link py-1 px-2" href="#" data-tab="manual" id="tabManual" role="tab" aria-selected="false" title="Scanner dışı: manuel veya kademe dolumu ile açılan pozisyonlar">Manuel / Bot (<span id="countManual">0</span>)</a></li>
                         </ul>
                     </div>
-                    <button class="btn btn-sm btn-outline-dark border-1" onclick="loadPortfolio()">
-                        <i class="fas fa-sync-alt me-1"></i> GÜNCELLE
+                    <button class="btn btn-sm btn-outline-command" onclick="loadPortfolio()">
+                        <i class="fas fa-sync-alt me-1"></i> Güncelle
                     </button>
                 </div>
                 <p id="positionFilterSummary" class="small text-muted mb-2 px-3" aria-live="polite">Scanner: 0 pozisyon | Scanner dışı (Manuel/Bot): 0 pozisyon</p>
@@ -229,14 +417,14 @@
                     <table class="table table-quantum" id="positionsTable" aria-label="Açık pozisyonlar listesi">
                         <thead>
                             <tr>
-                                <th>VARLIK</th>
-                                <th>KAYNAK</th>
-                                <th>MİKTAR</th>
-                                <th>GİRİŞ FİYATI</th>
-                                <th>GÜNCEL FİYAT</th>
-                                <th>KAR/ZARAR</th>
-                                <th>SÜRE</th>
-                                <th>ANALİZ</th>
+                                <th>Varlık</th>
+                                <th>Kaynak</th>
+                                <th>Miktar</th>
+                                <th>Giriş Fiyatı</th>
+                                <th>Güncel Fiyat</th>
+                                <th>Kar/Zarar</th>
+                                <th>Süre</th>
+                                <th>Analiz</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -246,53 +434,53 @@
                 </div>
             </div>
 
-            <!-- BEKLEYEN EMİRLER (açık emirler – alım kademeleri) -->
+            <!-- BEKLEYEN EMİRLER -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-stream text-primary me-2"></i>BEKLEYEN EMİRLER (Açık Emirler)</h5>
+                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-stream text-primary me-2"></i>Bekleyen Emirler (Açık Emirler)</h5>
                 <p class="small text-muted px-2 mb-2">Kademeli alımda henüz gerçekleşmeyen limit emirler. Fiyat hedefe gelince otomatik alım yapılır.</p>
                 <div id="pendingOrdersList" class="px-2">
                     <!-- JS Injected -->
                 </div>
             </div>
 
-            <!-- Satın Alındı / Satıldı (Son işlemler) – her zaman görünür -->
+            <!-- Satın Alındı / Satıldı -->
             <div class="glass-table-container mb-4" id="recentTradesSection" style="min-height: 200px;">
-                <h5 class="mb-3 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-history text-info me-2"></i>SATIN ALINDI / SATILDI</h5>
-                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi. Kâr/zarar ve kapanış nedeni burada listelenir.</p>
+                <h5 class="mb-3 fw-bold section-title px-2"><i class="fas fa-history text-info me-2"></i>Satın Alındı / Satıldı</h5>
+                <p class="small text-muted px-2 mb-2">Kapanan pozisyonlar ve gerçekleşen alım-satım geçmişi.</p>
                 <div class="table-responsive">
                     <table class="table table-quantum mb-0" id="recentTradesTable">
                         <thead>
-                            <tr style="color: #000000 !important;">
-                                <th>VARLIK</th>
-                                <th>YÖN</th>
-                                <th>GİRİŞ → ÇIKIŞ</th>
-                                <th>KÂR/ZARAR</th>
-                                <th>KAPANIŞ</th>
+                            <tr>
+                                <th>Varlık</th>
+                                <th>Yön</th>
+                                <th>Giriş → Çıkış</th>
+                                <th>Kâr/Zarar</th>
+                                <th>Kapanış</th>
                             </tr>
                         </thead>
                         <tbody id="recentTradesBody">
-                            <tr><td colspan="5" class="text-center py-4 small" style="color: #000000 !important;">Henüz kapanan işlem yok. Pozisyon satıldığında veya stop/hedef ile kapandığında burada görünür.</td></tr>
+                            <tr><td colspan="5" class="text-center py-4 small text-muted">Henüz kapanan işlem yok. Pozisyon satıldığında veya stop/hedef ile kapandığında burada görünür.</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- RAMAK KALA (NEAR-MISS) TRACKER - 10 satır görünür, fazlası scroll -->
+            <!-- RAMAK KALA -->
             <div class="glass-table-container">
                 <div class="d-flex justify-content-between align-items-center mb-2 px-3">
-                    <h5 class="mb-0 fw-bold" style="color: #000000 !important;"><i class="fas fa-eye me-2"></i>RAMAK KALA (NEAR-MISS SETUPS)</h5>
-                    <span class="badge bg-info text-dark" id="nearMissCount">TOPLAM: 0</span>
+                    <h5 class="mb-0 fw-bold section-title"><i class="fas fa-eye me-2"></i>Ramak Kala (Near-Miss Setups)</h5>
+                    <span class="badge bg-info text-dark px-3 py-2" id="nearMissCount" style="font-size: 0.7rem;">TOPLAM: 0</span>
                 </div>
                 <p class="small text-muted px-3 mb-2">İlk 10 kayıt görünür; aşağı kaydırarak geri kalanı inceleyebilirsiniz.</p>
                 <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
                     <table class="table table-quantum mb-0" id="nearMissTable">
                         <thead>
-                            <tr style="color: #000000 !important;">
-                                <th>VARLIK</th>
-                                <th>AI SKORU</th>
-                                <th>GEREKÇE</th>
-                                <th>EKSELİK (GAP)</th>
-                                <th>İVMELENME</th>
+                            <tr>
+                                <th>Varlık</th>
+                                <th>AI Skoru</th>
+                                <th>Gerekçe</th>
+                                <th>Eksiklik (Gap)</th>
+                                <th>İvmelenme</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -303,20 +491,19 @@
             </div>
         </div>
 
-        <!-- Sağ kolon: Anlık değer + Veri hattı -->
+        <!-- Sağ kolon -->
         <div class="col-lg-4">
-            <!-- ANLIK PAZAR LİSTESİ – Aldığınız ürünlerin anlık fiyatı (saliselik güncellenir) -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-2 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-coins text-warning me-2"></i>ANLIK PAZAR LİSTESİ</h5>
-                <p class="small text-muted px-2 mb-2">Pozisyonlarınızın anlık fiyatı ve değeri; veriler 2 saniyede bir güncellenir.</p>
+                <h5 class="mb-2 fw-bold section-title px-2"><i class="fas fa-coins text-warning me-2"></i>Anlık Pazar Listesi</h5>
+                <p class="small text-muted px-2 mb-2">Pozisyonlarınızın anlık fiyatı; veriler 2 saniyede bir güncellenir.</p>
                 <div class="table-responsive">
                     <table class="table table-quantum table-sm mb-0" id="liveMarketTable">
                         <thead>
                             <tr>
-                                <th>SEMBOL</th>
-                                <th>ANLIK FİYAT</th>
-                                <th>DEĞER (USDT)</th>
-                                <th>KAR/ZARAR %</th>
+                                <th>Sembol</th>
+                                <th>Anlık Fiyat</th>
+                                <th>Değer (USDT)</th>
+                                <th>Kar/Zarar %</th>
                             </tr>
                         </thead>
                         <tbody id="liveMarketBody">
@@ -325,18 +512,17 @@
                     </table>
                 </div>
             </div>
-            <!-- Kısa özet (içerik yazıları siyah) -->
             <div class="glass-table-container mb-4">
-                <h5 class="mb-2 fw-bold px-2" style="color: #000000 !important;"><i class="fas fa-chart-line text-success me-2"></i>ELİMDEKİ COİNLER – ÖZET</h5>
-                <div id="livePositionsSummary" class="px-2 text-black" style="color: #000000 !important;">
-                    <div class="text-center py-4 small" style="color: #000000 !important;">Açık pozisyon yok.</div>
+                <h5 class="mb-2 fw-bold section-title px-2"><i class="fas fa-chart-line text-success me-2"></i>Elimdeki Coinler – Özet</h5>
+                <div id="livePositionsSummary" class="px-2">
+                    <div class="text-center py-4 small text-muted">Açık pozisyon yok.</div>
                 </div>
             </div>
-            <!-- CANLI VERİ HATTI (MONITOR) -->
-            <div class="quantum-card mb-4 p-0 border-dark" id="quantumMonitorCard" style="background: rgba(0,0,0,0.4);">
-                <div class="bg-success text-black p-2 d-flex justify-content-between align-items-center" style="border-radius: 16px 16px 0 0;">
-                    <span class="small fw-bold text-black"><i class="fas fa-microchip me-1"></i>KUANTUM VERİ HATTI</span>
-                    <span class="badge bg-black text-success fw-bold" style="font-size: 0.6rem;" id="consoleStatus">SİNYAL HATTI AKTİF</span>
+            <!-- CANLI VERİ HATTI -->
+            <div class="quantum-card mb-4 p-0 overflow-hidden" id="quantumMonitorCard" style="background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border);">
+                <div class="d-flex justify-content-between align-items-center px-3 py-2" style="background: rgba(0, 255, 157, 0.1); border-bottom: 1px solid rgba(0, 255, 157, 0.2);">
+                    <span class="small fw-bold text-success"><i class="fas fa-microchip me-1"></i>Kuantum Veri Hattı</span>
+                    <span class="badge px-2 py-1 fw-bold status-pill-live" style="font-size: 0.6rem;" id="consoleStatus">Sinyal hattı aktif</span>
                 </div>
                 <div id="scanConsole" style="height: 200px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #00ff9d; line-height: 1.4; padding: 10px; background: #000;">
                     <div class="text-muted italic small">Sinyal hattı senkronizasyonu bekleniyor...</div>
@@ -358,7 +544,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="card-label mb-2">TRADE PLANI (Nereden aldık – Nerede satacağız – Stop)</div>
+                <div class="card-label mb-2">Trade planı (Giriş – Hedef – Stop)</div>
                 <div class="quantum-card py-3 mb-3">
                     <div class="row g-2 small">
                         <div class="col-6 col-md-3">
@@ -378,23 +564,23 @@
                             <div class="fw-bold" id="modalTrailingLabel">Aktif – kâr korunuyor</div>
                         </div>
                     </div>
-                    <p class="small text-muted mt-2 mb-0">Fiyat hedefe (TP) gelirse otomatik satış; stop (SL) seviyesine düşerse zarar durdur. İz süren stop ile yükselen fiyatta stop yukarı taşınır.</p>
+                    <p class="small text-muted mt-2 mb-0">Fiyat hedefe (TP) gelirse otomatik satış; stop (SL) seviyesine düşerse zarar durdur.</p>
                 </div>
-                <div class="card-label mb-2">NEDEN ALIYORUZ?</div>
+                <div class="card-label mb-2">Neden alıyoruz?</div>
                 <div id="modalNedenAlıyoruz" class="rationale-box mb-3" style="font-style: normal;">
-                    Bot, Scanner ve Portfolio analizine göre bu varlıkta yükseliş potansiyeli gördü. Gerekçe aşağıda özetleniyor.
+                    Bot, Scanner ve Portfolio analizine göre bu varlıkta yükseliş potansiyeli gördü.
                 </div>
-                <div class="card-label mb-2">BOT STRATEJİSİ (Scanner + Portfolio yorumu)</div>
+                <div class="card-label mb-2">Bot stratejisi (Scanner + Portfolio)</div>
                 <div id="modalBotStrateji" class="rationale-box mb-3">
                     Strateji detayı yükleniyor...
                 </div>
                 <div class="row">
                     <div class="col-md-6">
-                        <div class="card-label mb-2">YAPILAN / YAPILACAK İŞLEMLER (Kademeler)</div>
+                        <div class="card-label mb-2">Yapılan / Yapılacak işlemler (Kademeler)</div>
                         <div id="modalLadder">
                             <!-- JS Injected -->
                         </div>
-                        <div class="card-label mb-2 mt-3">RİSK YÖNETİMİ</div>
+                        <div class="card-label mb-2 mt-3">Risk yönetimi</div>
                         <div class="quantum-card mt-2 py-3">
                             <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">Stop Loss</span>
@@ -405,16 +591,16 @@
                                 <span class="text-success fw-bold" id="modalTP">$0.00</span>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span class="text-muted">İz Süren Stop</span>
-                                <span class="badge bg-success" id="modalTrailing">AKTİF</span>
+                                <span class="text-muted">İz süren stop</span>
+                                <span class="badge bg-success" id="modalTrailing">Aktif</span>
                             </div>
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <div class="card-label mb-2">ANLIK DURUM (Canlı takip)</div>
+                        <div class="card-label mb-2">Anlık durum</div>
                         <div class="quantum-card mt-2 py-3">
                             <div class="d-flex justify-content-between mb-2">
-                                <span class="text-muted">Güncel Fiyat</span>
+                                <span class="text-muted">Güncel fiyat</span>
                                 <span class="fw-bold" id="modalCurrentPrice">$0.00</span>
                             </div>
                             <div class="d-flex justify-content-between mb-2">
@@ -431,22 +617,20 @@
                             </div>
                         </div>
                         <div class="mt-3">
-                            <div class="card-label mb-2">ROBOT KARAR GEREKÇESİ (RATIONALE)</div>
-                            <div id="modalRationale" class="rationale-box small">
-                                -
-                            </div>
+                            <div class="card-label mb-2">Robot karar gerekçesi (Rationale)</div>
+                            <div id="modalRationale" class="rationale-box small">-</div>
                         </div>
                     </div>
                 </div>
                 <div class="mt-4">
-                    <button class="btn-close-quantum" onclick="closePositionCurrent()">POZİSYONU ANINDA TASFİYE ET (CLOSE)</button>
+                    <button class="btn-close-quantum" onclick="closePositionCurrent()">Pozisyonu anında tasfiye et (Close)</button>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Bekleyen Emir Strateji Modal -->
+<!-- Bekleyen Emir Modal -->
 <div class="modal fade modal-quantum" id="pendingOrderModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
@@ -458,15 +642,15 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="card-label mb-2">NEDEN ALIYORUZ?</div>
+                <div class="card-label mb-2">Neden alıyoruz?</div>
                 <div id="pendingModalNeden" class="rationale-box mb-3" style="font-style: normal;">
                     Kademeli giriş stratejisi: İlk kısım market ile alındı; bu emir hedef fiyata ulaştığında ek alım yapılacak.
                 </div>
-                <div class="card-label mb-2">BOT STRATEJİSİ (Scanner & Portfolio yorumu)</div>
+                <div class="card-label mb-2">Bot stratejisi (Scanner & Portfolio)</div>
                 <div id="pendingModalStrateji" class="rationale-box mb-3">
-                    Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Bot, ortalama maliyeti düşürmek için kademeli (OTE) giriş kullanıyor. Fiyat hedefe geldiğinde bu emir otomatik kullanılacak.
+                    Scanner bu sembolü yükseliş potansiyeli (A/AA/AAA) olarak işaretledi. Fiyat hedefe geldiğinde bu emir otomatik kullanılacak.
                 </div>
-                <div class="card-label mb-2">YAPILACAK İŞLEM DETAYI</div>
+                <div class="card-label mb-2">Yapılacak işlem detayı</div>
                 <div class="quantum-card py-3 mb-0">
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Emir tipi</span>
@@ -509,7 +693,6 @@
         let nearMissSetups = [];
         let currentPositionTab = 'all';
 
-        // SignalR Connection
         const connection = new signalR.HubConnectionBuilder()
             .withUrl("/tradingHub")
             .withAutomaticReconnect()
@@ -652,16 +835,16 @@
             if (!el) return;
             el.style.color = '#000000';
             if (!positions || positions.length === 0) {
-                el.innerHTML = '<div class="text-center py-4 small" style="color: #000000 !important;">Açık pozisyon yok. Bot alım yaptığında burada anlık değer görünecek.</div>';
+                el.innerHTML = '<div class="text-center py-4 small text-muted">Açık pozisyon yok. Bot alım yaptığında burada anlık değer görünecek.</div>';
                 return;
             }
             let html = '';
             positions.forEach(p => {
                 const pnlClass = p.unrealizedPnL >= 0 ? 'text-success' : 'text-danger';
-                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small" style="color: #000000 !important;">
-                    <span class="fw-bold" style="color: #000000 !important;">${p.symbol}</span>
-                    <span style="color: #000000 !important;">${formatCurrencyNoSymbol(p.currentPrice)}</span>
-                    <span style="color: #000000 !important;">${formatCurrency(p.currentValue)}</span>
+                html += `<div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary small">
+                    <span class="fw-bold">${p.symbol}</span>
+                    <span>${formatCurrencyNoSymbol(p.currentPrice)}</span>
+                    <span>${formatCurrency(p.currentValue)}</span>
                     <span class="${pnlClass} fw-bold">${p.unrealizedPnLPercent >= 0 ? '+' : ''}${p.unrealizedPnLPercent.toFixed(1)}%</span>
                 </div>`;
             });
@@ -703,7 +886,6 @@
         }
 
         function handleNearMiss(opp) {
-            // RAMAK KALA: 40-49% arası skorlar alım eşiğine çok yakın
             if (opp.score >= 40 && opp.score < 50) {
                 const idx = nearMissSetups.findIndex(o => o.symbol === opp.symbol);
                 if (idx > -1) {
@@ -713,7 +895,6 @@
                 }
                 renderNearMissTable();
             } else if (opp.score >= 50) {
-                // Eğer artık onaylanmış bir fırsatsa listeden çıkar
                 nearMissSetups = nearMissSetups.filter(o => o.symbol !== opp.symbol);
                 renderNearMissTable();
             }
@@ -722,17 +903,12 @@
         function renderNearMissTable() {
             const tbody = document.querySelector('#nearMissTable tbody');
             const countEl = document.getElementById('nearMissCount');
-            
-            // Score'a göre sırala (En yakından uzağa)
             nearMissSetups.sort((a, b) => b.score - a.score);
-            
             countEl.innerText = `TOPLAM: ${nearMissSetups.length}`;
-            
             if (nearMissSetups.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Veri hattından sinyal bekleniyor...</td></tr>';
                 return;
             }
-
             let html = '';
             nearMissSetups.forEach(opp => {
                 const gap = (50 - opp.score).toFixed(1);
@@ -752,24 +928,18 @@
         function updateLiveMonitor(data) {
             const consoleEl = document.getElementById('scanConsole');
             if (!consoleEl) return;
-
             let log = '';
             const timestamp = new Date().toLocaleTimeString();
-
             if (data.symbol === "SYSTEM") {
                 log = `<div class="text-warning fw-bold py-1 mt-1 mb-1 border-top border-bottom border-secondary" style="background: rgba(255,193,7,0.05);">[${timestamp}] ${data.message}</div>`;
             } else {
                 const status = data.isApproved ? '<span class="text-success fw-bold">ONAYLANDI ✓</span>' : '<span class="text-muted">Analiz Filtresinde...</span>';
                 log = `<div class="text-secondary"><span class="text-muted">[${timestamp}]</span> ⚡ <b class="text-info">${data.symbol}</b> taranıyor... ${status}</div>`;
             }
-
             consoleEl.insertAdjacentHTML('beforeend', log);
-            
-            // Limit logs for performance
             if (consoleEl.children.length > 30) {
                 consoleEl.removeChild(consoleEl.firstChild);
             }
-            
             consoleEl.scrollTop = consoleEl.scrollHeight;
         }
 
@@ -792,7 +962,6 @@
             }
         }
 
-        // FAZ 8 (rapor B.5, §5.3): Scanner dışı = triggerSource !== 'BOT_DISCOVERED' (Manuel / Bot sekmesi)
         function updatePositionTabCounts(positions) {
             positions = positions || [];
             const all = positions.length;
@@ -905,7 +1074,7 @@
                 let msg = currentPositionTab === 'scanner'
                     ? 'Bu sekmede sadece Scanner (A/AA/AAA) ile otomatik alınan pozisyonlar listelenir. Bot alım yaptıysa "Tümü" sekmesinde de kontrol edin; bekleyen emirler gerçekleşince pozisyon burada görünür.'
                     : currentPositionTab === 'manual'
-                    ? 'Bu sekmede Scanner dışı (manuel veya kademe dolumu ile açılan) pozisyonlar listelenir. Manuel alım veya LADDER_FILL ile açılan pozisyonlar burada görünür.'
+                    ? 'Bu sekmede Scanner dışı (manuel veya kademe dolumu ile açılan) pozisyonlar listelenir.'
                     : 'Açık pozisyon yok. Scanner A/AA/AAA bulduğunda otomatik alım yapılır veya Scanner sayfasından "Quantum Execute" ile manuel başlatabilirsiniz.';
                 if (hasOrders && currentPositionTab !== 'manual') msg += ' Bekleyen emirleriniz var; gerçekleşince pozisyonlar burada görünecek.';
                 tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted small" style="padding: 3rem; line-height: 1.5;">' + msg + '</td></tr>';
@@ -949,7 +1118,6 @@
                 list.innerHTML = '<div class="text-center text-muted py-4 small">Aktif bekleyen emir yok. Kademeli alımda 2. ve 3. kademe emirleri burada görünür.</div>';
                 return;
             }
-
             pending.forEach(order => {
                 const isLadder = order.isLadder ? `<span class="badge bg-primary ms-2">Stage ${order.stage}</span>` : '';
                 const orderId = order.id;
@@ -960,7 +1128,7 @@
                                 <div class="fw-bold">${order.symbol} ${isLadder}</div>
                                 <div class="small text-muted">${order.side} @@ ${formatCurrency(order.price)}</div>
                             </div>
-                            <div class="text-warning small fw-bold">BEKLEYEN – Tıklayın detay</div>
+                            <div class="text-warning small fw-bold">Bekleyen – Tıklayın detay</div>
                         </div>
                     </div>
                 `;
@@ -1000,9 +1168,9 @@
             document.getElementById('modalTriggerSource').className = triggerClass;
             document.getElementById('modalTriggerSource').setAttribute('title', pos.triggerSource || 'MANUAL');
             document.getElementById('modalNedenAlıyoruz').innerHTML = isScanner
-                ? 'Bot, Scanner\'ın bu varlık için verdiği <strong>A/AA/AAA</strong> sinyalini gördü ve otomatik kademeli alım başlattı. Amaç: yükseliş potansiyelinden faydalanmak ve ortalama maliyeti OTE seviyelerinde düşürmek.'
+                ? 'Bot, Scanner\'ın bu varlık için verdiği <strong>A/AA/AAA</strong> sinyalini gördü ve otomatik kademeli alım başlattı.'
                 : 'Bu pozisyon manuel olarak (Quantum Execute) başlatıldı. Bot, kademeli giriş ile ortalama maliyeti düşürmeyi hedefliyor.';
-            document.getElementById('modalBotStrateji').innerHTML = (pos.rationale || 'Algoritmik konsensüs sağlandı.') + ' Scanner tahmini ve Portfolio risk kurallarına göre Stop Loss / Take Profit otomatik yönetiliyor; iz süren stop ile kâr korunuyor.';
+            document.getElementById('modalBotStrateji').innerHTML = (pos.rationale || 'Algoritmik konsensüs sağlandı.') + ' Scanner tahmini ve Portfolio risk kurallarına göre Stop Loss / Take Profit otomatik yönetiliyor.';
             document.getElementById('modalRationale').innerText = pos.rationale || "Algoritmik konsensüs sağlandı.";
             document.getElementById('modalSL').innerText = formatCurrency(pos.sl);
             document.getElementById('modalTP').innerText = formatCurrency(pos.tp);
