@@ -715,13 +715,19 @@ public class TradingBotController : Controller
                 catch (Exception) { /* skip failed update */ }
             }
 
+            var symbolRatings = results
+                .Where(a => !string.IsNullOrWhiteSpace(a.Symbol))
+                .Select(a => new { symbol = a.Symbol!.Trim().ToUpperInvariant(), institutionalRating = a.InstitutionalRating ?? "B" })
+                .ToList();
+
             await hub.Clients.All.SendAsync("ReceivePortfolioScanProgress", new
             {
                 symbol = "SYSTEM",
                 isApproved = true,
                 message = ">>> PORTFOLIO SCAN COMPLETED <<<",
                 time = DateTime.Now.ToString("HH:mm:ss"),
-                changes = changesList
+                changes = changesList,
+                symbolRatings = symbolRatings
             }).ConfigureAwait(false);
         }
         catch (Exception ex)
