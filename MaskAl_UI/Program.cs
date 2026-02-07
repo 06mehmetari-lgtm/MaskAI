@@ -88,8 +88,18 @@ builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.PositionService>
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.TradeHistoryService>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Services.OrderExecutor>();
 
+// TradingBot sabitleri — appsettings "TradingBot" bölümü (Faz 2, rapor B.1)
+builder.Services.AddOptions<MaskAl_UI.Options.TradingBotOptions>()
+    .Bind(builder.Configuration.GetSection(MaskAl_UI.Options.TradingBotOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<MaskAl_UI.Options.TradingBotOptions>, MaskAl_UI.Options.TradingBotOptionsValidator>();
+
 builder.Services.AddHostedService<MaskAL.Domain.Borsa.Infrastructure.Hubs.BorsaUpdateService>();
+
 var app = builder.Build();
+
+// TradingBot options doğrulamasını uygulama başında tetikle (hatalı config ile başlamayı engelle)
+_ = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<MaskAl_UI.Options.TradingBotOptions>>().Value;
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

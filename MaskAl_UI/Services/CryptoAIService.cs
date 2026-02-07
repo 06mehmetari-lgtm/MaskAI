@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using MaskAL.Domain.TradingBot;
 using MaskAL.Domain.TradingBot.Analysis;
 using MaskAL.Domain.TradingBot.Services;
 using MaskAL.Domain.TradingBot.Models;
@@ -57,6 +58,7 @@ public class CryptoAIService : BackgroundService
 
                     scanner.OnOpportunityFound += async (opp) =>
                     {
+                        if (opp == null) return;
                         if (opp.Score >= 50) bullishCount++; else bearishCount++;
 
                         await _hubContext.Clients.All.SendAsync("ReceiveAIOpportunity", new {
@@ -95,6 +97,7 @@ public class CryptoAIService : BackgroundService
                             pivot = Math.Round(opp.PivotPoint, 8),
                             s1 = Math.Round(opp.Support1, 8),
                             r1 = Math.Round(opp.Resistance1, 8),
+                            passesFilters = opp.PassesFilters,
                             timestamp = DateTime.Now.ToString("HH:mm:ss.fff"),
                             bullishTotal = bullishCount,
                             bearishTotal = bearishCount,
@@ -106,9 +109,19 @@ public class CryptoAIService : BackgroundService
                             await LogSignalToFile(opp);
                         }
 
-                        // A/AA/AAA bulunduğunda otomatik alım (Scanner Tetiklenen) – aynı coinde zaten pozisyon varsa tekrar alım yapma
-                        if (opp.InstitutionalRating == "A" || opp.InstitutionalRating == "AA" || opp.InstitutionalRating == "AAA")
+                        // Otomatik alım sadece AA ve AAA (rapor C.1); PassesFilters ve SL/TP > 0 zorunlu
+                        if (TradingBotConstants.IsAutoBuyRating(opp.InstitutionalRating))
                         {
+                            if (!opp.PassesFilters)
+                            {
+                                _logger.LogDebug("Auto-buy skipped: {Symbol} [{Rating}] PassesFilters=false.", opp.Symbol, opp.InstitutionalRating);
+                                return;
+                            }
+                            if (opp.StopLoss <= 0 || opp.TakeProfit <= 0)
+                            {
+                                _logger.LogDebug("Auto-buy skipped: {Symbol} invalid SL/TP (SL={SL}, TP={TP}).", opp.Symbol, opp.StopLoss, opp.TakeProfit);
+                                return;
+                            }
                             try
                             {
                                 var existingPosition = positionService.GetPositionBySymbol("demo_user", opp.Symbol);
