@@ -92,6 +92,11 @@ public class TradingBotController : Controller
     /// <summary>Alım/satım ve kademe log sayfası.</summary>
     public IActionResult Log() => View();
 
+    /// <summary>Oturum süresini yenilemek için hafif istek (cookie sliding expiration).</summary>
+    [HttpGet]
+    [Route("TradingBot/KeepAlive")]
+    public IActionResult KeepAlive() => Json(new { ok = true, t = DateTime.UtcNow.ToString("o") });
+
     #endregion
 
     #region Test coin API (tüm teknik değerler — Scanner modal ile aynı yapı)
