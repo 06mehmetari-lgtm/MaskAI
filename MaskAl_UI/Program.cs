@@ -25,13 +25,25 @@ builder.Services.AddAuthentication("Cookies")
     {
         options.LoginPath = "/Account/Login";
         options.LogoutPath = "/Account/Logout";
-        options.ExpireTimeSpan = TimeSpan.FromDays(7);
+        options.ExpireTimeSpan = TimeSpan.FromDays(30);
         options.SlidingExpiration = true;
+        options.Cookie.Name = ".MaskAL.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.Events.OnValidatePrincipal = async context =>
         {
             var userPrincipal = context.Principal;
             var sessionClaim = userPrincipal?.FindFirst("SessionId");
-            if (sessionClaim != null && sessionClaim.Value != MaskAl_UI.Services.UserSessionManager.AdminCurrentSessionId)
+            var currentId = MaskAl_UI.Services.UserSessionManager.AdminCurrentSessionId;
+            if (sessionClaim == null) return;
+            if (currentId == null)
+            {
+                context.ShouldRenew = true;
+                MaskAl_UI.Services.UserSessionManager.AdminCurrentSessionId = sessionClaim.Value;
+                return;
+            }
+            if (sessionClaim.Value != currentId)
             {
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync("Cookies");

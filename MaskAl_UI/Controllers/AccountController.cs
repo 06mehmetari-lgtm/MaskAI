@@ -38,7 +38,7 @@ public class AccountController : Controller
             var authProperties = new AuthenticationProperties
             {
                 IsPersistent = true,
-                ExpiresUtc = DateTime.UtcNow.AddDays(7)
+                ExpiresUtc = DateTime.UtcNow.AddDays(30)
             };
 
             await HttpContext.SignInAsync(
