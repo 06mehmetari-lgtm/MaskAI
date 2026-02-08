@@ -879,12 +879,16 @@ public class TradingBotController : Controller
                 symbols = (tickers ?? new List<MaskAL.Domain.TradingBot.Models.Ticker>())
                     .Where(t => t != null && t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
                     .OrderByDescending(t => t.QuoteVolume)
-                    .Take(30)
+                    .Take(80)
                     .Select(t => t.Symbol)
                     .ToList();
             }
             if (symbols.Count == 0)
                 return Json(new { success = true, message = "No symbols.", timestamp, results = Array.Empty<object>() });
+
+            int windowMinutes = request?.WindowMinutes ?? 30;
+            int[] allowed = { 5, 10, 15, 30, 45, 60, 120, 240, 360, 480, 600, 720, 1440 };
+            if (Array.IndexOf(allowed, windowMinutes) < 0) windowMinutes = 30;
 
             var results = new List<object>();
             var semaphore = new SemaphoreSlim(4, 4);
@@ -893,7 +897,7 @@ public class TradingBotController : Controller
                 await semaphore.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    var result = await _fastAlSatService.AnalyzeAsync(symbol).ConfigureAwait(false);
+                    var result = await _fastAlSatService.AnalyzeAsync(symbol, windowMinutes).ConfigureAwait(false);
                     if (result == null) return null;
                     var item = new
                     {
@@ -953,13 +957,14 @@ public class TradingBotController : Controller
         }
     }
 
-    /// <summary>API: 30 dakika geriye backtest — 30 dk önceki verilere göre algoritma ne derdi, 30 dk önce alsaydık gerçekte % ne kazanır/kaybederdik.</summary>
+    /// <summary>API: 30 dakika geriye backtest — Canlı taramayla AYNI algoritma ve AYNI sembol listesi; veriler 30 dk önce. Bulunan tüm coinler için "30 dk önce alsaydık % ne kazanır/kaybederdik" sonucu.</summary>
     [HttpPost]
     public async Task<IActionResult> GetFastAlSatBacktest([FromBody] ScanSymbolsRequest? request)
     {
         var timestamp = DateTime.UtcNow;
         try
         {
+            // Canlı taramayla birebir aynı sembol listesi (hacimce ilk 30 USDT)
             var symbols = request?.Symbols?
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(s => s!.Trim().ToUpperInvariant())
@@ -967,7 +972,16 @@ public class TradingBotController : Controller
                 .ToList();
             if (symbols == null || symbols.Count == 0)
             {
-                var tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+                List<MaskAL.Domain.TradingBot.Models.Ticker>? tickers;
+                try
+                {
+                    tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Error, ex, "GetFastAlSatBacktest: Get24hTickerAsync failed.");
+                    return Json(new { success = false, error = "Piyasa listesi alınamadı: " + ex.Message, timestamp, results = Array.Empty<object>() });
+                }
                 symbols = (tickers ?? new List<MaskAL.Domain.TradingBot.Models.Ticker>())
                     .Where(t => t != null && t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
                     .OrderByDescending(t => t.QuoteVolume)
@@ -978,9 +992,11 @@ public class TradingBotController : Controller
             if (symbols.Count == 0)
                 return Json(new { success = true, message = "No symbols.", timestamp, results = Array.Empty<object>() });
 
-            const int klinesBack = 20;
-            const int candle30MinAgoIndex = 13; // 6 x 5m = 30 dk geriye; son mum 19, 30dk önce 19-6=13
-            const int windowStart = 8;  // 6 mum: 8,9,10,11,12,13 = 30dk penceresi (30 dk önce kapanan)
+            int lookback = request?.LookbackMinutes ?? 30;
+            lookback = new[] { 15, 30, 45, 60, 120, 240, 360, 480, 600, 720, 1440 }.Contains(lookback)
+                ? lookback
+                : 30;
+            string lookbackLabel = lookback < 60 ? $"{lookback} dk" : (lookback == 60 ? "1 saat" : $"{lookback / 60} saat");
 
             var results = new List<object>();
             var semaphore = new SemaphoreSlim(4, 4);
@@ -989,25 +1005,11 @@ public class TradingBotController : Controller
                 await semaphore.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    var klines = await _binanceClient.GetKlinesAsync(symbol, "5m", klinesBack).ConfigureAwait(false);
-                    if (klines == null || klines.Count <= candle30MinAgoIndex + 1)
-                        return null;
-                    decimal price30minAgo = klines[candle30MinAgoIndex].Close;
-                    if (price30minAgo <= 0) return null;
+                    var result = await _fastAlSatService.AnalyzeAsOfLookbackAsync(symbol, lookback).ConfigureAwait(false);
+                    if (result == null) return null;
 
-                    var first = klines[windowStart];
-                    var last = klines[candle30MinAgoIndex];
-                    decimal momentumPct = first.Open > 0 ? (last.Close - first.Open) / first.Open * 100m : 0m;
-                    var ranges = klines.Skip(windowStart).Take(6).Where(k => k.Open > 0).Select(k => (k.High - k.Low) / k.Open * 100m).ToList();
-                    decimal volatilityPct = ranges.Any() ? ranges.Average() : 0.15m;
-                    if (volatilityPct < 0.01m) volatilityPct = 0.15m;
-
-                    decimal probUp = Math.Round(Math.Clamp(50m + momentumPct * 0.5m, 20m, 80m), 2);
-                    decimal probDown = Math.Round(100m - probUp, 2);
-                    string rating = "C";
-                    if (volatilityPct >= 0.5m) rating = "A";
-                    else if (volatilityPct >= 0.25m) rating = "B";
-                    string algorithmSaid = probUp >= 50 ? "Çıkış" : "Düşüş";
+                    decimal priceAgo = result.CurrentPrice;
+                    if (priceAgo <= 0) return null;
 
                     decimal currentPrice;
                     try
@@ -1015,40 +1017,77 @@ public class TradingBotController : Controller
                         var ticker = await _binanceClient.Get24hTickerAsync(symbol).ConfigureAwait(false);
                         currentPrice = ticker?.LastPrice ?? 0;
                     }
-                    catch { currentPrice = klines[klines.Count - 1].Close; }
+                    catch
+                    {
+                        currentPrice = 0;
+                    }
                     if (currentPrice <= 0) return null;
 
-                    decimal actualReturnPct = Math.Round((currentPrice - price30minAgo) / price30minAgo * 100m, 2);
+                    decimal actualReturnPct = Math.Round((currentPrice - priceAgo) / priceAgo * 100m, 2);
                     bool wouldHaveGained = actualReturnPct > 0;
                     bool wouldHaveLost = actualReturnPct < 0;
                     string summaryText = wouldHaveGained
-                        ? $"30 dk önce alsaydık: +{actualReturnPct:F2}% kazanç"
-                        : (wouldHaveLost ? $"30 dk önce alsaydık: {actualReturnPct:F2}% kayıp" : "30 dk önce alsaydık: değişim yok");
+                        ? $"{lookbackLabel} önce alsaydık: +{actualReturnPct:F2}% kazanç"
+                        : (wouldHaveLost ? $"{lookbackLabel} önce alsaydık: {actualReturnPct:F2}% kayıp" : $"{lookbackLabel} önce alsaydık: değişim yok");
 
-                    return new
+                    string algorithmSaid = result.ProbUp30m >= 50 ? "Çıkış" : "Düşüş";
+
+                    string karZararAciklamasi;
+                    if (wouldHaveGained)
                     {
-                        symbol,
-                        price30minAgo,
+                        if (algorithmSaid == "Çıkış")
+                            karZararAciklamasi = $"Kar: {lookbackLabel} önce fiyat {priceAgo:F4} idi, şu an {currentPrice:F4}. Algoritma o an Çıkış ({result.Rating}) öneriyordu (momentum %{result.MomentumPct:F2}, volatilite %{result.VolatilityPct:F2}). Gerçek getiri: +{actualReturnPct:F2}% — sinyal doğru (çıkış beklentisi gerçekleşti).";
+                        else
+                            karZararAciklamasi = $"Kar (fırsat kaçırıldı): {lookbackLabel} önce fiyat {priceAgo:F4} idi, şu an {currentPrice:F4}. Algoritma o an Düşüş ({result.Rating}) öneriyordu (momentum %{result.MomentumPct:F2}, volatilite %{result.VolatilityPct:F2}). Gerçek getiri: +{actualReturnPct:F2}% — sinyal yanlış; algoritma düşüş dedi ama fiyat yükseldi. Zayıf momentum eşiği veya 1h trend gözden geçirilmeli.";
+                    }
+                    else if (wouldHaveLost)
+                    {
+                        if (algorithmSaid == "Çıkış")
+                            karZararAciklamasi = $"Zarar: {lookbackLabel} önce fiyat {priceAgo:F4} idi, şu an {currentPrice:F4}. Algoritma o an Çıkış ({result.Rating}) öneriyordu (momentum %{result.MomentumPct:F2}, volatilite %{result.VolatilityPct:F2}). Gerçek getiri: {actualReturnPct:F2}% — sinyal yanlış; çıkış beklentisi tutmadı. Giriş zamanı veya trend filtresi iyileştirilebilir.";
+                        else
+                            karZararAciklamasi = $"Zarar: {lookbackLabel} önce fiyat {priceAgo:F4} idi, şu an {currentPrice:F4}. Algoritma o an Düşüş ({result.Rating}) öneriyordu (momentum %{result.MomentumPct:F2}, volatilite %{result.VolatilityPct:F2}). Gerçek getiri: {actualReturnPct:F2}% — sinyal doğru (düşüş beklentisi gerçekleşti; alım yapılmamalıydı).";
+                    }
+                    else
+                        karZararAciklamasi = $"Değişim yok: {lookbackLabel} önce fiyat {priceAgo:F4}, şu an {currentPrice:F4}. Algoritma o an {algorithmSaid} ({result.Rating}). Getiri %0 — nötr sonuç.";
+
+                    var item = new
+                    {
+                        symbol = result.Symbol,
+                        lookbackMinutes = lookback,
+                        lookbackLabel,
+                        priceAgo,
                         currentPrice,
                         actualReturnPct,
-                        algorithmProbUp30m = probUp,
-                        algorithmProbDown30m = probDown,
-                        algorithmRating = rating,
+                        algorithmProbUp30m = result.ProbUp30m,
+                        algorithmProbDown30m = result.ProbDown30m,
+                        algorithmRating = result.Rating,
                         algorithmSaid,
-                        algorithmMomentumPct = Math.Round(momentumPct, 2),
-                        algorithmVolatilityPct = Math.Round(volatilityPct, 2),
+                        algorithmMomentumPct = result.MomentumPct,
+                        algorithmVolatilityPct = result.VolatilityPct,
+                        orderBookImbalance = result.OrderBookImbalance,
                         wouldHaveGained,
                         wouldHaveLost,
                         summaryText,
-                        timestamp = DateTime.Now.ToString("HH:mm:ss")
+                        karZararAciklamasi,
+                        rationale = result.Rationale,
+                        detailedRationale = result.DetailedRationale,
+                        expectedUpPct = result.ExpectedUpPct,
+                        expectedDownPct = result.ExpectedDownPct,
+                        dataSourcesUsed = result.DataSourcesUsed ?? new List<string>(),
+                        timestamp = result.Timestamp
                     };
+                    try { await _hubContext.Clients.All.SendAsync("ReceiveFastAlSatBacktestItem", item).ConfigureAwait(false); } catch { /* best effort */ }
+                    return item;
                 }
                 catch (Exception ex)
                 {
                     SafeLog(LogLevel.Warning, ex, "FastAlSatBacktest failed for {Symbol}", symbol);
                     return null;
                 }
-                finally { semaphore.Release(); }
+                finally
+                {
+                    semaphore.Release();
+                }
             });
             var items = await Task.WhenAll(tasks).ConfigureAwait(false);
             foreach (var item in items.Where(x => x != null))
@@ -1068,6 +1107,112 @@ public class TradingBotController : Controller
         catch (Exception ex)
         {
             SafeLog(LogLevel.Error, ex, "GetFastAlSatBacktest failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: Tüm coinler — zaman dilimine göre gerçekten yükselen/düşen coinler ve nedenleri (algoritma yok, ham veri). Buldukça SignalR ile gönderilir.</summary>
+    [HttpPost]
+    public async Task<IActionResult> GetAllCoinsRawMoveAnalysis([FromBody] ScanSymbolsRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var symbols = request?.Symbols?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList();
+            if (symbols == null || symbols.Count == 0)
+            {
+                List<Ticker>? tickers;
+                try
+                {
+                    tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Error, ex, "GetAllCoinsRawMoveAnalysis: Get24hTickerAsync failed.");
+                    return Json(new { success = false, error = "Piyasa listesi alınamadı: " + ex.Message, timestamp, results = Array.Empty<object>() });
+                }
+                symbols = (tickers ?? new List<Ticker>())
+                    .Where(t => t != null && t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
+                    .OrderByDescending(t => t.QuoteVolume)
+                    .Take(100)
+                    .Select(t => t.Symbol)
+                    .ToList();
+            }
+            if (symbols.Count == 0)
+                return Json(new { success = true, message = "No symbols.", timestamp, results = Array.Empty<object>() });
+
+            int lookback = request?.LookbackMinutes ?? 30;
+            lookback = new[] { 5, 10, 15, 30, 45, 60, 120, 240, 360, 480, 600, 720, 1440 }.Contains(lookback) ? lookback : 30;
+            string lookbackLabel = lookback < 60 ? $"{lookback} dk" : (lookback == 60 ? "1 saat" : $"{lookback / 60} saat");
+
+            var results = new List<object>();
+            var semaphore = new SemaphoreSlim(6, 6);
+            var tasks = symbols.Select(async symbol =>
+            {
+                await semaphore.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var raw = await _fastAlSatService.GetRawLookbackMetricsAsync(symbol, lookback).ConfigureAwait(false);
+                    if (raw == null || raw.PriceAgo <= 0) return null;
+
+                    decimal currentPrice = 0;
+                    try
+                    {
+                        var ticker = await _binanceClient.Get24hTickerAsync(symbol).ConfigureAwait(false);
+                        currentPrice = ticker?.LastPrice ?? 0;
+                    }
+                    catch { }
+                    if (currentPrice <= 0) return null;
+
+                    decimal actualReturnPct = Math.Round((currentPrice - raw.PriceAgo) / raw.PriceAgo * 100m, 2);
+                    decimal absReturn = Math.Abs(actualReturnPct);
+                    string moveStrength = absReturn >= 2m ? "A" : (absReturn >= 0.5m ? "B" : "C");
+                    string nedenText = actualReturnPct >= 0
+                        ? "Yükselme nedenleri (o an): " + raw.Rationale
+                        : "Düşme nedenleri (o an): " + raw.Rationale;
+
+                    var item = new
+                    {
+                        symbol = raw.Symbol,
+                        lookbackLabel,
+                        lookbackMinutes = lookback,
+                        priceAgo = raw.PriceAgo,
+                        currentPrice,
+                        actualReturnPct,
+                        momentum5mPct = raw.Momentum5mPct,
+                        momentum1mPct = raw.Momentum1mPct,
+                        volatilityPct = raw.VolatilityPct,
+                        momentum1hPct = raw.Momentum1hPct,
+                        moveStrength,
+                        nedenText,
+                        rationale = raw.Rationale
+                    };
+                    try { await _hubContext.Clients.All.SendAsync("ReceiveRawMarketMoveItem", item).ConfigureAwait(false); } catch { /* best effort */ }
+                    return item;
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Warning, ex, "GetAllCoinsRawMoveAnalysis failed for {Symbol}", symbol);
+                    return null;
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            });
+            var items = await Task.WhenAll(tasks).ConfigureAwait(false);
+            foreach (var item in items.Where(x => x != null))
+                results.Add(item!);
+
+            return Json(new { success = true, message = "OK", timestamp, scannedCount = symbols.Count, foundCount = results.Count, results });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetAllCoinsRawMoveAnalysis failed.");
             return Json(new { success = false, error = ex.Message, timestamp });
         }
     }
@@ -1601,6 +1746,10 @@ public class TradingBotController : Controller
     public class ScanSymbolsRequest
     {
         public List<string>? Symbols { get; set; }
+        /// <summary>Backtest için: geriye bakış süresi (dakika). 15, 30, 45, 60, 120, 240, 360, 480, 600, 720, 1440.</summary>
+        public int? LookbackMinutes { get; set; }
+        /// <summary>Canlı tarama için: pencere süresi (dakika). 15, 30, 45, 60, 120, 240, 360, 480, 600, 720, 1440. Varsayılan 30.</summary>
+        public int? WindowMinutes { get; set; }
     }
 
     public class PortfolioScanRequest
