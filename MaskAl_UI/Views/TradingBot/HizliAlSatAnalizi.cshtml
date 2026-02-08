@@ -2563,9 +2563,12 @@
             if (btnMockStartStop) btnMockStartStop.addEventListener('click', function () {
                 if (mockBotRunning) {
                     mockBotRunning = false;
+                    var openCount = mockPositions.filter(function (p) { return !p.sold && (p.ladderSoldPct || 0) < 100; }).length;
+                    if (openCount > 0 && typeof closeAllMockPositions === 'function') closeAllMockPositions();
                     syncMockStartStopUI();
+                    if (openCount === 0 && typeof renderMockPanel === 'function') renderMockPanel();
                     var statusEl = document.getElementById('mockBotStatus');
-                    if (statusEl) statusEl.textContent = 'Durduruldu. Yeni alım yapılmayacak; süresi dolan pozisyonlar otomatik satılacak. Başla ile yeniden başlatın.';
+                    if (statusEl) statusEl.textContent = openCount > 0 ? 'Durduruldu. Açık pozisyonlar satıldı. Başla ile yeniden başlatın.' : 'Durduruldu. Başla ile yeniden başlatın.';
                 } else {
                     if (!canStartMockBot()) {
                         if (typeof addMockLog === 'function') addMockLog('Başlatılamadı: Bakiye ve hisse başına max alım ($) girin.');
