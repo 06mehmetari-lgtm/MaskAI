@@ -178,7 +178,7 @@ var mockSymbolCooldownMinutes = 15;
 // 5 dk: minProbUp 60, minScore 42
 // 15 dk: minProbUp 58, minScore 41
 ```
-
+ 
 ---
 
 ## 7. Canlı listeye dinamik filtrenin uygulanması (applyDynamicQueryToLive)
