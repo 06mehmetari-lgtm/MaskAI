@@ -4,6 +4,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Publish sırasında aynı isimli dosyalar (appsettings.json vb.) referans projelerden gelince çakışmayı hata sayma; MaskAl_UI kendi appsettings dosyalarını kullanır -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
   <ItemGroup>
