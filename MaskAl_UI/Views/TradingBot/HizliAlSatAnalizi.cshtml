@@ -88,6 +88,7 @@
         #detailModal .modal-body, #detailModal .modal-body .small, #detailModal .modal-body .text-muted { color: #f0f6fc !important; }
         #appModal .modal-body, #appModal .modal-body .small { color: #f0f6fc !important; }
         .w-200 { width: 200px; }
+        #mockPositionsTable td.text-nowrap, #mockClosedTable td.text-nowrap { min-width: 90px; }
     </style>
 }
 
@@ -333,7 +334,7 @@
                 </div>
             </div>
             <div class="card-body">
-                <p class="text-muted small mb-3">Bot, <strong>tüm zaman dilimlerinden</strong> (5, 10, 15, 30, 45, 60 dk) gelen verilere göre coinleri değerlendirir; her coin için dinamik algoritmadaki <strong>en güçlü alım stratejisi hangi dilimdeyse</strong> o zaman dilimine göre pozisyon açar. Zaman dilimi dolunca veya tehlikede satış; kademeli kar hedeflerinde kısmi satış. Satılan tutar kasaya eklenir.</p>
+                <p class="text-muted small mb-3">Bot, <strong>tüm zaman dilimlerinden</strong> (5, 10, 15, 30, 45, 60 dk) gelen verilere göre coinleri değerlendirir; her coin için dinamik algoritmadaki <strong>en güçlü alım stratejisi hangi dilimdeyse</strong> o zaman dilimine göre pozisyon açar. Zaman dilimi dolunca veya tehlikede satış; kademeli kar hedeflerinde kısmi satış. Satılan tutar kasaya eklenir. <strong class="text-info">Veriler tarayıcıda saklanır:</strong> sayfa yenilense veya sekme kapansa bile bakiye ve pozisyonlar korunur; aynı cihazda tekrar açınca kaldığınız yerden devam edersiniz.</p>
                 <div class="row g-3 mb-3">
                     <div class="col-12 col-md-6">
                         <div class="scanner-card p-3 rounded" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2);">
@@ -736,12 +737,35 @@
         let completedTimeframes = {};
         var _rawUpdateScheduled = false;  // SignalR parça parça güncellemesini toplu yapmak için
 
-        // Alım Satım (mock) deneme: 100.000$ bakiye, tüm zaman dilimlerine göre dinamik strateji
+        // Alım Satım (mock) — tarayıcıda kalıcı; oturum kapansa/yenilense bile veri korunur (localStorage)
+        var MOCK_STORAGE_KEY = 'hizliAlSat_mock';
         var MOCK_INITIAL_BALANCE = 100000;
         var mockBalance = 100000;
-        var mockPositions = []; // açık pozisyonlar
-        var mockClosedPositions = []; // kapanan: { symbol, timeframeMinutes, entryPrice, exitPrice, amountUsd, entryTime, exitTime, pnlPct, pnlUsd, soldReason }
+        var mockPositions = [];
+        var mockClosedPositions = [];
         var mockTradeLogLines = [];
+        var mockSaveTimeout = null;
+        function mockLoadState() {
+            try {
+                var raw = localStorage.getItem(MOCK_STORAGE_KEY);
+                if (!raw) return;
+                var data = JSON.parse(raw);
+                if (data.b != null) mockBalance = Number(data.b);
+                if (Array.isArray(data.p)) mockPositions = data.p;
+                if (Array.isArray(data.c)) mockClosedPositions = data.c;
+                if (Array.isArray(data.log)) mockTradeLogLines = data.log.slice(-30);
+            } catch (e) { }
+        }
+        function mockSaveState() {
+            if (mockSaveTimeout) return;
+            mockSaveTimeout = setTimeout(function () {
+                mockSaveTimeout = null;
+                try {
+                    var data = { b: mockBalance, p: mockPositions, c: mockClosedPositions, log: mockTradeLogLines.slice(-50) };
+                    localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(data));
+                } catch (e) { }
+            }, 400);
+        }
         // Kademeli satış: erken kar kilitle, zarar etmemeye odaklan (ilk hedef düşük)
         var mockLadderPcts = [0.25, 0.5, 0.75, 1.25];
         var mockLadderSellPcts = [25, 25, 25, 25];
@@ -801,6 +825,14 @@
             });
         }
         function formatMockMoney(n) { return (Number(n)).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function formatMockPrice(p) {
+            var n = Number(p);
+            if (n === 0) return '0';
+            if (n < 0.0001) return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+            if (n < 0.01) return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+            if (n < 1) return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+            return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
         function addMockLog(msg) {
             mockTradeLogLines.unshift('[' + new Date().toLocaleTimeString('tr-TR') + '] ' + msg);
             if (mockTradeLogLines.length > 20) mockTradeLogLines.pop();
@@ -871,7 +903,7 @@
                         var endTime = p.entryTime + p.timeframeMinutes * 60 * 1000;
                         var remainingMs = Math.max(0, endTime - now);
                         var remainingStr = remainingMs === 0 ? 'Doldu' : (Math.floor(remainingMs / 60000) + ' dk');
-                        return '<tr><td class="fw-bold">' + (p.symbol || '') + '</td><td>' + (p.timeframeMinutes || '') + ' dk</td><td>' + formatMockMoney(p.entryPrice) + '</td><td>' + formatMockMoney(cur) + '</td><td>~' + formatMockMoney(p.amountUsd) + '</td><td class="' + (pct >= 0 ? 'text-success' : 'text-danger') + '">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</td><td>%' + (p.ladderSoldPct || 0) + '</td><td>' + remainingStr + '</td><td>Açık</td></tr>';
+                        return '<tr><td class="fw-bold">' + (p.symbol || '') + '</td><td>' + (p.timeframeMinutes || '') + ' dk</td><td class="text-nowrap">' + formatMockPrice(p.entryPrice) + '</td><td class="text-nowrap">' + formatMockPrice(cur) + '</td><td>~' + formatMockMoney(p.amountUsd) + '</td><td class="' + (pct >= 0 ? 'text-success' : 'text-danger') + '">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</td><td>%' + (p.ladderSoldPct || 0) + '</td><td>' + remainingStr + '</td><td>Açık</td></tr>';
                     }).join('');
                 }
             }
@@ -885,7 +917,7 @@
                         var isKar = (c.pnlUsd || 0) >= 0;
                         var pctStr = (c.pnlPct >= 0 ? '+' : '') + (c.pnlPct != null ? c.pnlPct.toFixed(2) : '0') + '%';
                         var usdStr = (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $';
-                        return '<tr><td class="fw-bold">' + (c.symbol || '') + '</td><td>' + (c.timeframeMinutes || '') + ' dk</td><td>' + formatMockMoney(c.entryPrice) + '</td><td>' + formatMockMoney(c.exitPrice) + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + pctStr + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + usdStr + '</td><td class="small">' + (c.soldReason || '') + '</td><td><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-closed-detail" data-idx="' + idx + '">Detay</button></td></tr>';
+                        return '<tr><td class="fw-bold">' + (c.symbol || '') + '</td><td>' + (c.timeframeMinutes || '') + ' dk</td><td class="text-nowrap">' + formatMockPrice(c.entryPrice) + '</td><td class="text-nowrap">' + formatMockPrice(c.exitPrice) + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + pctStr + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + usdStr + '</td><td class="small">' + (c.soldReason || '') + '</td><td><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-closed-detail" data-idx="' + idx + '">Detay</button></td></tr>';
                     }).join('');
                     document.querySelectorAll('.mock-closed-detail').forEach(function (btn) {
                         btn.onclick = function () {
@@ -897,13 +929,14 @@
                             var titleEl = document.getElementById('mockClosedDetailTitle');
                             var bodyEl = document.getElementById('mockClosedDetailBody');
                             if (titleEl) titleEl.textContent = (c.symbol || '') + ' — ' + (c.timeframeMinutes || '') + ' dk';
-                            if (bodyEl) bodyEl.innerHTML = '<p class="mb-2">Giriş: ' + formatMockMoney(c.entryPrice) + ' $ &nbsp; Çıkış: ' + formatMockMoney(c.exitPrice) + ' $</p><p class="mb-2">Neden: ' + (c.soldReason || '') + '</p><p class="fw-bold ' + (isKar ? 'text-success' : 'text-danger') + '">' + (isKar ? 'KAR' : 'ZARAR') + ': ' + (c.pnlPct != null ? ((c.pnlPct >= 0 ? '+' : '') + c.pnlPct.toFixed(2) + '%') : '') + ' (' + (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $)</p>';
+                            if (bodyEl) bodyEl.innerHTML = '<p class="mb-2">Giriş: ' + formatMockPrice(c.entryPrice) + ' $ &nbsp; Çıkış: ' + formatMockPrice(c.exitPrice) + ' $</p><p class="mb-2">Neden: ' + (c.soldReason || '') + '</p><p class="fw-bold ' + (isKar ? 'text-success' : 'text-danger') + '">' + (isKar ? 'KAR' : 'ZARAR') + ': ' + (c.pnlPct != null ? ((c.pnlPct >= 0 ? '+' : '') + c.pnlPct.toFixed(2) + '%') : '') + ' (' + (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $)</p>';
                             var modal = new bootstrap.Modal(document.getElementById('mockClosedDetailModal'));
                             modal.show();
                         };
                     });
                 }
             }
+            mockSaveState();
         }
         function showMockReport() {
             var openPositions = mockPositions.filter(function (p) { return !p.sold; });
@@ -966,7 +999,8 @@
                 mockBalance -= amountUsd;
                 var pos = { id: 'p' + Date.now() + '_' + Math.random().toString(36).slice(2), symbol: o.symbol, timeframeMinutes: tf, entryPrice: price, amountUsd: amountUsd, entryTime: Date.now(), ladderSoldPct: 0, expectedUpPct: o.expectedUpPct, probUp30m: o.probUp30m, rating: o.rating, probDown30m: o.probDown30m, currentPrice: price, sold: false };
                 mockPositions.push(pos);
-                addMockLog('ALIM ' + o.symbol + ' ' + tf + ' dk (en güçlü dilim) @@ ' + formatMockMoney(price) + ' (~' + formatMockMoney(amountUsd) + ' $)');
+                addMockLog('ALIM ' + o.symbol + ' ' + tf + ' dk (en güçlü dilim) @@ ' + formatMockPrice(price) + ' (~' + formatMockMoney(amountUsd) + ' $)');
+                mockSaveState();
             }
         }
         function tryMockSell() {
@@ -986,7 +1020,7 @@
                     mockBalance += value;
                     var pnlUsd = value - p.amountUsd;
                     mockClosedPositions.unshift({ symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)' });
-                    addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockMoney(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
+                    addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
                     toRemove.push(idx);
                     return;
                 }
@@ -996,7 +1030,7 @@
                     mockBalance += value;
                     var pnlUsd = value - p.amountUsd;
                     mockClosedPositions.unshift({ symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Tehlikeli durum (düşüş ihtimali yüksek)' });
-                    addMockLog('SAT (tehlike) ' + p.symbol + ' @@ ' + formatMockMoney(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
+                    addMockLog('SAT (tehlike) ' + p.symbol + ' @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
                     toRemove.push(idx);
                     return;
                 }
@@ -1019,6 +1053,7 @@
                 }
             });
             mockPositions = mockPositions.filter(function (p, idx) { return toRemove.indexOf(idx) < 0 && !p.sold; });
+            mockSaveState();
             renderMockPanel();
         }
         function mockTick() {
@@ -1450,6 +1485,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', function () {
+            mockLoadState();
             document.querySelectorAll('#mainModeTabs .nav-link').forEach(function (link) {
                 link.addEventListener('click', function (e) {
                     e.preventDefault();
@@ -1622,6 +1658,7 @@
                 mockPositions = [];
                 mockClosedPositions = [];
                 mockTradeLogLines = [];
+                try { localStorage.removeItem(MOCK_STORAGE_KEY); } catch (e) { }
                 addMockLog('Bakiye 100.000 $ olarak sıfırlandı; geçmiş temizlendi.');
                 renderMockPanel();
             });
