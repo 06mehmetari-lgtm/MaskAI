@@ -38,9 +38,15 @@
         .nav-group-toggle .nav-chevron { transition: transform .25s ease; font-size: 0.7rem; opacity: 0.8; }
         .nav-group-toggle[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
         .nav-sidebar-menu .nav-link p { margin: 0; }
+        /* Sayfa içerik başlıkları kesin siyah (açık arka planla uyumlu) */
         .content-wrapper h1, .content-wrapper h2, .content-wrapper h3,
         .content-wrapper h4, .content-wrapper h5, .content-wrapper h6,
-        .content-wrapper .section-title, .content-wrapper .fw-bold.section-title {
+        .content-wrapper .section-title, .content-wrapper .fw-bold.section-title,
+        .content-wrapper .content-header h1, .content-wrapper .content-header h2,
+        .content-wrapper .content-header h3, .content-wrapper .content-header h4,
+        .content-wrapper .content-header h5, .content-wrapper .content-header h6,
+        .content-wrapper .card-title, .content-wrapper .card-header h5, .content-wrapper .card-header h6,
+        .content-wrapper .modal-title {
             color: #000 !important;
         }
     </style>
