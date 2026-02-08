@@ -123,4 +123,14 @@ public class TestCoinAwareBinanceDecorator : IBinanceRestClient
     {
         return _inner.Get24hFuturesTickerAsync();
     }
+
+    public Task<decimal> GetFundingRateAsync(string symbol)
+    {
+        return _inner.GetFundingRateAsync(symbol);
+    }
+
+    public Task<decimal> GetOpenInterestAsync(string symbol)
+    {
+        return _inner.GetOpenInterestAsync(symbol);
+    }
 }

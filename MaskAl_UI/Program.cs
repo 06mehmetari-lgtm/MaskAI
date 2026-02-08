@@ -83,6 +83,7 @@ builder.Services.AddHostedService<MaskAl_UI.Services.TestCoinSeederHostedService
 builder.Services.AddSingleton<MaskAl_UI.Services.MarketCache>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.CoinAnalyzer>();
 builder.Services.AddScoped<MaskAL.Domain.TradingBot.Analysis.MarketScanner>();
+builder.Services.AddScoped<MaskAL.Domain.TradingBot.Services.FastAlSatAnalysisService>();
 builder.Services.AddHostedService<MaskAl_UI.Services.CryptoAIService>();
 builder.Services.AddHostedService<MaskAl_UI.Services.TradingBackgroundService>();
 builder.Services.AddSingleton<MaskAL.Domain.TradingBot.Services.WalletService>();
