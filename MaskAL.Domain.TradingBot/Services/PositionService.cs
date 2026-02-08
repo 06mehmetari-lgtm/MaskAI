@@ -276,17 +276,27 @@ public class PositionService
         return DetectDumpCondition(pos, currentPrice, analysis, null);
     }
 
-    /// <summary>Sert düşüş (dump) tespiti; opsiyonel order book pressure ile (Plan 3.4).</summary>
+    /// <summary>Sert düşüş (dump) tespiti; opsiyonel order book pressure ile (Plan 3.4). Log analizine göre yumuşatıldı: min tutma süresi, daha düşük skor eşiği, RSI kuralı kapatılabilir.</summary>
     public static bool DetectDumpCondition(Position pos, decimal currentPrice, CoinAnalysis analysis, decimal? orderBookPressure)
     {
         if (pos == null || analysis == null) return false;
+
+        var minHold = TimeSpan.FromMinutes(TradingBotConstants.EmergencyDumpMinHoldMinutes);
+        if (DateTime.UtcNow - pos.OpenedAt < minHold)
+            return false;
+
         decimal dropFromEntry = pos.EntryPrice > 0 ? (pos.EntryPrice - currentPrice) / pos.EntryPrice * 100 : 0;
-        bool scoreCollapse = (analysis.Score < 45) || string.Equals(analysis.InstitutionalRating, "C", StringComparison.OrdinalIgnoreCase);
+        decimal scoreThreshold = TradingBotConstants.EmergencyDumpScoreThreshold;
+        bool scoreCollapse = (analysis.Score < scoreThreshold) || string.Equals(analysis.InstitutionalRating, "C", StringComparison.OrdinalIgnoreCase);
         bool priceInLoss = currentPrice < pos.EntryPrice;
         bool bigDrop = dropFromEntry >= 3m;
         if (scoreCollapse && (priceInLoss || bigDrop)) return true;
-        if (analysis.RSI > 0 && analysis.RSI < 28 && priceInLoss) return true;
-        if (orderBookPressure.HasValue && orderBookPressure.Value < -0.3m && priceInLoss) return true;
+
+        decimal rsiThreshold = TradingBotConstants.EmergencyDumpRsiThreshold;
+        if (rsiThreshold > 0 && analysis.RSI > 0 && analysis.RSI < rsiThreshold && priceInLoss) return true;
+
+        decimal pressureThreshold = TradingBotConstants.EmergencyDumpOrderBookPressureThreshold;
+        if (orderBookPressure.HasValue && orderBookPressure.Value < pressureThreshold && priceInLoss) return true;
         return false;
     }
 

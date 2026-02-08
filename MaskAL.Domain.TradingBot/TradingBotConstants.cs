@@ -429,6 +429,18 @@ public static class TradingBotConstants
     /// <summary>Emergency: close all positions if drawdown exceeds this percent.</summary>
     public static readonly decimal EmergencyDrawdownPct = 25m;
 
+    /// <summary>EMERGENCY_DUMP: Pozisyon açıldıktan en az bu kadar dakika geçmeden dump tetiklenmez (SL/TP'ye zaman tanır).</summary>
+    public static readonly int EmergencyDumpMinHoldMinutes = 30;
+
+    /// <summary>EMERGENCY_DUMP: Skor bu değerin altına düşerse + zararda ise dump (önceden 45; 35 = daha az erken kesim).</summary>
+    public static readonly decimal EmergencyDumpScoreThreshold = 35m;
+
+    /// <summary>EMERGENCY_DUMP: Order book pressure bu değerin altında + zararda ise dump (önceden -0.3; -0.5 = daha sert satış baskısı).</summary>
+    public static readonly decimal EmergencyDumpOrderBookPressureThreshold = -0.5m;
+
+    /// <summary>EMERGENCY_DUMP: RSI bu değerin altında + zararda iken dump (0 = RSI kuralı kapalı; 28 kullanılıyordu ve oversold'da erken satışa neden oluyordu).</summary>
+    public static readonly decimal EmergencyDumpRsiThreshold = 0m;
+
     #endregion
 
     #region 14) Logging / Diagnostics / Audit

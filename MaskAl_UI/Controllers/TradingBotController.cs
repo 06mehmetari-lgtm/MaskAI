@@ -528,15 +528,15 @@ public class TradingBotController : Controller
             if (firstAlim != null)
             {
                 var exp = firstAlim.Explanation ?? "";
-                summary.Add($"İlk alım kaydı: {firstAlim.TimestampUtc:yyyy-MM-dd HH:mm}. Neden: {firstAlim.Reason}. {(exp.Length > 0 ? exp.Substring(0, Math.Min(200, exp.Length)) + (exp.Length > 200 ? "…" : "") : "")}");
+                summary.Add($"İlk alım kaydı: {firstAlim.TimestampUtc:yyyy-MM-dd HH:mm}. Neden: {firstAlim.Reason}. {(exp.Length > 0 ? exp : "")}");
             }
         }
 
         var logSnippets = new List<string>();
-        foreach (var e in entries.Take(15))
+        foreach (var e in entries.Take(50))
         {
             if (!string.IsNullOrEmpty(e.Explanation))
-                logSnippets.Add($"[{e.EventType}] {e.Title}: {e.Explanation.Substring(0, Math.Min(150, e.Explanation.Length))}{(e.Explanation.Length > 150 ? "…" : "")}");
+                logSnippets.Add($"[{e.EventType}] {e.Title}: {e.Explanation}");
             else if (!string.IsNullOrEmpty(e.Reason))
                 logSnippets.Add($"[{e.EventType}] {e.Reason}");
         }
