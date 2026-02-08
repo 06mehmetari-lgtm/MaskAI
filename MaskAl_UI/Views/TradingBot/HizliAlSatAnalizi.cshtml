@@ -399,7 +399,7 @@
                         <span class="text-muted small">Portföy toplam:</span>
                         <span id="mockPortfolioDisplay" class="badge bg-info fs-6 px-3 py-2">100.000,00 $</span>
                     </div>
-                    <span class="text-white-50 small">Açık değer: <span id="mockOpenValueDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Açık K/Z: <span id="mockTotalPnLDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Gerçekleşen: <span id="mockRealizedPnLDisplay" class="fw-bold">0,00 $</span></span>
+                    <span class="text-white-50 small">Açık değer: <span id="mockOpenValueDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Açık K/Z <span class="text-white-50" title="Komisyon sonrası net">(net)</span>: <span id="mockTotalPnLDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Gerçekleşen <span class="text-white-50" title="Komisyon sonrası net">(net)</span>: <span id="mockRealizedPnLDisplay" class="fw-bold">0,00 $</span></span>
                     <button type="button" class="btn btn-sm btn-outline-info" id="btnMockReport" title="Özet rapor: toplam kar/zarar, bakiye"><i class="fas fa-chart-pie me-1"></i>Rapor</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btnMockIslemler" title="Tüm alım/satım işlemleri — neden alındı, hangi algoritma sonucuna göre"><i class="fas fa-list-alt me-1"></i>İşlemler</button>
                     <button type="button" class="btn btn-sm btn-outline-success" id="btnMockReportCopy" title="Tüm alım satım raporunu (açık + kapanan, neden karda/zararda) göster ve kopyala"><i class="fas fa-copy me-1"></i>Raporu kopyala</button>
@@ -445,6 +445,7 @@
                         <div class="scanner-card p-3 rounded" style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3);">
                             <h6 class="text-info small mb-2"><i class="fas fa-robot me-1"></i>Bot durumu</h6>
                             <div id="mockBotStatus" class="small text-white-50">Durduruldu. Başla butonuna basarak alım/satımı başlatın.</div>
+                            <div id="mockBotTimeInfo" class="small text-white-50 mt-1" style="opacity:0.9;"></div>
                         </div>
                     </div>
                 </div>
@@ -897,6 +898,8 @@
         var mockClosedPositions = [];
         var mockTradeLogLines = [];
         var mockBotRunning = false;
+        var mockBotStartTime = null;
+        var mockBotStopTime = null;
         var mockSaveTimeout = null;
         var mockLastDisplayedPrice = {};
         // Binance anlık fiyat — WebSocket ile milisaniye seviyesinde güncelleme
@@ -979,6 +982,10 @@
                 if (Array.isArray(data.c)) mockClosedPositions = data.c;
                 if (Array.isArray(data.log)) mockTradeLogLines = data.log.slice(-30);
                 if (data.r === true) mockBotRunning = true;
+                if (data.sessionStartBalance != null) MOCK_INITIAL_BALANCE = Number(data.sessionStartBalance);
+                else if (data.b != null) MOCK_INITIAL_BALANCE = Number(data.b);
+                if (data.botStartTime != null) mockBotStartTime = Number(data.botStartTime);
+                if (data.botStopTime != null) mockBotStopTime = Number(data.botStopTime);
                 if (data.initBal != null) {
                     var ib = document.getElementById('mockBalanceInput');
                     if (ib && (ib.value === '' || ib.value == null)) ib.value = Number(data.initBal);
@@ -1000,6 +1007,9 @@
                     var maxPos = getMockMaxPositionFromInput();
                     if (initBal != null) data.initBal = initBal;
                     if (maxPos != null) data.maxPos = maxPos;
+                    data.sessionStartBalance = MOCK_INITIAL_BALANCE;
+                    if (mockBotStartTime != null) data.botStartTime = mockBotStartTime;
+                    if (mockBotStopTime != null) data.botStopTime = mockBotStopTime;
                     localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(data));
                 } catch (e) { }
             }, 400);
@@ -1094,6 +1104,7 @@
                     if (statusEl) statusEl.textContent = canStart ? 'Durduruldu. Yeni alım yok; süresi dolan pozisyonlar otomatik satılır. Başla ile yeniden başlatın.' : 'Bakiye ($) ve hisse başına max alım ($) alanlarını doldurun.';
                 }
             }
+            updateMockBotTimeInfo();
         }
         // Kademeli satış (yükselişte): erken kar kilitle — +% seviyelerinde kademe sat
         var mockLadderPcts = [0.25, 0.5, 0.75, 1.25];
@@ -1104,9 +1115,13 @@
         var mockMaxPositionUsd = 2000;
         var mockMaxPositionsPerSymbol = 1;
         var mockMaxNewPositionsPerTick = 1;
-        var mockDangerProbDown = 58;
+        var mockDangerProbDown = 55;
         var mockMinProbUpToBuy = 55;
         var mockMinRatingToBuy = 'C';
+        var mockMinScoreToBuy = 40;
+        var mockMaxProbDownToBuy = 50;
+        var mockSymbolCooldownMinutes = 15;
+        var mockSymbolCooldownUntil = {};
         function getMockAllowedTimeframes() {
             var allowed = [];
             document.querySelectorAll('.mock-tf-check:checked').forEach(function (cb) {
@@ -1139,8 +1154,8 @@
             function p(arr, q) { var s = arr.slice().sort(function (a, b) { return a - b; }); var i = (q / 100) * (s.length - 1); return s[Math.floor(i)] || 0; }
             var momP5 = p(momBlends, 5), momP25 = p(momBlends, 25), momP50 = p(momBlends, 50), momP75 = p(momBlends, 75), momP95 = p(momBlends, 95);
             var volP5 = p(vols, 5), volP25 = p(vols, 25), volP50 = p(vols, 50), volP75 = p(vols, 75), volP95 = p(vols, 95);
-            var pad = 0.35;
-            var minMom = momP5 - pad, maxMom = momP95 + pad, minVol = Math.max(0, volP5 - pad), maxVol = volP95 + pad;
+            var pad = 0.2;
+            var minMom = momP25 - pad, maxMom = momP75 + pad, minVol = Math.max(0, volP25 - pad), maxVol = volP75 + pad;
             return { minMom: minMom, maxMom: maxMom, minVol: minVol, maxVol: maxVol, winnerCount: win.length, momP5: momP5, momP25: momP25, momP50: momP50, momP75: momP75, momP95: momP95, volP5: volP5, volP25: volP25, volP50: volP50, volP75: volP75, volP95: volP95 };
         }
         function applyDynamicQueryToLive(opps, query) {
@@ -1166,6 +1181,37 @@
             });
         }
         function formatMockMoney(n) { return (Number(n)).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function formatDuration(ms) {
+            if (ms == null || isNaN(ms) || ms < 0) return '—';
+            var sec = Math.floor(ms / 1000);
+            var dk = Math.floor(sec / 60);
+            var sa = Math.floor(dk / 60);
+            var gun = Math.floor(sa / 24);
+            sec = sec % 60;
+            dk = dk % 60;
+            sa = sa % 24;
+            if (gun > 0) return gun + ' gün ' + sa + ' sa ' + dk + ' dk';
+            if (sa > 0) return sa + ' sa ' + dk + ' dk';
+            if (dk > 0) return dk + ' dk ' + sec + ' sn';
+            return sec + ' sn';
+        }
+        function updateMockBotTimeInfo() {
+            var el = document.getElementById('mockBotTimeInfo');
+            if (!el) return;
+            if (mockBotStartTime == null) {
+                el.innerHTML = '<span class="text-white-50">Başlatma ve bitiş bilgisi Başla\'ya bastıktan sonra burada görünecek.</span>';
+                return;
+            }
+            var startStr = new Date(mockBotStartTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            if (mockBotRunning) {
+                var dur = formatDuration(Date.now() - mockBotStartTime);
+                el.innerHTML = 'Başlatma: <strong>' + startStr + '</strong> · Kaç zamandır çalışıyor: <strong>' + dur + '</strong>';
+            } else {
+                var endStr = mockBotStopTime != null ? new Date(mockBotStopTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+                var dur = mockBotStopTime != null ? formatDuration(mockBotStopTime - mockBotStartTime) : '—';
+                el.innerHTML = 'Başlatma: <strong>' + startStr + '</strong> · Bitiş: <strong>' + endStr + '</strong> · Toplam süre: <strong>' + dur + '</strong>';
+            }
+        }
         function formatMockPrice(p) {
             var n = Number(p);
             if (isNaN(n)) return '—';
@@ -1255,10 +1301,12 @@
                 var value = (p.amountUsd / p.entryPrice) * cur;
                 var commissionSell = value * MOCK_COMMISSION_RATE;
                 mockBalance += (value - commissionSell);
+                var commBuy = p.commissionBuyUsd || 0;
                 var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
-                var pnlUsd = value - p.amountUsd;
-                mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)', buyReason: p.buyReason || '', commissionBuyUsd: p.commissionBuyUsd || 0, commissionSellUsd: commissionSell });
-                addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
+                var pnlUsd = (value - p.amountUsd) - commBuy - commissionSell;
+                mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)', buyReason: p.buyReason || '', commissionBuyUsd: commBuy, commissionSellUsd: commissionSell });
+                setMockSymbolCooldown(p.symbol);
+                addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% (net ' + (pnlUsd >= 0 ? '+' : '') + formatMockMoney(pnlUsd) + ' $)');
                 playMockSound('sell');
                 toRemove.push(idx);
             });
@@ -1289,7 +1337,9 @@
                 var qty = amt / entry;
                 var value = qty * cur;
                 positionsValue += value;
-                totalPnL += (value - amt);
+                var commBuy = Number(p.commissionBuyUsd) || 0;
+                var estCommSell = value * MOCK_COMMISSION_RATE;
+                totalPnL += (value - amt - commBuy - estCommSell);
             });
             positionsValue = isNaN(positionsValue) ? 0 : positionsValue;
             totalPnL = isNaN(totalPnL) ? 0 : totalPnL;
@@ -1351,9 +1401,11 @@
                         if (!nextLadderStr) nextLadderStr = (p.ladderSoldPct || 0) >= 100 ? 'Tamamlandı' : '—';
                         var amtUsd = Number(p.amountUsd) || 0;
                         var valueNow = entry > 0 ? (amtUsd / entry) * cur : 0;
-                        var pnlUsd = valueNow - amtUsd;
+                        var commBuy = Number(p.commissionBuyUsd) || 0;
+                        var estCommSell = valueNow * MOCK_COMMISSION_RATE;
+                        var pnlUsd = valueNow - amtUsd - commBuy - estCommSell;
                         var kzDotClass = pct >= 0 ? 'kar' : 'zarar';
-                        var pctPriceStr = '<span class="mock-kz-dot ' + kzDotClass + '" title="' + (pct >= 0 ? 'Kar' : 'Zarar') + '"></span>' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% <span class="text-white-50 small">(' + formatMockPrice(entry) + '→' + formatMockPrice(cur) + ' $)</span> · <strong>' + (pnlUsd >= 0 ? '+' : '') + formatMockMoney(pnlUsd) + ' $</strong>';
+                        var pctPriceStr = '<span class="mock-kz-dot ' + kzDotClass + '" title="Kar/Zarar (komisyon sonrası net)">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</span> <span class="text-white-50 small">(' + formatMockPrice(entry) + '→' + formatMockPrice(cur) + ' $)</span> · <strong>' + (pnlUsd >= 0 ? '+' : '') + formatMockMoney(pnlUsd) + ' $</strong> <span class="text-white-50 small">net</span>';
                         var statusStr = remainingMs === 0 ? 'Doldu (satılacak)' : (remainingMins <= 2 ? 'Süre dolmak üzere' : ((p.ladderSoldPct || 0) > 0 ? 'Kademe devrede' : 'Açık'));
                         var statusDotClass = remainingMs === 0 ? 'doldu' : 'acik';
                         var qty = entry > 0 ? amtUsd / entry : 0;
@@ -1497,8 +1549,11 @@
                 if (entry <= 0 || isNaN(entry)) return;
                 var cur = (p.currentPrice != null && !isNaN(Number(p.currentPrice))) ? Number(p.currentPrice) : entry;
                 var qty = amt / entry;
-                positionsValue += qty * cur;
-                openPnL += (qty * cur - amt);
+                var value = qty * cur;
+                positionsValue += value;
+                var commBuy = Number(p.commissionBuyUsd) || 0;
+                var estCommSell = value * MOCK_COMMISSION_RATE;
+                openPnL += (value - amt - commBuy - estCommSell);
             });
             if (isNaN(positionsValue)) positionsValue = 0;
             if (isNaN(openPnL)) openPnL = 0;
@@ -1507,20 +1562,38 @@
             var realized = mockClosedPositions.reduce(function (sum, c) { var v = Number(c.pnlUsd); return sum + (isNaN(v) ? 0 : v); }, 0);
             var toplamKar = mockClosedPositions.filter(function (c) { return (Number(c.pnlUsd) || 0) > 0; }).reduce(function (sum, c) { return sum + (Number(c.pnlUsd) || 0); }, 0);
             var toplamZarar = mockClosedPositions.filter(function (c) { return (Number(c.pnlUsd) || 0) < 0; }).reduce(function (sum, c) { return sum + (Number(c.pnlUsd) || 0); }, 0);
+            var zararVerenler = mockClosedPositions.filter(function (c) { return (Number(c.pnlUsd) || 0) < 0; });
+            var karVerenler = mockClosedPositions.filter(function (c) { return (Number(c.pnlUsd) || 0) > 0; });
             var toplamKomisyon = openPositions.reduce(function (s, p) { return s + (Number(p.commissionBuyUsd) || 0) + (Number(p.commissionSellUsd) || 0); }, 0) + mockClosedPositions.reduce(function (s, c) { return s + (Number(c.commissionBuyUsd) || 0) + (Number(c.commissionSellUsd) || 0); }, 0);
             var netGetiri = portfolioTotal - MOCK_INITIAL_BALANCE;
             if (isNaN(netGetiri)) netGetiri = 0;
+            var zararDetayHtml = '';
+            if (zararVerenler.length > 0) {
+                zararDetayHtml = '<div class="small mt-1 text-danger">Zarar veren işlemler: ' + zararVerenler.map(function (c) {
+                    return (c.symbol || '') + ' ' + (c.timeframeMinutes || '') + ' dk — ' + formatMockMoney(c.pnlUsd || 0) + ' $' + (c.soldReason ? ' (' + c.soldReason + ')' : '');
+                }).join(' · ') + '</div>';
+            }
+            var karDetayHtml = '';
+            if (karVerenler.length > 0 && karVerenler.length <= 15) {
+                karDetayHtml = '<div class="small mt-1 text-success">Kar veren işlemler: ' + karVerenler.map(function (c) {
+                    return (c.symbol || '') + ' ' + (c.timeframeMinutes || '') + ' dk +' + formatMockMoney(c.pnlUsd || 0) + ' $';
+                }).join(' · ') + '</div>';
+            } else if (karVerenler.length > 15) {
+                karDetayHtml = '<div class="small mt-1 text-success">Kar veren işlem sayısı: ' + karVerenler.length + ' (toplam +' + formatMockMoney(toplamKar) + ' $)</div>';
+            }
             var html = '<table class="table table-sm table-borderless text-white-50 mb-0"><tbody>' +
                 '<tr><td class="pt-2">Başlangıç bakiye</td><td class="text-end fw-bold">' + formatMockMoney(MOCK_INITIAL_BALANCE) + ' $</td></tr>' +
                 '<tr><td>Kasa (nakit)</td><td class="text-end fw-bold">' + formatMockMoney(mockBalance) + ' $</td></tr>' +
                 '<tr><td>Açık pozisyonların güncel değeri</td><td class="text-end fw-bold">' + formatMockMoney(positionsValue) + ' $</td></tr>' +
                 '<tr><td class="border-top pt-2">Portföy toplam (Kasa + Açık değer)</td><td class="text-end fw-bold border-top pt-2">' + formatMockMoney(portfolioTotal) + ' $</td></tr>' +
+                '<tr><td colspan="2" class="small text-white-50 pt-0">Tüm K/Z tutarları alım ve satım komisyonu (binde 2) sonrası net tutardır.</td></tr>' +
                 '<tr><td class="pt-2">Toplam gerçekleşen kar</td><td class="text-end text-success fw-bold">+' + formatMockMoney(toplamKar) + ' $</td></tr>' +
                 '<tr><td>Toplam gerçekleşen zarar</td><td class="text-end text-danger fw-bold">' + formatMockMoney(toplamZarar) + ' $</td></tr>' +
+                '<tr><td colspan="2" class="pt-0 pb-0">' + zararDetayHtml + karDetayHtml + '</td></tr>' +
                 '<tr><td>Gerçekleşen net</td><td class="text-end fw-bold ' + (realized >= 0 ? 'text-success' : 'text-danger') + '">' + (realized >= 0 ? '+' : '') + formatMockMoney(realized) + ' $</td></tr>' +
                 '<tr><td>Toplam komisyon (alım+satım, binde 2)</td><td class="text-end fw-bold text-warning">' + formatMockMoney(toplamKomisyon) + ' $</td></tr>' +
-                '<tr><td>Açık pozisyon K/Z (gerçekleşmemiş)</td><td class="text-end fw-bold ' + (openPnL >= 0 ? 'text-success' : 'text-danger') + '">' + (openPnL >= 0 ? '+' : '') + formatMockMoney(openPnL) + ' $</td></tr>' +
-                '<tr><td class="border-top pt-2">Net getiri (Portföy - Başlangıç)</td><td class="text-end fw-bold border-top pt-2 ' + (netGetiri >= 0 ? 'text-success' : 'text-danger') + '">' + (netGetiri >= 0 ? '+' : '') + formatMockMoney(netGetiri) + ' $</td></tr>' +
+                '<tr><td>Açık pozisyon K/Z (gerçekleşmemiş, net)</td><td class="text-end fw-bold ' + (openPnL >= 0 ? 'text-success' : 'text-danger') + '">' + (openPnL >= 0 ? '+' : '') + formatMockMoney(openPnL) + ' $</td></tr>' +
+                '<tr><td class="border-top pt-2">Güncel toplam (param: kasa + açık pozisyon değeri)</td><td class="text-end fw-bold border-top pt-2">' + formatMockMoney(portfolioTotal) + ' $</td></tr>' +
                 '</tbody></table>';
             var bodyEl = document.getElementById('mockReportBody');
             if (bodyEl) bodyEl.innerHTML = html;
@@ -1537,8 +1610,11 @@
                 if (entry <= 0 || isNaN(entry)) return;
                 var cur = (p.currentPrice != null && !isNaN(Number(p.currentPrice))) ? Number(p.currentPrice) : entry;
                 var qty = amt / entry;
-                positionsValue += qty * cur;
-                openPnL += (qty * cur - amt);
+                var value = qty * cur;
+                positionsValue += value;
+                var commBuy = Number(p.commissionBuyUsd) || 0;
+                var estCommSell = value * MOCK_COMMISSION_RATE;
+                openPnL += (value - amt - commBuy - estCommSell);
             });
             if (isNaN(positionsValue)) positionsValue = 0;
             if (isNaN(openPnL)) openPnL = 0;
@@ -1555,16 +1631,22 @@
             lines.push('Tarih: ' + new Date().toLocaleString('tr-TR'));
             lines.push('');
             lines.push('--- ÖZET ---');
+            lines.push('(Tüm K/Z tutarları alım ve satım komisyonu binde 2 sonrası nettir.)');
             lines.push('Başlangıç bakiye: ' + formatMockMoney(MOCK_INITIAL_BALANCE) + ' $');
             lines.push('Kasa (nakit): ' + formatMockMoney(mockBalance) + ' $');
             lines.push('Açık pozisyonların güncel değeri: ' + formatMockMoney(positionsValue) + ' $');
             lines.push('Portföy toplam: ' + formatMockMoney(portfolioTotal) + ' $');
             lines.push('Toplam gerçekleşen kar: +' + formatMockMoney(toplamKar) + ' $');
             lines.push('Toplam gerçekleşen zarar: ' + formatMockMoney(toplamZarar) + ' $');
+            var zararList = mockClosedPositions.filter(function (c) { return (Number(c.pnlUsd) || 0) < 0; });
+            if (zararList.length > 0) {
+                lines.push('Zarar veren işlemler:');
+                zararList.forEach(function (c) { lines.push('  - ' + (c.symbol || '') + ' ' + (c.timeframeMinutes || '') + ' dk: ' + formatMockMoney(c.pnlUsd || 0) + ' $' + (c.soldReason ? ' (' + c.soldReason + ')' : '')); });
+            }
             lines.push('Gerçekleşen net: ' + (realized >= 0 ? '+' : '') + formatMockMoney(realized) + ' $');
             lines.push('Toplam komisyon (binde 2): ' + formatMockMoney(toplamKomisyon) + ' $');
-            lines.push('Açık pozisyon K/Z (gerçekleşmemiş): ' + (openPnL >= 0 ? '+' : '') + formatMockMoney(openPnL) + ' $');
-            lines.push('Net getiri: ' + (netGetiri >= 0 ? '+' : '') + formatMockMoney(netGetiri) + ' $');
+            lines.push('Açık pozisyon K/Z (gerçekleşmemiş, komisyon sonrası net): ' + (openPnL >= 0 ? '+' : '') + formatMockMoney(openPnL) + ' $');
+            lines.push('Güncel toplam (param: kasa + açık pozisyon değeri): ' + formatMockMoney(portfolioTotal) + ' $');
             lines.push('');
             lines.push('--- AÇIK POZİSYONLAR (tüm coinler — neden karda / neden zararda) ---');
             var openSorted = openPositions.slice().sort(function (a, b) {
@@ -1647,6 +1729,17 @@
             amount = Math.max(50, Math.min(mockMaxPositionUsd, amount));
             return Math.floor(amount * 100) / 100;
         }
+        function isStablecoinOrLowVol(symbol, price) {
+            if (!symbol || typeof symbol !== 'string') return false;
+            var s = symbol.toUpperCase();
+            if (/USDC|FDUSD|XUSD|TUSD|BUSD|DAI|USDP|FRAX/i.test(s)) return true;
+            var p = Number(price);
+            if (!isNaN(p) && p >= 0.99 && p <= 1.01) return true;
+            return false;
+        }
+        function setMockSymbolCooldown(symbol) {
+            if (symbol) mockSymbolCooldownUntil[symbol] = Date.now() + (mockSymbolCooldownMinutes || 15) * 60 * 1000;
+        }
         function tryMockBuy() {
             if (!mockBotRunning) return;
             if (!opportunities.length) return;
@@ -1656,22 +1749,32 @@
             if (mockBalance < minAmount) return;
             var allowed = getMockAllowedTimeframes();
             var hasAnyQuery = allowed.some(function (m) { return dynamicQueryByMinutes[m] != null; });
+            var now = Date.now();
             var bullish = [];
             opportunities.forEach(function (o) {
+                if (isStablecoinOrLowVol(o.symbol, o.currentPrice)) return;
+                if (mockSymbolCooldownUntil[o.symbol] && now < mockSymbolCooldownUntil[o.symbol]) return;
                 var pu = o.probUp30m != null ? Number(o.probUp30m) : 0;
+                var pd = o.probDown30m != null ? Number(o.probDown30m) : 0;
+                if (pd > mockMaxProbDownToBuy) return;
                 var rating = (o.rating || 'C');
                 var okRating = rating === 'A' || rating === 'B' || (mockMinRatingToBuy === 'C');
                 if (pu < mockMinProbUpToBuy || !okRating) return;
                 var bestTf = getBestTimeframeForSymbol(o.symbol);
+                var minProbUp = (bestTf === 5 ? 60 : bestTf === 15 ? 58 : mockMinProbUpToBuy);
+                if (pu < minProbUp) return;
+                var vol = o.volatilityPct != null ? Number(o.volatilityPct) : 0;
+                if (vol < 0.05) return;
                 if (hasAnyQuery) {
                     var q = dynamicQueryByMinutes[bestTf] || dynamicLiveQuery;
                     if (q) {
                         var mom = o.momentumPct != null ? Number(o.momentumPct) : 0;
-                        var vol = o.volatilityPct != null ? Number(o.volatilityPct) : 0;
                         if (mom < q.minMom || mom > q.maxMom || vol < q.minVol || vol > q.maxVol) return;
                     }
                 }
                 var score = getMockExpectedValueScore(o);
+                var minScore = (bestTf === 5 ? 42 : bestTf === 15 ? 41 : mockMinScoreToBuy);
+                if (score < minScore) return;
                 bullish.push({ o: o, bestTf: bestTf, score: score });
             });
             bullish.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
@@ -1769,13 +1872,15 @@
                 var opp = opportunities.find(function (o) { return o.symbol === p.symbol; });
                 var danger = (opp && (opp.probDown30m || 0) >= mockDangerProbDown) || false;
                 if (timeframeEnded) {
-                    // Süre dolan kesin sat; kapanan işleme geçir.
+                    // Süre dolan kesin sat; kapanan işleme geçir. K/Z komisyon sonrası (net).
                     p.sold = true;
                     var value = (p.amountUsd / p.entryPrice) * cur;
                     var commissionSell = value * MOCK_COMMISSION_RATE;
                     mockBalance += (value - commissionSell);
-                    var pnlUsd = value - p.amountUsd;
-                    mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)', buyReason: p.buyReason || '', commissionBuyUsd: p.commissionBuyUsd || 0, commissionSellUsd: commissionSell });
+                    var commBuy = p.commissionBuyUsd || 0;
+                    var pnlUsd = (value - p.amountUsd) - commBuy - commissionSell;
+                    mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)', buyReason: p.buyReason || '', commissionBuyUsd: commBuy, commissionSellUsd: commissionSell });
+                    setMockSymbolCooldown(p.symbol);
                     addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
                     playMockSound('sell');
                     toRemove.push(idx);
@@ -1786,8 +1891,10 @@
                     var value = (p.amountUsd / p.entryPrice) * cur;
                     var commissionSell = value * MOCK_COMMISSION_RATE;
                     mockBalance += (value - commissionSell);
-                    var pnlUsd = value - p.amountUsd;
-                    mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Tehlikeli durum (düşüş ihtimali yüksek)', buyReason: p.buyReason || '', commissionBuyUsd: p.commissionBuyUsd || 0, commissionSellUsd: commissionSell });
+                    var commBuy = p.commissionBuyUsd || 0;
+                    var pnlUsd = (value - p.amountUsd) - commBuy - commissionSell;
+                    mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Tehlikeli durum (düşüş ihtimali yüksek)', buyReason: p.buyReason || '', commissionBuyUsd: commBuy, commissionSellUsd: commissionSell });
+                    setMockSymbolCooldown(p.symbol);
                     addMockLog('SAT (tehlike) ' + p.symbol + ' @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
                     playMockSound('sell');
                     toRemove.push(idx);
@@ -1801,10 +1908,12 @@
                         if (already < cumulativeTarget) {
                             var sellPct = Math.min(cumulativeTarget - already, 100 - already);
                             if (sellPct > 0) {
-                                var costOfPart = p.amountUsd * (sellPct / 100);
+                                var totalAmtBefore = p.amountUsd;
+                                var costOfPart = totalAmtBefore * (sellPct / 100);
                                 var value = (costOfPart / p.entryPrice) * cur;
                                 var commissionSell = value * MOCK_COMMISSION_RATE;
-                                var pnlUsdPart = value - costOfPart;
+                                var allocBuyComm = totalAmtBefore > 0 ? (costOfPart / totalAmtBefore) * (p.commissionBuyUsd || 0) : 0;
+                                var pnlUsdPart = (value - costOfPart) - allocBuyComm - commissionSell;
                                 p.ladderSoldPct = (p.ladderSoldPct || 0) + sellPct;
                                 mockBalance += (value - commissionSell);
                                 p.commissionSellUsd = (p.commissionSellUsd || 0) + commissionSell;
@@ -1822,10 +1931,11 @@
                                     pnlUsd: pnlUsdPart,
                                     soldReason: tamamlandi ? 'Kademe satış: kalan %' + sellPct + ' (tamamlandı)' : 'Kademe satış %' + sellPct + ' (+' + pct.toFixed(2) + '% hedef)',
                                     buyReason: p.buyReason || '',
-                                    commissionBuyUsd: 0,
+                                    commissionBuyUsd: allocBuyComm,
                                     commissionSellUsd: commissionSell,
                                     ladderStep: true
                                 });
+                                if (tamamlandi || p.amountUsd < 1) setMockSymbolCooldown(p.symbol);
                                 p.amountUsd -= costOfPart;
                                 addMockLog('Kademe satış ' + p.symbol + ' %' + sellPct + ' (~' + formatMockMoney(costOfPart) + ' $ sattım) @@ +' + pct.toFixed(2) + '%');
                                 playMockSound('sell');
@@ -1850,12 +1960,14 @@
                 var o = opportunities.find(function (x) { return x.symbol === p.symbol; });
                 if (o && o.currentPrice) cur = o.currentPrice;
                 var value = (p.amountUsd / p.entryPrice) * cur;
-                var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
-                var pnlUsd = value - p.amountUsd;
                 var commissionSell = value * MOCK_COMMISSION_RATE;
                 mockBalance += (value - commissionSell);
+                var commBuy = p.commissionBuyUsd || 0;
+                var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
+                var pnlUsd = (value - p.amountUsd) - commBuy - commissionSell;
                 p.sold = true;
-                mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Durdur: Tüm pozisyonlar kapatıldı.', buyReason: p.buyReason || '', commissionBuyUsd: p.commissionBuyUsd || 0, commissionSellUsd: commissionSell });
+                mockClosedPositions.unshift({ positionId: p.id, symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Durdur: Tüm pozisyonlar kapatıldı.', buyReason: p.buyReason || '', commissionBuyUsd: commBuy, commissionSellUsd: commissionSell });
+                setMockSymbolCooldown(p.symbol);
                 addMockLog('SAT (durdur) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockPrice(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
                 playMockSound('sell');
             });
@@ -1880,6 +1992,7 @@
             if (statusEl) {
                 if (!mockBotRunning) {
                     statusEl.textContent = 'Durduruldu. Başla butonuna basarak alım/satımı başlatın.';
+                    updateMockBotTimeInfo();
                     return;
                 }
                 var allowed = getMockAllowedTimeframes();
@@ -1891,6 +2004,7 @@
                     statusEl.textContent = 'Bot çalışıyor — Dinamik algoritma bekleniyor. Tüm Coinler taraması veri gelince alım yapılacak.';
                 }
             }
+            updateMockBotTimeInfo();
         }
         function appendDynamicQueryLog(msg, minutes, winnerCount, prevQuery) {
             var t = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -2554,6 +2668,8 @@
                 mockClosedPositions = [];
                 mockTradeLogLines = [];
                 mockBotRunning = false;
+                mockBotStartTime = null;
+                mockBotStopTime = null;
                 try { localStorage.removeItem(MOCK_STORAGE_KEY); } catch (e) { }
                 syncMockStartStopUI();
                 addMockLog('Sıfırlandı. Bakiye: ' + formatMockMoney(mockBalance) + ' $');
@@ -2563,6 +2679,7 @@
             if (btnMockStartStop) btnMockStartStop.addEventListener('click', function () {
                 if (mockBotRunning) {
                     mockBotRunning = false;
+                    mockBotStopTime = Date.now();
                     var openCount = mockPositions.filter(function (p) { return !p.sold && (p.ladderSoldPct || 0) < 100; }).length;
                     if (openCount > 0 && typeof closeAllMockPositions === 'function') closeAllMockPositions();
                     syncMockStartStopUI();
@@ -2576,6 +2693,8 @@
                     }
                     applyMockInputsToState();
                     MOCK_INITIAL_BALANCE = mockBalance;
+                    mockBotStartTime = Date.now();
+                    mockBotStopTime = null;
                     mockBotRunning = true;
                     syncMockStartStopUI();
                     mockSaveState();
