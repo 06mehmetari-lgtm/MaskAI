@@ -97,49 +97,338 @@
         <div class="d-flex justify-content-between align-items-center">
             <div>
                 <h1 class="m-0 text-dark fw-bold"><i class="fas fa-bolt text-warning me-2"></i>Hızlı AlSat Analizi</h1>
-                <p class="text-muted small">30 dakika içinde düşüş/çıkış ihtimali ve tahmini yüzde — anlık coin analizi.</p>
+                <p class="text-muted small">Seçilen süre (15 dk – 24 saat) içinde çıkış/düşüş ihtimali — tarama süresini seçip Tara.</p>
             </div>
-            <div class="d-flex gap-2 align-items-center">
+            <div class="d-flex gap-2 align-items-center flex-wrap">
                 <ul class="nav nav-pills bg-dark p-1 border border-secondary rounded mb-0" id="mainModeTabs" style="width: fit-content;">
                     <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="live"><i class="fas fa-bolt me-1"></i>Canlı Tarama</a></li>
                     <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-mode="test"><i class="fas fa-flask me-1"></i>Test (30dk Geriye)</a></li>
+                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-mode="allcoins"><i class="fas fa-coins me-1"></i>Tüm Coinler</a></li>
+                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-mode="alimsatim"><i class="fas fa-hand-holding-usd me-1"></i>Alım Satım</a></li>
                 </ul>
                 <input type="text" id="cryptoSearch" class="form-control form-control-sm bg-dark border-secondary text-white w-200" placeholder="Coin Ara...">
-                <button type="button" class="btn btn-sm btn-outline-success" id="btnRefreshFastAlSat" title="Yeniden tara"><i class="fas fa-sync-alt me-1"></i> Tara</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="btnRefreshFastAlSat" title="Canlı listeyi yenile (tarama zaten otomatik)"><i class="fas fa-sync-alt me-1"></i> Canlıyı yenile</button>
                 <span id="scanTime" class="badge bg-dark border border-secondary p-2 shadow-sm text-white">
                     <span class="spinner-grow spinner-grow-sm text-success me-1" id="scanSpinner"></span> <span id="scanTimeText">CANLI ANALİZ</span>
                 </span>
+                <span id="dynamicQueryBadge" class="d-none align-items-center ms-2 small" style="display: none;"></span>
             </div>
         </div>
     </div>
 </div>
 
-<!-- TEST MODU: 30 dakika geriye backtest -->
+<!-- TEST MODU: Çoklu zaman dilimi geriye backtest -->
 <div class="row px-2 mb-3" id="testModePanel" style="display: none;">
     <div class="col-12">
         <div class="card scanner-card mb-4">
-            <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
-                <h6 class="text-white mb-0"><i class="fas fa-flask text-info me-2"></i>30 Dakika Geriye Test — Algoritma doğru çalışıyor mu?</h6>
-                <button type="button" class="btn btn-sm btn-warning" id="btnRunBacktest"><i class="fas fa-play me-1"></i>Test Çalıştır</button>
+            <div class="card-header bg-transparent border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="text-white mb-0"><i class="fas fa-flask text-info me-2"></i>Geriye Test — Algoritma doğru çalışıyor mu?</h6>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="text-muted small">Süre:</span>
+                    <select id="backtestLookback" class="form-select form-select-sm bg-dark border-secondary text-white" style="width: auto;">
+                        <option value="15">15 dakika</option>
+                        <option value="30" selected>30 dakika</option>
+                        <option value="45">45 dakika</option>
+                        <option value="60">1 saat</option>
+                        <option value="120">2 saat</option>
+                        <option value="240">4 saat</option>
+                        <option value="360">6 saat</option>
+                        <option value="480">8 saat</option>
+                        <option value="600">10 saat</option>
+                        <option value="720">12 saat</option>
+                        <option value="1440">24 saat</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-warning" id="btnRunBacktest"><i class="fas fa-play me-1"></i>Test Çalıştır</button>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="btnCopyAllTestReports" title="Ekrandaki tüm coinlerin algoritma raporlarını tek seferde kopyala"><i class="fas fa-copy me-1"></i>Tüm raporları kopyala</button>
+                </div>
             </div>
             <div class="card-body">
-                <p class="text-muted small mb-3">Test, 30 dakika önceki mum verilerine göre algoritmanın o an ne önerdiğini hesaplar; şu anki fiyatla karşılaştırır. Böylece "30 dk önce bu coin'i alsaydık gerçekte % kaç kazanır veya kaybederdik?" sorusunun cevabını görürsünüz.</p>
-                <div class="table-container" style="max-height: 480px;">
-                    <table class="table table-custom mb-0" id="backtestTable">
+                <p class="text-muted small mb-3">Canlı taramada bulduğunuz hisseleri alıyorsunuz; testte seçtiğiniz süre önce almış gibi sonuç görürsünüz. 15 dk, 30 dk, 45 dk, 1–24 saat dilimlerinde "o an alsaydık % kaç kazanır/kaybederdik?" ve <strong>neden kar/zarar</strong> açıklaması ile sistemi iyileştirebilirsiniz.</p>
+                <p class="text-info small mb-3"><i class="fas fa-code me-1"></i><strong>Algoritma:</strong> Canlı ve test <strong>aynı formülü</strong> kullanır. Canlı = şu anki verilerle derece/ihtimal; test = seçilen süre önce <em>o anki</em> verilerle derece/ihtimal. Aynı coin canlıda A testte B olabilir çünkü o iki andaki veri (momentum, volatilite, tahmini %) farklıdır.</p>
+                <div class="scanner-card p-2 mb-3 rounded" style="background: rgba(0,0,0,0.35); border: 1px solid var(--border-color);">
+                    <h6 class="text-white small mb-1 fw-bold"><i class="fas fa-terminal text-warning me-2"></i>Test Veri Hattı</h6>
+                    <div id="backtestConsole" style="height: 72px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #c9d1d9; line-height: 1.25; padding: 6px; background: rgba(0,0,0,0.4); border-radius: 6px;"></div>
+                    <div id="backtestDynamicFilterNote" class="mt-2 small text-info" style="display: none;"></div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <div class="scanner-card p-3" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2); border-radius: 10px;">
+                            <h6 class="text-success mb-2"><i class="fas fa-chart-line me-2"></i><span id="backtestBullishTitle">Yükselenler</span> — Alım için önerilenler (X önce Çıkış dedi; alsaydık ne olurdu)</h6>
+                            <div class="table-container" style="max-height: 320px;">
+                                <table class="table table-custom mb-0" id="backtestTableBullish">
+                                    <thead>
+                                        <tr>
+                                            <th>Kripto</th>
+                                            <th class="backtest-th-price">X önce fiyat</th>
+                                            <th>Şimdiki</th>
+                                            <th>Gerçek Getiri %</th>
+                                            <th class="backtest-window-th">X Çıkış %</th>
+                                            <th class="backtest-tah-cikis-th">Tah. X Çıkış %</th>
+                                            <th>Vol %</th>
+                                            <th>Derece</th>
+                                            <th>Neden kar/zarar</th>
+                                            <th>Detay</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="10" class="text-center py-4 text-muted small">Test çalıştırın; Çıkış önerilenler burada listelenir.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="scanner-card p-3" style="background: rgba(255,77,77,0.06); border: 1px solid rgba(255,77,77,0.2); border-radius: 10px;">
+                            <h6 class="text-danger mb-2"><i class="fas fa-chart-area me-2"></i><span id="backtestBearishTitle">Düşenler</span> — Alım yapılmaması gerekenler (X önce Düşüş dedi; yine de alsaydık ne olurdu)</h6>
+                            <div class="table-container" style="max-height: 320px;">
+                                <table class="table table-custom mb-0" id="backtestTableBearish">
+                                    <thead>
+                                        <tr>
+                                            <th>Kripto</th>
+                                            <th class="backtest-th-price">X önce fiyat</th>
+                                            <th>Şimdiki</th>
+                                            <th>Gerçek Getiri %</th>
+                                            <th class="backtest-window-th">X Düşüş %</th>
+                                            <th class="backtest-tah-dusus-th">Tah. X Düşüş %</th>
+                                            <th>Vol %</th>
+                                            <th>Derece</th>
+                                            <th>Neden kar/zarar</th>
+                                            <th>Detay</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="10" class="text-center py-4 text-muted small">Test çalıştırın; Düşüş önerilenler burada listelenir.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- TÜM COİNLER MODU: Zaman dilimine göre gerçekten yükselen/düşen tüm coinler, nedenleri (algoritma yok) -->
+<div class="row px-2 mb-3" id="allCoinsModePanel" style="display: none;">
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="card-header bg-transparent border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="text-white mb-0"><i class="fas fa-coins text-info me-2"></i>Tüm Coinler — Gerçekten neden yükselmiş / neden düşmüş (algoritma yok, ham veri)</h6>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="text-muted small">Süre:</span>
+                    <select id="rawMoveLookback" class="form-select form-select-sm bg-dark border-secondary text-white" style="width: auto;">
+                        <option value="15">15 dakika</option>
+                        <option value="30" selected>30 dakika</option>
+                        <option value="45">45 dakika</option>
+                        <option value="60">1 saat</option>
+                        <option value="120">2 saat</option>
+                        <option value="240">4 saat</option>
+                        <option value="360">6 saat</option>
+                        <option value="480">8 saat</option>
+                        <option value="600">10 saat</option>
+                        <option value="720">12 saat</option>
+                        <option value="1440">24 saat</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-info" id="btnRunRawMove"><i class="fas fa-play me-1"></i>Tüm Coinleri Analiz Et</button>
+                    <button type="button" class="btn btn-sm btn-success" id="btnRunAllTimeWindows" title="5, 10, 15, 30, 45, 60 dk tüm dilimlerde tara; kazananlardan canlı tarama için dinamik algoritma üretir"><i class="fas fa-layer-group me-1"></i>Tüm zaman dilimlerini tara</button>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="btnCopyAllRawReports" title="Ekrandaki tüm coinlerin ham piyasa raporlarını kopyala (algoritma geliştirme için)"><i class="fas fa-copy me-1"></i>Tüm raporları kopyala</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">Sistem <strong>parça parça</strong> veri gelir gelmez her zaman dilimi için algoritmayı yazar; bitmesini beklemez. 6 dilim (5–60 dk) aynı anda taranır. <strong>Sekme seçimi:</strong> 5 dk seçiliyse canlı taramada 5 dk algoritması ve 5 dk listesi, 15 dk seçiliyse 15 dk algoritması ve listesi kullanılır. İlk gelen veriyle canlı tarama başlar.</p>
+                <div class="mb-2 small fw-bold text-white-50">Sorgu & listeler hangi zaman dilimine göre olsun? Seçtiğin dilim dinamik sorguyu ve tabloları belirler.</div>
+                <div class="mb-2 d-flex flex-wrap gap-1" id="timeframeFilterPills">
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="">Tümü</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary timeframe-pill active" data-minutes="5">5 dk</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="10">10 dk</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="15">15 dk</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="30">30 dk</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="45">45 dk</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary timeframe-pill" data-minutes="60">60 dk</button>
+                </div>
+                <div class="scanner-card p-2 mb-3 rounded" style="background: rgba(0,0,0,0.35); border: 1px solid var(--border-color);">
+                    <h6 class="text-white small mb-1 fw-bold"><i class="fas fa-terminal text-info me-2"></i>Tüm Coinler Veri Hattı — dilim durumu: <span id="timeframeStatusBar" class="text-muted small"></span></h6>
+                    <div id="rawMoveConsole" style="height: 72px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #c9d1d9; line-height: 1.25; padding: 6px; background: rgba(0,0,0,0.4); border-radius: 6px;"></div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <div class="scanner-card p-3" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2); border-radius: 10px;">
+                            <h6 class="text-success mb-2"><i class="fas fa-chart-line me-2"></i>Yükselenler — Gerçekten yükselen coinler (çok yükselen en üstte)</h6>
+                            <div class="table-container" style="max-height: 360px;">
+                                <table class="table table-custom mb-0" id="rawTableBullish">
+                                    <thead>
+                                        <tr>
+                                            <th>Kripto</th>
+                                            <th class="raw-th-price">X önce fiyat</th>
+                                            <th>Şimdiki</th>
+                                            <th>Gerçek Getiri %</th>
+                                            <th>5m mom %</th>
+                                            <th>1m mom %</th>
+                                            <th>Vol %</th>
+                                            <th>1h trend %</th>
+                                            <th>Hareket</th>
+                                            <th>Benzer (getiri)</th>
+                                            <th>Neden yükseldi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="11" class="text-center py-4 text-muted small">Otomatik tarama çalışıyor; yükselenler burada listelenir.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="scanner-card p-3" style="background: rgba(255,77,77,0.06); border: 1px solid rgba(255,77,77,0.2); border-radius: 10px;">
+                            <h6 class="text-danger mb-2"><i class="fas fa-chart-area me-2"></i>Düşenler — Gerçekten düşen coinler (çok düşen en üstte)</h6>
+                            <div class="table-container" style="max-height: 360px;">
+                                <table class="table table-custom mb-0" id="rawTableBearish">
+                                    <thead>
+                                        <tr>
+                                            <th>Kripto</th>
+                                            <th class="raw-th-price">X önce fiyat</th>
+                                            <th>Şimdiki</th>
+                                            <th>Gerçek Getiri %</th>
+                                            <th>5m mom %</th>
+                                            <th>1m mom %</th>
+                                            <th>Vol %</th>
+                                            <th>1h trend %</th>
+                                            <th>Hareket</th>
+                                            <th>Benzer (getiri)</th>
+                                            <th>Neden düştü</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td colspan="11" class="text-center py-4 text-muted small">Otomatik tarama çalışıyor; düşenler burada listelenir.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ALIM SATIM MODU: Mock 100.000$ bakiye, tüm zaman dilimlerine göre dinamik algoritma ile al/sat -->
+<div class="row px-2 mb-3" id="alimSatimModePanel" style="display: none;">
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="card-header bg-transparent border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="text-white mb-0"><i class="fas fa-hand-holding-usd text-success me-2"></i>Alım Satım (Deneme) — Tüm zaman dilimlerine göre dinamik strateji</h6>
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Kasa (nakit):</span>
+                        <span id="mockBalanceDisplay" class="badge bg-success fs-6 px-3 py-2">100.000,00 $</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Portföy toplam:</span>
+                        <span id="mockPortfolioDisplay" class="badge bg-info fs-6 px-3 py-2">100.000,00 $</span>
+                    </div>
+                    <span class="text-white-50 small">Açık K/Z: <span id="mockTotalPnLDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Gerçekleşen: <span id="mockRealizedPnLDisplay" class="fw-bold">0,00 $</span></span>
+                    <button type="button" class="btn btn-sm btn-outline-warning" id="btnResetMock" title="Bakiyeyi 100.000 $ yap, pozisyon ve geçmişi temizle"><i class="fas fa-undo me-1"></i>Sıfırla</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">Bot, <strong>tüm zaman dilimlerinden</strong> (5, 10, 15, 30, 45, 60 dk) gelen verilere göre coinleri değerlendirir; her coin için dinamik algoritmadaki <strong>en güçlü alım stratejisi hangi dilimdeyse</strong> o zaman dilimine göre pozisyon açar. Zaman dilimi dolunca veya tehlikede satış; kademeli kar hedeflerinde kısmi satış. Satılan tutar kasaya eklenir.</p>
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-6">
+                        <div class="scanner-card p-3 rounded" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2);">
+                            <h6 class="text-success small mb-2"><i class="fas fa-cogs me-1"></i>Kademe ayarları (kar % hedefleri)</h6>
+                            <div id="mockLadderDisplay" class="small text-white-50">+0.25% → %25, +0.5% → %25, +0.75% → %25, +1.25% → kalan (erken kar kilitle, zarar etmemeye odaklan)</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="scanner-card p-3 rounded" style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3);">
+                            <h6 class="text-info small mb-2"><i class="fas fa-robot me-1"></i>Bot durumu</h6>
+                            <div id="mockBotStatus" class="small text-white-50">Tüm zaman dilimleri (5–60 dk) verisine göre değerlendiriliyor. En güçlü sinyal hangi dilimdeyse o strateji uygulanacak.</div>
+                        </div>
+                    </div>
+                </div>
+                <h6 class="text-white mb-2"><i class="fas fa-list me-2"></i>Açık pozisyonlar</h6>
+                <div class="table-container" style="max-height: 320px; overflow: auto;">
+                    <table class="table table-custom mb-0" id="mockPositionsTable">
                         <thead>
                             <tr>
                                 <th>Kripto</th>
-                                <th>30dk Önce Fiyat</th>
-                                <th>Şimdiki Fiyat</th>
-                                <th>Gerçek Getiri %</th>
-                                <th>Algoritma (30dk önce)</th>
-                                <th>30 dk önce alsaydık</th>
+                                <th>Zaman dilimi</th>
+                                <th>Giriş fiyat</th>
+                                <th>Şimdiki (canlı)</th>
+                                <th>Miktar (≈$)</th>
+                                <th>Kar/zarar %</th>
+                                <th>Kademe satılan</th>
+                                <th>Kalan süre</th>
+                                <th>Durum</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="6" class="text-center py-4 text-muted small">Test çalıştırmak için "Test Çalıştır" butonuna tıklayın.</td></tr>
+                            <tr><td colspan="9" class="text-center py-4 text-muted small">Açık pozisyon yok. Canlı + tüm dilimler verisine göre otomatik alım yapılacak.</td></tr>
                         </tbody>
                     </table>
+                </div>
+                <h6 class="text-white mb-2 mt-4"><i class="fas fa-history me-2"></i>Kapanan işlemler (kar/zarar)</h6>
+                <div class="table-container" style="max-height: 260px; overflow: auto;">
+                    <table class="table table-custom mb-0" id="mockClosedTable">
+                        <thead>
+                            <tr>
+                                <th>Kripto</th>
+                                <th>Dilim</th>
+                                <th>Giriş</th>
+                                <th>Çıkış</th>
+                                <th>Kar/zarar %</th>
+                                <th>Kar/zarar $</th>
+                                <th>Neden</th>
+                                <th>Detay</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="8" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mt-2 small text-white-50">
+                    <strong>Son işlemler:</strong> <span id="mockTradeLog">—</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Modal: Kapanan işlem detayı (kar mı zarar mı) -->
+<div class="modal fade" id="mockClosedDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-secondary" style="background: #0d1117; color: #f0f6fc;">
+            <div class="modal-header border-secondary">
+                <h6 class="modal-title"><i class="fas fa-file-invoice-dollar me-2"></i><span id="mockClosedDetailTitle">İşlem detayı</span></h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="mockClosedDetailBody"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Test Detay Modal: Alınma anı hesaplamaları + karşılaştırma + algoritma raporu -->
+<div class="modal fade" id="testDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-warning shadow-lg" style="background: #0d1117; color: #f0f6fc;">
+            <div class="modal-header border-secondary py-3">
+                <h5 class="modal-title"><i class="fas fa-flask text-warning me-2"></i><span id="testDetailSymbol">—</span> — Test Detay & Algoritma Raporu</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-4" id="testDetailContent">
+                <div class="mb-3">
+                    <h6 class="text-success border-bottom border-success pb-1"><i class="fas fa-history me-2"></i>Alınma anındaki hesaplamalar (geçmiş)</h6>
+                    <div id="testDetailPastTable" class="small"></div>
+                </div>
+                <div class="mb-3">
+                    <h6 class="text-info border-bottom border-info pb-1"><i class="fas fa-chart-line me-2"></i>Şimdiki veri & karşılaştırma</h6>
+                    <div id="testDetailCurrentTable" class="small"></div>
+                </div>
+                <div class="mb-3">
+                    <h6 class="text-warning border-bottom border-warning pb-1"><i class="fas fa-file-alt me-2"></i>Neden kazandı / kazanamadı — Algoritma geliştirme raporu</h6>
+                    <div id="testDetailReport" class="p-3 rounded bg-dark border border-secondary small"></div>
+                    <button type="button" class="btn btn-sm btn-outline-warning mt-2" id="testDetailCopyReport"><i class="fas fa-copy me-1"></i>Raporu kopyala (yapay zekâya gönder)</button>
                 </div>
             </div>
         </div>
@@ -147,6 +436,37 @@
 </div>
 
 <div id="liveModePanel">
+<!-- Canlı liste: hangi zaman dilimine göre (algoritma ve tarama bu sekmeye göre) -->
+<div class="row px-2 mb-2">
+    <div class="col-12">
+        <div class="small text-white-50 mb-1">Zaman dilimi (algoritma ve canlı tarama buna göre):</div>
+        <div class="d-flex flex-wrap gap-1" id="liveTimeframeTabs">
+            <button type="button" class="btn btn-sm btn-outline-primary live-timeframe-tab active" data-minutes="5">5 dk</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary live-timeframe-tab" data-minutes="10">10 dk</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary live-timeframe-tab" data-minutes="15">15 dk</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary live-timeframe-tab" data-minutes="30">30 dk</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary live-timeframe-tab" data-minutes="45">45 dk</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary live-timeframe-tab" data-minutes="60">60 dk</button>
+        </div>
+    </div>
+</div>
+<!-- Tüm Coinler'den gelen dinamik algoritma sorgusu — anlık görüntüleme -->
+<div class="row px-2 mb-3">
+    <div class="col-12">
+        <div class="scanner-card p-3 rounded" style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.35);">
+            <h6 class="text-info fw-bold mb-2"><i class="fas fa-code-branch me-2"></i>Canlı tarama algoritma sorgusu (Tüm Coinler'den türetilir)</h6>
+            <div class="row g-2">
+                <div class="col-12 col-md-6">
+                    <div id="dynamicQueryParams" class="small text-white-50 mb-2">Tarama otomatik başladı. Dinamik sorgu gelir gelmez canlı tablo dolacak; sekmelere geçince veriler hazır.</div>
+                </div>
+                <div class="col-12 col-md-6">
+                    <div class="small text-white-50 mb-1">Sorgu değişim günlüğü (anlık):</div>
+                    <div id="dynamicQueryLog" style="height: 88px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #7ee787; line-height: 1.35; padding: 8px; background: rgba(0,0,0,0.4); border-radius: 6px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 <!-- 4 KONSOL: İşlem Takip | 30dk Çıkış | Veri Hattı | 30dk Düşüş -->
 <div class="row px-2 mb-3 section-container section-collapsed" id="section-console">
     <div class="col-12">
@@ -155,7 +475,7 @@
                 <div class="d-flex align-items-center">
                     <i class="fas fa-terminal text-success me-2"></i>
                     <h6 class="text-white small mb-0 fw-bold text-uppercase" style="color:#fff!important">Kuantum Konsolları — Hızlı AlSat</h6>
-                    <span class="badge badge-success ms-3 px-3" id="consoleStatus">30dk ANALİZ AKTİF</span>
+                    <span class="badge badge-success ms-3 px-3" id="consoleStatus"><span id="consoleWindowLabel">30 dk</span> ANALİZ</span>
                 </div>
                 <i class="fas fa-chevron-down collapse-icon"></i>
             </div>
@@ -174,7 +494,7 @@
                         </div>
                         <div class="col-12 col-md-6 col-lg-3">
                             <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2); border-radius: 8px;">
-                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-line text-success me-2"></i>30dk Çıkış Potansiyeli</h6>
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-line text-success me-2"></i><span id="liveConsoleBullishLabel">30 dk</span> Çıkış Potansiyeli</h6>
                                 <div id="consoleBullishSummary" class="console-panel-text" style="font-size: 0.75rem;">
                                     <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBullishCount" class="text-white">0</span></div>
                                     <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBullishTime" class="text-white">—</span></div>
@@ -192,7 +512,7 @@
                         </div>
                         <div class="col-12 col-md-6 col-lg-3">
                             <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(255,77,77,0.06); border: 1px solid rgba(255,77,77,0.2); border-radius: 8px;">
-                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-area text-danger me-2"></i>30dk Düşüş Potansiyeli</h6>
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-area text-danger me-2"></i><span id="liveConsoleBearishLabel">30 dk</span> Düşüş Potansiyeli</h6>
                                 <div id="consoleBearishSummary" class="console-panel-text" style="font-size: 0.75rem;">
                                     <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBearishCount" class="text-white">0</span></div>
                                     <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBearishTime" class="text-white">—</span></div>
@@ -228,7 +548,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
                     <div class="d-flex align-items-center gap-3">
                         <i class="fas fa-chart-line text-success me-1"></i>
-                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">30 Dakika Çıkış Potansiyeli</h3>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0"><span id="liveBullishCardLabel">30 dk</span> Çıkış Potansiyeli <span id="liveAlgorithmFilterBadge" class="small text-info fw-normal ms-2" style="display:none;">— dinamik algoritmaya göre</span></h3>
                         <span class="badge badge-success" id="bullishCountBadge">TOPLAM: 0</span>
                     </div>
                     <i class="fas fa-chevron-down collapse-icon"></i>
@@ -254,8 +574,8 @@
                                     <tr>
                                         <th>Kripto</th>
                                         <th>Fiyat</th>
-                                        <th>30dk Çıkış %</th>
-                                        <th>30dk Düşüş %</th>
+                                        <th><span class="live-bullish-th-label">30 dk</span> Çıkış %</th>
+                                        <th><span class="live-bearish-th-label">30 dk</span> Düşüş %</th>
                                         <th>Tahmini Çıkış %</th>
                                         <th>Tahmini Düşüş %</th>
                                         <th>Vol %</th>
@@ -285,7 +605,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
                     <div class="d-flex align-items-center gap-3">
                         <i class="fas fa-chart-area text-danger me-1"></i>
-                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">30 Dakika Düşüş Potansiyeli</h3>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0"><span id="liveBearishCardLabel">30 dk</span> Düşüş Potansiyeli</h3>
                         <span class="badge badge-danger" id="bearishCountBadge">TOPLAM: 0</span>
                     </div>
                     <i class="fas fa-chevron-down collapse-icon"></i>
@@ -311,8 +631,8 @@
                                     <tr>
                                         <th>Kripto</th>
                                         <th>Fiyat</th>
-                                        <th>30dk Çıkış %</th>
-                                        <th>30dk Düşüş %</th>
+                                        <th><span class="live-bullish-th-label">30 dk</span> Çıkış %</th>
+                                        <th><span class="live-bearish-th-label">30 dk</span> Düşüş %</th>
                                         <th>Tahmini Çıkış %</th>
                                         <th>Tahmini Düşüş %</th>
                                         <th>Vol %</th>
@@ -387,8 +707,666 @@
         let previousBearishOrder = [];
         let previousScoresBySymbol = {};
         let isScanning = false;
+        let backtestResults = [];
+        let rawMarketMoveResults = [];
+        // Dinamik canlı tarama: dilim bazlı veri — parça parça gelen her coin ile anında algoritma
+        var LOOKBACKS = [5, 10, 15, 30, 45, 60];
+        let allTimeWinners = [];
+        let allTimeWinnersByMinutes = {}; // { 5: [], 10: [], ... } her dilim ayrı liste
+        let dynamicQueryByMinutes = {};   // { 5: { minMom, maxMom, ... }, ... } her dilim için sorgu
+        let dynamicLiveQuery = null;      // seçilen sekmeye göre (dynamicQueryByMinutes[selectedTimeframeFilter])
+        let isMultiWindowScanning = false;
+        let dynamicQueryLog = [];
+        let liveScanTriggeredByDynamic = false;
+        let selectedTimeframeFilter = 5;
+        let liveDisplayTimeframe = 5; // Canlı tablolarda hangi zaman dilimi (5,10,15,30,45,60); algoritma ve tarama buna göre
+        let completedTimeframes = {};
+        var _rawUpdateScheduled = false;  // SignalR parça parça güncellemesini toplu yapmak için
+
+        // Alım Satım (mock) deneme: 100.000$ bakiye, tüm zaman dilimlerine göre dinamik strateji
+        var MOCK_INITIAL_BALANCE = 100000;
+        var mockBalance = 100000;
+        var mockPositions = []; // açık pozisyonlar
+        var mockClosedPositions = []; // kapanan: { symbol, timeframeMinutes, entryPrice, exitPrice, amountUsd, entryTime, exitTime, pnlPct, pnlUsd, soldReason }
+        var mockTradeLogLines = [];
+        // Kademeli satış: erken kar kilitle, zarar etmemeye odaklan (ilk hedef düşük)
+        var mockLadderPcts = [0.25, 0.5, 0.75, 1.25];
+        var mockLadderSellPcts = [25, 25, 25, 25];
+        var mockMaxPositionUsd = 2000;
+        var mockMaxPositionsPerSymbol = 2;
+        var mockDangerProbDown = 58;
+        var mockMinProbUpToBuy = 52;
+        var mockMinRatingToBuy = 'C';
+
+        function getBacktestLookbackLabel() {
+            var sel = document.getElementById('backtestLookback');
+            if (!sel) return '30 dk';
+            var v = parseInt(sel.value, 10);
+            if (v < 60) return v + ' dk';
+            if (v === 60) return '1 saat';
+            return (v / 60) + ' saat';
+        }
+        // Tüm zaman dilimlerinden gelen kazananlardan dinamik sorgu — yüzdeliklerle (p5–p95) detaylı aralık
+        function buildDynamicQueryFromWinners(winners, filterMinutes) {
+            var base = (winners || []);
+            if (filterMinutes != null) base = base.filter(function (w) { return w.lookbackMinutes === filterMinutes; });
+            var win = base.filter(function (w) { return (w.actualReturnPct != null ? Number(w.actualReturnPct) : 0) > 0; });
+            if (win.length === 0) return null;
+            var momBlends = win.map(function (w) {
+                var m5 = w.momentum5mPct != null ? Number(w.momentum5mPct) : 0;
+                var m1 = w.momentum1mPct != null ? Number(w.momentum1mPct) : 0;
+                return (m5 + m1) / 2;
+            });
+            var vols = win.map(function (w) { return w.volatilityPct != null ? Number(w.volatilityPct) : 0; });
+            function p(arr, q) { var s = arr.slice().sort(function (a, b) { return a - b; }); var i = (q / 100) * (s.length - 1); return s[Math.floor(i)] || 0; }
+            var momP5 = p(momBlends, 5), momP25 = p(momBlends, 25), momP50 = p(momBlends, 50), momP75 = p(momBlends, 75), momP95 = p(momBlends, 95);
+            var volP5 = p(vols, 5), volP25 = p(vols, 25), volP50 = p(vols, 50), volP75 = p(vols, 75), volP95 = p(vols, 95);
+            var pad = 0.35;
+            var minMom = momP5 - pad, maxMom = momP95 + pad, minVol = Math.max(0, volP5 - pad), maxVol = volP95 + pad;
+            return { minMom: minMom, maxMom: maxMom, minVol: minVol, maxVol: maxVol, winnerCount: win.length, momP5: momP5, momP25: momP25, momP50: momP50, momP75: momP75, momP95: momP95, volP5: volP5, volP25: volP25, volP50: volP50, volP75: volP75, volP95: volP95 };
+        }
+        function applyDynamicQueryToLive(opps, query) {
+            if (!query || !opps || opps.length === 0) return opps;
+            var centerMom = (query.minMom + query.maxMom) / 2, centerVol = (query.minVol + query.maxVol) / 2;
+            var withScore = opps.map(function (o) {
+                var mom = o.momentumPct != null ? Number(o.momentumPct) : 0;
+                var vol = o.volatilityPct != null ? Number(o.volatilityPct) : 0;
+                o._dynamicScore = -Math.sqrt(Math.pow(mom - centerMom, 2) + Math.pow(vol - centerVol, 2));
+                var inRange = mom >= query.minMom && mom <= query.maxMom && vol >= query.minVol && vol <= query.maxVol;
+                return { o: o, inRange: inRange };
+            });
+            var filtered = withScore.filter(function (x) { return x.inRange; }).map(function (x) { return x.o; });
+            if (filtered.length > 0) return filtered.sort(function (a, b) { return (a._dynamicScore || 0) - (b._dynamicScore || 0); });
+            return withScore.map(function (x) { return x.o; }).sort(function (a, b) { return (a._dynamicScore || 0) - (b._dynamicScore || 0); });
+        }
+        function applyDynamicQueryToBacktest(results, query) {
+            if (!query || !results || results.length === 0) return results;
+            return results.filter(function (r) {
+                var mom = r.algorithmMomentumPct != null ? Number(r.algorithmMomentumPct) : 0;
+                var vol = r.algorithmVolatilityPct != null ? Number(r.algorithmVolatilityPct) : 0;
+                return mom >= query.minMom && mom <= query.maxMom && vol >= query.minVol && vol <= query.maxVol;
+            });
+        }
+        function formatMockMoney(n) { return (Number(n)).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function addMockLog(msg) {
+            mockTradeLogLines.unshift('[' + new Date().toLocaleTimeString('tr-TR') + '] ' + msg);
+            if (mockTradeLogLines.length > 20) mockTradeLogLines.pop();
+            var el = document.getElementById('mockTradeLog');
+            if (el) el.innerHTML = mockTradeLogLines.slice(0, 5).join(' | ');
+        }
+        // Tüm zaman dilimlerindeki veriye göre bu coin için en güçlü strateji (hangi dilim) — getiri veya momentum
+        function getBestTimeframeForSymbol(symbol) {
+            var bestTf = liveDisplayTimeframe != null ? liveDisplayTimeframe : 30;
+            var bestScore = -1e9;
+            for (var m = 0; m < LOOKBACKS.length; m++) {
+                var minutes = LOOKBACKS[m];
+                var bucket = allTimeWinnersByMinutes[minutes];
+                if (!bucket || !bucket.length) continue;
+                var item = bucket.find(function (w) { return w.symbol === symbol; });
+                if (!item) continue;
+                var ret = item.actualReturnPct != null ? Number(item.actualReturnPct) : 0;
+                var mom5 = item.momentum5mPct != null ? Number(item.momentum5mPct) : 0;
+                var mom1 = item.momentum1mPct != null ? Number(item.momentum1mPct) : 0;
+                var q = dynamicQueryByMinutes[minutes];
+                var inRange = q && (function () {
+                    var blend = (mom5 + mom1) / 2;
+                    var vol = item.volatilityPct != null ? Number(item.volatilityPct) : 0;
+                    return blend >= q.minMom && blend <= q.maxMom && vol >= q.minVol && vol <= q.maxVol;
+                })();
+                var score = ret * 10 + (inRange ? 5 : 0) + (ret > 0 ? 3 : 0);
+                if (score > bestScore) { bestScore = score; bestTf = minutes; }
+            }
+            return bestTf;
+        }
+        function renderMockPanel() {
+            var balanceEl = document.getElementById('mockBalanceDisplay');
+            if (balanceEl) balanceEl.textContent = formatMockMoney(mockBalance) + ' $';
+            var openPositions = mockPositions.filter(function (p) { return !p.sold; });
+            var positionsValue = openPositions.reduce(function (sum, p) {
+                var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                return sum + (p.amountUsd / p.entryPrice) * cur;
+            }, 0);
+            var portfolioTotal = mockBalance + positionsValue;
+            var portfolioEl = document.getElementById('mockPortfolioDisplay');
+            if (portfolioEl) portfolioEl.textContent = formatMockMoney(portfolioTotal) + ' $';
+            var totalPnL = openPositions.reduce(function (sum, p) {
+                var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                var value = (p.amountUsd / p.entryPrice) * cur;
+                return sum + (value - p.amountUsd);
+            }, 0);
+            var pnlEl = document.getElementById('mockTotalPnLDisplay');
+            if (pnlEl) { pnlEl.textContent = (totalPnL >= 0 ? '+' : '') + formatMockMoney(totalPnL) + ' $'; pnlEl.className = 'fw-bold ' + (totalPnL >= 0 ? 'text-success' : 'text-danger'); }
+            var realized = mockClosedPositions.reduce(function (sum, c) { return sum + (c.pnlUsd || 0); }, 0);
+            var realizedEl = document.getElementById('mockRealizedPnLDisplay');
+            if (realizedEl) { realizedEl.textContent = (realized >= 0 ? '+' : '') + formatMockMoney(realized) + ' $'; realizedEl.className = 'fw-bold ' + (realized >= 0 ? 'text-success' : 'text-danger'); }
+            var tbody = document.querySelector('#mockPositionsTable tbody');
+            if (tbody) {
+                if (openPositions.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted small">Açık pozisyon yok. Tüm zaman dilimleri verisine göre otomatik alım yapılacak.</td></tr>';
+                } else {
+                    var now = Date.now();
+                    tbody.innerHTML = openPositions.map(function (p) {
+                        var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                        var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
+                        var endTime = p.entryTime + p.timeframeMinutes * 60 * 1000;
+                        var remainingMs = Math.max(0, endTime - now);
+                        var remainingStr = remainingMs === 0 ? 'Doldu' : (Math.floor(remainingMs / 60000) + ' dk');
+                        return '<tr><td class="fw-bold">' + (p.symbol || '') + '</td><td>' + (p.timeframeMinutes || '') + ' dk</td><td>' + formatMockMoney(p.entryPrice) + '</td><td>' + formatMockMoney(cur) + '</td><td>~' + formatMockMoney(p.amountUsd) + '</td><td class="' + (pct >= 0 ? 'text-success' : 'text-danger') + '">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</td><td>%' + (p.ladderSoldPct || 0) + '</td><td>' + remainingStr + '</td><td>Açık</td></tr>';
+                    }).join('');
+                }
+            }
+            var closedTbody = document.querySelector('#mockClosedTable tbody');
+            if (closedTbody) {
+                if (mockClosedPositions.length === 0) {
+                    closedTbody.innerHTML = '<tr><td colspan="8" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>';
+                } else {
+                    closedTbody.innerHTML = mockClosedPositions.slice(0, 50).map(function (c, idx) {
+                        var isKar = (c.pnlUsd || 0) >= 0;
+                        var pctStr = (c.pnlPct >= 0 ? '+' : '') + (c.pnlPct != null ? c.pnlPct.toFixed(2) : '0') + '%';
+                        var usdStr = (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $';
+                        return '<tr><td class="fw-bold">' + (c.symbol || '') + '</td><td>' + (c.timeframeMinutes || '') + ' dk</td><td>' + formatMockMoney(c.entryPrice) + '</td><td>' + formatMockMoney(c.exitPrice) + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + pctStr + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + usdStr + '</td><td class="small">' + (c.soldReason || '') + '</td><td><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-closed-detail" data-idx="' + idx + '">Detay</button></td></tr>';
+                    }).join('');
+                    document.querySelectorAll('.mock-closed-detail').forEach(function (btn) {
+                        btn.onclick = function () {
+                            var idx = parseInt(btn.getAttribute('data-idx'), 10);
+                            var c = mockClosedPositions[idx];
+                            if (!c) return;
+                            var isKar = (c.pnlUsd || 0) >= 0;
+                            var titleEl = document.getElementById('mockClosedDetailTitle');
+                            var bodyEl = document.getElementById('mockClosedDetailBody');
+                            if (titleEl) titleEl.textContent = (c.symbol || '') + ' — ' + (c.timeframeMinutes || '') + ' dk';
+                            if (bodyEl) bodyEl.innerHTML = '<p class="mb-2">Giriş: ' + formatMockMoney(c.entryPrice) + ' $ &nbsp; Çıkış: ' + formatMockMoney(c.exitPrice) + ' $</p><p class="mb-2">Neden: ' + (c.soldReason || '') + '</p><p class="fw-bold ' + (isKar ? 'text-success' : 'text-danger') + '">' + (isKar ? 'KAR' : 'ZARAR') + ': ' + (c.pnlPct != null ? ((c.pnlPct >= 0 ? '+' : '') + c.pnlPct.toFixed(2) + '%') : '') + ' (' + (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $)</p>';
+                            var modal = new bootstrap.Modal(document.getElementById('mockClosedDetailModal'));
+                            modal.show();
+                        };
+                    });
+                }
+            }
+        }
+        function tryMockBuy() {
+            var hasAnyQuery = LOOKBACKS.some(function (m) { return dynamicQueryByMinutes[m] != null; });
+            if (!hasAnyQuery || !opportunities.length || mockBalance < mockMaxPositionUsd) return;
+            var bullish = [];
+            opportunities.forEach(function (o) {
+                var pu = o.probUp30m != null ? Number(o.probUp30m) : 0;
+                var rating = (o.rating || 'C');
+                var okRating = rating === 'A' || rating === 'B' || (mockMinRatingToBuy === 'C');
+                if (pu < mockMinProbUpToBuy || !okRating) return;
+                var bestTf = getBestTimeframeForSymbol(o.symbol);
+                var q = dynamicQueryByMinutes[bestTf] || dynamicLiveQuery;
+                if (!q) return;
+                var mom = o.momentumPct != null ? Number(o.momentumPct) : 0;
+                var vol = o.volatilityPct != null ? Number(o.volatilityPct) : 0;
+                var inRange = mom >= q.minMom && mom <= q.maxMom && vol >= q.minVol && vol <= q.maxVol;
+                bullish.push({ o: o, bestTf: bestTf, inRange: inRange, score: (inRange ? 10 : 0) + pu + (o.expectedUpPct || 0) });
+            });
+            bullish.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+            for (var i = 0; i < bullish.length && mockBalance >= mockMaxPositionUsd; i++) {
+                var x = bullish[i];
+                var o = x.o, tf = x.bestTf;
+                var openSame = mockPositions.filter(function (p) { return !p.sold && p.symbol === o.symbol; });
+                if (openSame.length >= mockMaxPositionsPerSymbol) continue;
+                var alreadyTimeframes = openSame.map(function (p) { return p.timeframeMinutes; });
+                if (alreadyTimeframes.indexOf(tf) >= 0) continue;
+                var price = o.currentPrice > 0 ? o.currentPrice : 1;
+                var amountUsd = Math.min(mockMaxPositionUsd, mockBalance * 0.95);
+                mockBalance -= amountUsd;
+                var pos = { id: 'p' + Date.now() + '_' + Math.random().toString(36).slice(2), symbol: o.symbol, timeframeMinutes: tf, entryPrice: price, amountUsd: amountUsd, entryTime: Date.now(), ladderSoldPct: 0, expectedUpPct: o.expectedUpPct, probUp30m: o.probUp30m, rating: o.rating, probDown30m: o.probDown30m, currentPrice: price, sold: false };
+                mockPositions.push(pos);
+                addMockLog('ALIM ' + o.symbol + ' ' + tf + ' dk (en güçlü dilim) @@ ' + formatMockMoney(price) + ' (~' + formatMockMoney(amountUsd) + ' $)');
+            }
+        }
+        function tryMockSell() {
+            var now = Date.now();
+            var toRemove = [];
+            mockPositions.forEach(function (p, idx) {
+                if (p.sold) return;
+                var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
+                var endTime = p.entryTime + p.timeframeMinutes * 60 * 1000;
+                var timeframeEnded = now >= endTime;
+                var opp = opportunities.find(function (o) { return o.symbol === p.symbol; });
+                var danger = (opp && (opp.probDown30m || 0) >= mockDangerProbDown) || false;
+                if (timeframeEnded) {
+                    p.sold = true;
+                    var value = (p.amountUsd / p.entryPrice) * cur;
+                    mockBalance += value;
+                    var pnlUsd = value - p.amountUsd;
+                    mockClosedPositions.unshift({ symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Süre doldu (' + p.timeframeMinutes + ' dk)' });
+                    addMockLog('SAT (süre doldu) ' + p.symbol + ' ' + p.timeframeMinutes + ' dk @@ ' + formatMockMoney(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
+                    toRemove.push(idx);
+                    return;
+                }
+                if (danger) {
+                    p.sold = true;
+                    var value = (p.amountUsd / p.entryPrice) * cur;
+                    mockBalance += value;
+                    var pnlUsd = value - p.amountUsd;
+                    mockClosedPositions.unshift({ symbol: p.symbol, timeframeMinutes: p.timeframeMinutes, entryPrice: p.entryPrice, exitPrice: cur, amountUsd: p.amountUsd, entryTime: p.entryTime, exitTime: now, pnlPct: pct, pnlUsd: pnlUsd, soldReason: 'Tehlikeli durum (düşüş ihtimali yüksek)' });
+                    addMockLog('SAT (tehlike) ' + p.symbol + ' @@ ' + formatMockMoney(cur) + ' K/Z: ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
+                    toRemove.push(idx);
+                    return;
+                }
+                var cumulativeTarget = 0;
+                for (var k = 0; k < mockLadderPcts.length; k++) {
+                    cumulativeTarget += mockLadderSellPcts[k];
+                    if (pct >= mockLadderPcts[k]) {
+                        var already = p.ladderSoldPct || 0;
+                        if (already < cumulativeTarget) {
+                            var sellPct = Math.min(cumulativeTarget - already, 100 - already);
+                            if (sellPct > 0) {
+                                p.ladderSoldPct = (p.ladderSoldPct || 0) + sellPct;
+                                var value = (p.amountUsd * (sellPct / 100) / p.entryPrice) * cur;
+                                mockBalance += value;
+                                p.amountUsd -= p.amountUsd * (sellPct / 100);
+                                addMockLog('Kademe satış ' + p.symbol + ' %' + sellPct + ' @@ +' + pct.toFixed(2) + '%');
+                            }
+                        }
+                    }
+                }
+            });
+            mockPositions = mockPositions.filter(function (p, idx) { return toRemove.indexOf(idx) < 0 && !p.sold; });
+            renderMockPanel();
+        }
+        function mockTick() {
+            mockPositions.forEach(function (p) {
+                if (p.sold) return;
+                var o = opportunities.find(function (x) { return x.symbol === p.symbol; });
+                if (o && o.currentPrice) p.currentPrice = o.currentPrice;
+                // Canlı veri değişince satış zaman dilimini güncelle: tüm dilimler içinde en kazançlı olan neyse ona göre düzenle (zarar etmemek için süre uzayabilir veya kar için kısalabilir)
+                var newTf = getBestTimeframeForSymbol(p.symbol);
+                if (newTf != null && newTf !== p.timeframeMinutes) {
+                    p.timeframeMinutes = newTf;
+                }
+            });
+            tryMockSell();
+            tryMockBuy();
+            renderMockPanel();
+            var statusEl = document.getElementById('mockBotStatus');
+            if (statusEl) {
+                var activeCount = LOOKBACKS.filter(function (m) { return dynamicQueryByMinutes[m] != null; }).length;
+                var openCount = mockPositions.filter(function (p) { return !p.sold; }).length;
+                if (activeCount > 0) {
+                    statusEl.textContent = 'Tüm zaman dilimleri (5, 10, 15, 30, 45, 60 dk) verisine göre değerlendiriliyor. Her coin için en güçlü strateji uygulanıyor. Açık pozisyon: ' + openCount + ' | Aktif dilim: ' + activeCount + '/6';
+                } else {
+                    statusEl.textContent = 'Dinamik algoritma bekleniyor. Tüm Coinler taraması bitince tüm dilimlere göre alım stratejisi devreye girecek.';
+                }
+            }
+        }
+        function appendDynamicQueryLog(msg, minutes, winnerCount, prevQuery) {
+            var t = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            var line = '[' + t + '] ' + msg;
+            if (minutes != null) line += ' — ' + minutes + ' dk';
+            if (winnerCount != null) line += ', ' + winnerCount + ' kazanan';
+            if (prevQuery && dynamicLiveQuery) line += ' | Mom %' + prevQuery.minMom.toFixed(2) + '–' + prevQuery.maxMom.toFixed(2) + ' → %' + dynamicLiveQuery.minMom.toFixed(2) + '–' + dynamicLiveQuery.maxMom.toFixed(2) + ', Vol %' + prevQuery.minVol.toFixed(2) + '–' + prevQuery.maxVol.toFixed(2) + ' → %' + dynamicLiveQuery.minVol.toFixed(2) + '–' + dynamicLiveQuery.maxVol.toFixed(2);
+            dynamicQueryLog.push(line);
+            if (dynamicQueryLog.length > 80) dynamicQueryLog.shift();
+            var logEl = document.getElementById('dynamicQueryLog');
+            if (logEl) { logEl.innerHTML = dynamicQueryLog.map(function (l) { return '<div>' + (l.indexOf('→') >= 0 ? l.replace('→', '<span class="text-warning">→</span>') : l) + '</div>'; }).join(''); logEl.scrollTop = logEl.scrollHeight; }
+        }
+        function updateDynamicQueryUI() {
+            var el = document.getElementById('dynamicQueryBadge');
+            if (el) {
+                if (!dynamicLiveQuery) { el.style.display = 'none'; el.innerHTML = ''; } else {
+                    el.style.display = 'inline-block';
+                    el.innerHTML = '<span class="text-info"><i class="fas fa-filter me-1"></i>Dinamik: ' + dynamicLiveQuery.winnerCount + ' kazanan — Mom %' + dynamicLiveQuery.minMom.toFixed(2) + '–' + dynamicLiveQuery.maxMom.toFixed(2) + ', Vol %' + dynamicLiveQuery.minVol.toFixed(2) + '–' + dynamicLiveQuery.maxVol.toFixed(2) + '</span> <button type="button" class="btn btn-xs btn-outline-secondary ms-2 py-0" id="btnClearDynamicQuery">Temizle</button>';
+                    var btn = document.getElementById('btnClearDynamicQuery');
+                    if (btn) btn.addEventListener('click', function () { dynamicLiveQuery = null; dynamicQueryLog = []; updateDynamicQueryUI(); var pe = document.getElementById('dynamicQueryParams'); if (pe) pe.innerHTML = 'Dinamik sorgu kaldırıldı. Canlı tarama tüm coinleri gösterir.'; renderTables(true); });
+                }
+            }
+            var paramsEl = document.getElementById('dynamicQueryParams');
+            if (paramsEl) {
+                if (!dynamicLiveQuery) paramsEl.innerHTML = 'Tarama otomatik çalışıyor. İlk veri gelince dinamik sorgu ve canlı liste dolacak; butona basmanıza gerek yok.';
+                else {
+                var scope = selectedTimeframeFilter != null ? (selectedTimeframeFilter + ' dk verisine göre') : 'tüm zaman dilimleri';
+                var totalRec = (selectedTimeframeFilter != null && allTimeWinnersByMinutes[selectedTimeframeFilter]) ? allTimeWinnersByMinutes[selectedTimeframeFilter].length : allTimeWinners.length;
+                var detail = '';
+                if (dynamicLiveQuery.momP5 != null) detail = '<br><span class="text-white-50 small">Mom yüzdelik: p5=' + (dynamicLiveQuery.momP5.toFixed(2)) + ' p25=' + (dynamicLiveQuery.momP25.toFixed(2)) + ' p50=' + (dynamicLiveQuery.momP50.toFixed(2)) + ' p75=' + (dynamicLiveQuery.momP75.toFixed(2)) + ' p95=' + (dynamicLiveQuery.momP95.toFixed(2)) + ' &nbsp;|&nbsp; Vol: p5=' + (dynamicLiveQuery.volP5.toFixed(2)) + ' p50=' + (dynamicLiveQuery.volP50.toFixed(2)) + ' p95=' + (dynamicLiveQuery.volP95.toFixed(2)) + '</span>';
+                paramsEl.innerHTML = '<span class="text-muted small">Sorgu: ' + scope + '</span><br><strong class="text-info">Momentum %</strong> ' + dynamicLiveQuery.minMom.toFixed(2) + ' – ' + dynamicLiveQuery.maxMom.toFixed(2) + ' &nbsp;|&nbsp; <strong class="text-info">Volatilite %</strong> ' + dynamicLiveQuery.minVol.toFixed(2) + ' – ' + dynamicLiveQuery.maxVol.toFixed(2) + ' &nbsp;|&nbsp; <strong class="text-success">Kazanan:</strong> ' + dynamicLiveQuery.winnerCount + ' &nbsp;|&nbsp; Toplam: ' + totalRec + detail;
+            }
+            }
+        }
+        function updateBacktestHeader() {
+            var label = getBacktestLookbackLabel();
+            document.querySelectorAll('.backtest-th-price').forEach(function (el) { el.textContent = label + ' önce fiyat'; });
+            var wth = document.querySelectorAll('.backtest-window-th');
+            if (wth[0]) wth[0].textContent = label + ' Çıkış %';
+            if (wth[1]) wth[1].textContent = label + ' Düşüş %';
+            document.querySelectorAll('.backtest-tah-cikis-th').forEach(function (el) { el.textContent = 'Tah. ' + label + ' Çıkış %'; });
+            document.querySelectorAll('.backtest-tah-dusus-th').forEach(function (el) { el.textContent = 'Tah. ' + label + ' Düşüş %'; });
+            var t1 = document.getElementById('backtestBullishTitle');
+            var t2 = document.getElementById('backtestBearishTitle');
+            if (t1) t1.textContent = 'Yükselenler';
+            if (t2) t2.textContent = 'Düşenler';
+        }
+        function appendBacktestRowBullish(r) {
+            var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
+            var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
+            var summaryClass = r.wouldHaveGained ? 'text-success' : (r.wouldHaveLost ? 'text-danger' : 'text-muted');
+            var priceAgo = r.priceAgo != null ? r.priceAgo : r.price30minAgo;
+            var aciklamaShort = (r.karZararAciklamasi || '—').substring(0, 80);
+            if ((r.karZararAciklamasi || '').length > 80) aciklamaShort += '…';
+            var sym = escapeHtml(r.symbol || '—');
+            var detailBtn = '<button type="button" class="btn btn-sm btn-outline-warning" onclick="event.stopPropagation(); showTestDetailModal(\'' + (r.symbol || '').replace(/'/g, "\\'") + '\')"><i class="fas fa-file-alt"></i> Detay</button>';
+            return '<tr><td class="fw-bold text-warning">' + sym + '</td>' +
+                '<td>' + (priceAgo != null ? Number(priceAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
+                '<td class="text-success">' + (r.algorithmProbUp30m != null ? Number(r.algorithmProbUp30m).toFixed(1) : '—') + '%</td>' +
+                '<td class="text-success">+' + (r.expectedUpPct != null ? Number(r.expectedUpPct).toFixed(2) : '0') + '%</td>' +
+                '<td class="text-muted">' + (r.algorithmVolatilityPct != null ? Number(r.algorithmVolatilityPct).toFixed(2) : '—') + '%</td>' +
+                '<td><span class="badge ' + getRatingColor(r.algorithmRating || 'C') + '">' + (r.algorithmRating || 'C') + '</span>' + (function() { var live = opportunities.find(function(x) { return x.symbol === r.symbol; }); var liveR = live && (live.rating || 'C'); if (live && liveR !== (r.algorithmRating || 'C')) return ' <small class="text-info ms-1" title="Canlı taramada şu an">Canlıda: ' + liveR + '</small>'; return ''; })() + '</td>' +
+                '<td class="small ' + summaryClass + '" style="max-width:140px;white-space:normal;">' + escapeHtml(aciklamaShort) + '</td>' +
+                '<td>' + detailBtn + '</td></tr>';
+        }
+        function appendBacktestRowBearish(r) {
+            var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
+            var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
+            var summaryClass = r.wouldHaveGained ? 'text-success' : (r.wouldHaveLost ? 'text-danger' : 'text-muted');
+            var priceAgo = r.priceAgo != null ? r.priceAgo : r.price30minAgo;
+            var aciklamaShort = (r.karZararAciklamasi || '—').substring(0, 80);
+            if ((r.karZararAciklamasi || '').length > 80) aciklamaShort += '…';
+            var sym = escapeHtml(r.symbol || '—');
+            var detailBtn = '<button type="button" class="btn btn-sm btn-outline-warning" onclick="event.stopPropagation(); showTestDetailModal(\'' + (r.symbol || '').replace(/'/g, "\\'") + '\')"><i class="fas fa-file-alt"></i> Detay</button>';
+            return '<tr><td class="fw-bold text-warning">' + sym + '</td>' +
+                '<td>' + (priceAgo != null ? Number(priceAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
+                '<td class="text-danger">' + (r.algorithmProbDown30m != null ? Number(r.algorithmProbDown30m).toFixed(1) : '—') + '%</td>' +
+                '<td class="text-danger">-' + (r.expectedDownPct != null ? Number(r.expectedDownPct).toFixed(2) : '0') + '%</td>' +
+                '<td class="text-muted">' + (r.algorithmVolatilityPct != null ? Number(r.algorithmVolatilityPct).toFixed(2) : '—') + '%</td>' +
+                '<td><span class="badge ' + getRatingColor(r.algorithmRating || 'C') + '">' + (r.algorithmRating || 'C') + '</span>' + (function() { var live = opportunities.find(function(x) { return x.symbol === r.symbol; }); var liveR = live && (live.rating || 'C'); if (live && liveR !== (r.algorithmRating || 'C')) return ' <small class="text-info ms-1" title="Canlı taramada şu an">Canlıda: ' + liveR + '</small>'; return ''; })() + '</td>' +
+                '<td class="small ' + summaryClass + '" style="max-width:140px;white-space:normal;">' + escapeHtml(aciklamaShort) + '</td>' +
+                '<td>' + detailBtn + '</td></tr>';
+        }
+        function renderBacktestTables() {
+            var backtestMins = parseInt(document.getElementById('backtestLookback') && document.getElementById('backtestLookback').value, 10) || 30;
+            var queryForTest = (dynamicQueryByMinutes[backtestMins] != null) ? dynamicQueryByMinutes[backtestMins] : dynamicLiveQuery;
+            var toShow = (queryForTest && backtestResults.length > 0) ? applyDynamicQueryToBacktest(backtestResults, queryForTest) : backtestResults;
+            var noteEl = document.getElementById('backtestDynamicFilterNote');
+            if (noteEl) {
+                if (queryForTest && backtestResults.length > 0) {
+                    noteEl.textContent = 'Dinamik algoritmaya göre filtreleniyor (' + toShow.length + '/' + backtestResults.length + ' coin, ' + backtestMins + ' dk aralığı)';
+                    noteEl.style.display = '';
+                } else {
+                    noteEl.style.display = 'none';
+                    noteEl.textContent = '';
+                }
+            }
+            var isCikis = function (r) { var s = (r.algorithmSaid || ''); if (s.indexOf('Çıkış') !== -1) return true; if (s.indexOf('Düşüş') !== -1) return false; return r.algorithmProbUp30m != null && r.algorithmProbUp30m >= 50; };
+            var isDusus = function (r) { return !isCikis(r); };
+            var ratingOrder = function (x) { return (x === 'A' ? 3 : (x === 'B' ? 2 : 1)); };
+            var bullish = toShow.filter(isCikis).slice();
+            var bearish = toShow.filter(isDusus).slice();
+            bullish.sort(function (a, b) {
+                var ret = (b.actualReturnPct != null ? Number(b.actualReturnPct) : 0) - (a.actualReturnPct != null ? Number(a.actualReturnPct) : 0);
+                if (ret !== 0) return ret;
+                return ratingOrder(b.algorithmRating || 'C') - ratingOrder(a.algorithmRating || 'C');
+            });
+            bearish.sort(function (a, b) {
+                var ret = (a.actualReturnPct != null ? Number(a.actualReturnPct) : 0) - (b.actualReturnPct != null ? Number(b.actualReturnPct) : 0);
+                if (ret !== 0) return ret;
+                return ratingOrder(b.algorithmRating || 'C') - ratingOrder(a.algorithmRating || 'C');
+            });
+            var tbodyBullish = document.querySelector('#backtestTableBullish tbody');
+            var tbodyBearish = document.querySelector('#backtestTableBearish tbody');
+            if (tbodyBullish) tbodyBullish.innerHTML = bullish.length ? bullish.map(appendBacktestRowBullish).join('') : '<tr><td colspan="10" class="text-center py-4 text-muted small">Çıkış önerisi yok.</td></tr>';
+            if (tbodyBearish) tbodyBearish.innerHTML = bearish.length ? bearish.map(appendBacktestRowBearish).join('') : '<tr><td colspan="10" class="text-center py-4 text-muted small">Düşüş önerisi yok.</td></tr>';
+        }
+        function getRawMoveLookbackLabel() {
+            var sel = document.getElementById('rawMoveLookback');
+            if (!sel) return '30 dk';
+            var v = parseInt(sel.value, 10);
+            if (v < 60) return v + ' dk';
+            if (v === 60) return '1 saat';
+            return (v / 60) + ' saat';
+        }
+        function updateRawMoveHeader() {
+            var label = getRawMoveLookbackLabel();
+            document.querySelectorAll('.raw-th-price').forEach(function (el) { el.textContent = label + ' önce fiyat'; });
+        }
+        function appendRawRowBullish(r, allResults) {
+            var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
+            var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
+            var nedenShort = (r.nedenText || r.rationale || '—').substring(0, 100);
+            if ((r.nedenText || r.rationale || '').length > 100) nedenShort += '…';
+            var sym = escapeHtml(r.symbol || '—');
+            var similarCell = '—';
+            if (allResults && allResults.length > 1) {
+                var sim = findSimilarPast(allResults, r);
+                if (sim) similarCell = '<span class="text-info" title="5m/1m/vol/1h benzer">' + escapeHtml(sim.symbol || '—') + ' <small>(' + (sim.actualReturnPct != null ? (sim.actualReturnPct > 0 ? '+' : '') + sim.actualReturnPct.toFixed(2) : '0') + '%)</small></span>';
+            }
+            return '<tr><td class="fw-bold text-warning">' + sym + '</td>' +
+                '<td>' + (r.priceAgo != null ? Number(r.priceAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
+                '<td class="text-success">' + (r.momentum5mPct != null ? Number(r.momentum5mPct).toFixed(2) : '—') + '%</td>' +
+                '<td class="text-success">' + (r.momentum1mPct != null ? Number(r.momentum1mPct).toFixed(2) : '—') + '%</td>' +
+                '<td class="text-muted">' + (r.volatilityPct != null ? Number(r.volatilityPct).toFixed(2) : '—') + '%</td>' +
+                '<td>' + (r.momentum1hPct != null ? Number(r.momentum1hPct).toFixed(2) : '—') + '%</td>' +
+                '<td><span class="badge ' + getRatingColor(r.moveStrength || 'C') + '">' + (r.moveStrength || 'C') + '</span></td>' +
+                '<td class="small">' + similarCell + '</td>' +
+                '<td class="small text-muted" style="max-width:180px;white-space:normal;">' + escapeHtml(nedenShort) + '</td></tr>';
+        }
+        function appendRawRowBearish(r, allResults) {
+            var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
+            var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
+            var nedenShort = (r.nedenText || r.rationale || '—').substring(0, 100);
+            if ((r.nedenText || r.rationale || '').length > 100) nedenShort += '…';
+            var sym = escapeHtml(r.symbol || '—');
+            var similarCell = '—';
+            if (allResults && allResults.length > 1) {
+                var sim = findSimilarPast(allResults, r);
+                if (sim) similarCell = '<span class="text-info" title="5m/1m/vol/1h benzer">' + escapeHtml(sim.symbol || '—') + ' <small>(' + (sim.actualReturnPct != null ? (sim.actualReturnPct > 0 ? '+' : '') + sim.actualReturnPct.toFixed(2) : '0') + '%)</small></span>';
+            }
+            return '<tr><td class="fw-bold text-warning">' + sym + '</td>' +
+                '<td>' + (r.priceAgo != null ? Number(r.priceAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
+                '<td class="text-danger">' + (r.momentum5mPct != null ? Number(r.momentum5mPct).toFixed(2) : '—') + '%</td>' +
+                '<td class="text-danger">' + (r.momentum1mPct != null ? Number(r.momentum1mPct).toFixed(2) : '—') + '%</td>' +
+                '<td class="text-muted">' + (r.volatilityPct != null ? Number(r.volatilityPct).toFixed(2) : '—') + '%</td>' +
+                '<td>' + (r.momentum1hPct != null ? Number(r.momentum1hPct).toFixed(2) : '—') + '%</td>' +
+                '<td><span class="badge ' + getRatingColor(r.moveStrength || 'C') + '">' + (r.moveStrength || 'C') + '</span></td>' +
+                '<td class="small">' + similarCell + '</td>' +
+                '<td class="small text-muted" style="max-width:180px;white-space:normal;">' + escapeHtml(nedenShort) + '</td></tr>';
+        }
+        function renderRawTables() {
+            var bullish = rawMarketMoveResults.filter(function (r) { return (r.actualReturnPct != null ? Number(r.actualReturnPct) : 0) > 0; }).slice();
+            var bearish = rawMarketMoveResults.filter(function (r) { return (r.actualReturnPct != null ? Number(r.actualReturnPct) : 0) < 0; }).slice();
+            var ratingOrder = function (x) { return (x === 'A' ? 3 : (x === 'B' ? 2 : 1)); };
+            bullish.sort(function (a, b) {
+                var ret = (b.actualReturnPct != null ? Number(b.actualReturnPct) : 0) - (a.actualReturnPct != null ? Number(a.actualReturnPct) : 0);
+                if (ret !== 0) return ret;
+                return ratingOrder(b.moveStrength || 'C') - ratingOrder(a.moveStrength || 'C');
+            });
+            bearish.sort(function (a, b) {
+                var ret = (a.actualReturnPct != null ? Number(a.actualReturnPct) : 0) - (b.actualReturnPct != null ? Number(b.actualReturnPct) : 0);
+                if (ret !== 0) return ret;
+                return ratingOrder(b.moveStrength || 'C') - ratingOrder(a.moveStrength || 'C');
+            });
+            var tbodyBullish = document.querySelector('#rawTableBullish tbody');
+            var tbodyBearish = document.querySelector('#rawTableBearish tbody');
+            if (tbodyBullish) tbodyBullish.innerHTML = bullish.length ? bullish.map(function(r) { return appendRawRowBullish(r, rawMarketMoveResults); }).join('') : '<tr><td colspan="11" class="text-center py-4 text-muted small">Yükselen yok.</td></tr>';
+            if (tbodyBearish) tbodyBearish.innerHTML = bearish.length ? bearish.map(function(r) { return appendRawRowBearish(r, rawMarketMoveResults); }).join('') : '<tr><td colspan="11" class="text-center py-4 text-muted small">Düşen yok.</td></tr>';
+        }
+        function logRawMoveConsole(msg, symbol) {
+            var el = document.getElementById('rawMoveConsole');
+            if (!el) return;
+            var time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            var line = '<div class="text-secondary">[' + time + '] ' + (symbol ? '<b class="text-info">' + symbol + '</b> — ' : '') + msg + '</div>';
+            el.insertAdjacentHTML('beforeend', line);
+            if (el.children.length > 50) el.removeChild(el.firstChild);
+            el.scrollTop = el.scrollHeight;
+        }
+        function findSimilarPast(allResults, current) {
+            if (!allResults || allResults.length < 2) return null;
+            var m5 = current.momentum5mPct != null ? Number(current.momentum5mPct) : 0;
+            var m1 = current.momentum1mPct != null ? Number(current.momentum1mPct) : 0;
+            var vol = current.volatilityPct != null ? Number(current.volatilityPct) : 0;
+            var h1 = current.momentum1hPct != null ? Number(current.momentum1hPct) : 0;
+            var best = null, bestDist = Infinity;
+            for (var i = 0; i < allResults.length; i++) {
+                var o = allResults[i];
+                if (o.symbol === current.symbol) continue;
+                var a = o.momentum5mPct != null ? Number(o.momentum5mPct) : 0;
+                var b = o.momentum1mPct != null ? Number(o.momentum1mPct) : 0;
+                var c = o.volatilityPct != null ? Number(o.volatilityPct) : 0;
+                var d = o.momentum1hPct != null ? Number(o.momentum1hPct) : 0;
+                var dist = Math.sqrt(Math.pow(m5 - a, 2) + Math.pow(m1 - b, 2) + Math.pow(vol - c, 2) + Math.pow(h1 - d, 2));
+                if (dist < bestDist) { bestDist = dist; best = o; }
+            }
+            return best;
+        }
+        function buildRawMoveReportForAI(r, allResults) {
+            var label = r.lookbackLabel || getRawMoveLookbackLabel();
+            var lines = [
+                '--- TÜM COİNLER HAM RAPOR (Algoritma geliştirme için) ---',
+                'Sembol: ' + (r.symbol || '—'),
+                'Süre: ' + label + ' önce (ham veri, algoritma yok)',
+                '',
+                '## O andaki ham veriler',
+                'Fiyat (o an): ' + (r.priceAgo != null ? r.priceAgo : '—'),
+                '5m momentum %: ' + (r.momentum5mPct != null ? r.momentum5mPct.toFixed(2) : '—'),
+                '1m momentum %: ' + (r.momentum1mPct != null ? r.momentum1mPct.toFixed(2) : '—'),
+                'Volatilite %: ' + (r.volatilityPct != null ? r.volatilityPct.toFixed(2) : '—'),
+                '1h trend %: ' + (r.momentum1hPct != null ? r.momentum1hPct.toFixed(2) : '—'),
+                'Hareket gücü: ' + (r.moveStrength || '—'),
+                '',
+                '## Şimdiki veri & gerçek getiri',
+                'Şimdiki fiyat: ' + (r.currentPrice != null ? r.currentPrice : '—'),
+                'Gerçek getiri %: ' + (r.actualReturnPct != null ? (r.actualReturnPct > 0 ? '+' : '') + r.actualReturnPct.toFixed(2) : '0') + '%',
+                'Sonuç: ' + (r.actualReturnPct > 0 ? 'Yükseldi' : (r.actualReturnPct < 0 ? 'Düştü' : 'Değişim yok')),
+                '',
+                '## Neden yükseldi / düştü (ham)',
+                (r.nedenText || r.rationale || '—')
+            ];
+            var similar = (allResults && allResults.length > 1) ? findSimilarPast(allResults, r) : null;
+            if (similar) {
+                var retStr = (similar.actualReturnPct != null ? (similar.actualReturnPct > 0 ? '+' : '') + similar.actualReturnPct.toFixed(2) : '0') + '%';
+                lines.push('', 'Bu veri şuna benziyordu: ' + (similar.symbol || '—') + ' — getiri ' + retStr);
+            }
+            lines.push('', 'Bir veri geldiğinde evet bu şuna benziyordu diyebilecek algoritma yaz.');
+            return lines.join('\n');
+        }
+        function showTestDetailModal(symbol) {
+            var r = backtestResults.find(function (o) { return o.symbol === symbol; });
+            if (!r) return;
+            document.getElementById('testDetailSymbol').textContent = r.symbol || '—';
+            var label = r.lookbackLabel || getBacktestLookbackLabel();
+            var pastRows = [
+                ['Alınma anı (geçmiş)', label + ' önce'],
+                ['Fiyat (o an)', (r.priceAgo != null ? Number(r.priceAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—')],
+                [label + ' Çıkış ihtimali %', (r.algorithmProbUp30m != null ? r.algorithmProbUp30m.toFixed(1) : '—')],
+                [label + ' Düşüş ihtimali %', (r.algorithmProbDown30m != null ? r.algorithmProbDown30m.toFixed(1) : '—')],
+                ['Tahmini Çıkış %', '+' + (r.expectedUpPct != null ? r.expectedUpPct.toFixed(2) : '0')],
+                ['Tahmini Düşüş %', '-' + (r.expectedDownPct != null ? r.expectedDownPct.toFixed(2) : '0')],
+                ['Volatilite %', (r.algorithmVolatilityPct != null ? r.algorithmVolatilityPct.toFixed(2) : '—')],
+                ['Momentum %', (r.algorithmMomentumPct != null ? r.algorithmMomentumPct.toFixed(2) : '—')],
+                ['Order book (OB)', (r.orderBookImbalance != null ? r.orderBookImbalance.toFixed(2) : '—')],
+                ['Derece', (r.algorithmRating || 'C')],
+                ['Algoritma önerisi', (r.algorithmSaid || '—')],
+                ['Gerekçe', (r.rationale || '—')]
+            ];
+            var pastHtml = '<table class="table table-sm table-dark mb-0"><tbody>';
+            pastRows.forEach(function (x) { pastHtml += '<tr><td class="text-muted">' + escapeHtml(x[0]) + '</td><td class="fw-bold">' + escapeHtml(String(x[1])) + '</td></tr>'; });
+            pastHtml += '</tbody></table>';
+            if (r.dataSourcesUsed && r.dataSourcesUsed.length > 0) {
+                pastHtml += '<p class="text-info small mt-2 mb-0"><strong>Bakılan veriler (hangi kritere göre):</strong></p><ul class="small text-muted ps-3 mb-0">';
+                r.dataSourcesUsed.forEach(function (s) { pastHtml += '<li>' + escapeHtml(s) + '</li>'; });
+                pastHtml += '</ul>';
+            }
+            document.getElementById('testDetailPastTable').innerHTML = pastHtml;
+            var currentRows = [
+                ['Şimdiki fiyat', (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—')],
+                ['Gerçek getiri %', (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? r.actualReturnPct.toFixed(2) : '0') + '%'],
+                ['Sonuç', r.wouldHaveGained ? 'Kazanç' : (r.wouldHaveLost ? 'Kayıp' : 'Değişim yok')]
+            ];
+            var currentHtml = '<table class="table table-sm table-dark mb-0"><tbody>';
+            currentRows.forEach(function (x) { currentHtml += '<tr><td class="text-muted">' + escapeHtml(x[0]) + '</td><td class="fw-bold">' + escapeHtml(String(x[1])) + '</td></tr>'; });
+            currentHtml += '</tbody></table>';
+            document.getElementById('testDetailCurrentTable').innerHTML = currentHtml;
+            var reportHtml = '<p class="mb-2">' + escapeHtml(r.karZararAciklamasi || '—') + '</p>';
+            if (r.detailedRationale) reportHtml += '<p class="text-muted small mb-0">' + escapeHtml(r.detailedRationale) + '</p>';
+            document.getElementById('testDetailReport').innerHTML = reportHtml;
+            window._testDetailCurrentItem = r;
+            new bootstrap.Modal(document.getElementById('testDetailModal')).show();
+        }
+        function buildTestReportForAI(r) {
+            var label = r.lookbackLabel || 'X';
+            var lines = [
+                '--- TEST DETAY RAPORU (Algoritma geliştirme için) ---',
+                'Sembol: ' + (r.symbol || '—'),
+                'Süre: ' + label + ' önce alım simülasyonu',
+                '',
+                '## Alınma anındaki hesaplamalar (geçmiş)',
+                'Fiyat (o an): ' + (r.priceAgo != null ? r.priceAgo : '—'),
+                label + ' Çıkış ihtimali %: ' + (r.algorithmProbUp30m != null ? r.algorithmProbUp30m.toFixed(1) : '—'),
+                label + ' Düşüş ihtimali %: ' + (r.algorithmProbDown30m != null ? r.algorithmProbDown30m.toFixed(1) : '—'),
+                'Tahmini Çıkış %: +' + (r.expectedUpPct != null ? r.expectedUpPct.toFixed(2) : '0'),
+                'Tahmini Düşüş %: -' + (r.expectedDownPct != null ? r.expectedDownPct.toFixed(2) : '0'),
+                'Volatilite %: ' + (r.algorithmVolatilityPct != null ? r.algorithmVolatilityPct.toFixed(2) : '—'),
+                'OB: ' + (r.orderBookImbalance != null ? r.orderBookImbalance.toFixed(2) : '—'),
+                'Derece: ' + (r.algorithmRating || 'C'),
+                'Algoritma önerisi: ' + (r.algorithmSaid || '—'),
+                'Gerekçe: ' + (r.rationale || '—'),
+                '',
+                '## Şimdiki veri & karşılaştırma',
+                'Şimdiki fiyat: ' + (r.currentPrice != null ? r.currentPrice : '—'),
+                'Gerçek getiri %: ' + (r.actualReturnPct != null ? r.actualReturnPct.toFixed(2) : '0') + '%',
+                'Sonuç: ' + (r.wouldHaveGained ? 'Kazanç' : (r.wouldHaveLost ? 'Kayıp' : 'Değişim yok')),
+                '',
+                '## Neden kazandı / kazanamadı — Algoritma geliştirme',
+                (r.karZararAciklamasi || '—'),
+                '',
+                'Bir veri geldiğinde evet bu şuna benziyordu diyebilecek algoritma yaz.'
+            ];
+            return lines.join('\n');
+        }
+
+        function logBacktestConsole(msg, symbol) {
+            var el = document.getElementById('backtestConsole');
+            if (!el) return;
+            var time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            var line = '<div class="text-secondary">[' + time + '] ' + (symbol ? '<b class="text-warning">' + symbol + '</b> — ' : '') + msg + '</div>';
+            el.insertAdjacentHTML('beforeend', line);
+            if (el.children.length > 50) el.removeChild(el.firstChild);
+            el.scrollTop = el.scrollHeight;
+        }
 
         var fastAlSatConnection = new signalR.HubConnectionBuilder().withUrl("/tradingHub").withAutomaticReconnect().build();
+        fastAlSatConnection.on("ReceiveFastAlSatBacktestItem", function (item) {
+            if (!item || !item.symbol) return;
+            var idx = backtestResults.findIndex(function (o) { return o.symbol === item.symbol; });
+            if (idx >= 0) backtestResults[idx] = item; else backtestResults.push(item);
+            renderBacktestTables();
+            logBacktestConsole((item.lookbackLabel || '30 dk') + ' geriye test eklendi', item.symbol);
+        });
+        fastAlSatConnection.on("ReceiveRawMarketMoveItem", function (item) {
+            if (!item || !item.symbol) return;
+            var minutes = item.lookbackMinutes != null ? parseInt(item.lookbackMinutes, 10) : 30;
+            if (isMultiWindowScanning && allTimeWinnersByMinutes[minutes] != null) {
+                var bucket = allTimeWinnersByMinutes[minutes];
+                var idx = bucket.findIndex(function (o) { return o.symbol === item.symbol; });
+                var obj = Object.assign({}, item, { lookbackMinutes: minutes });
+                if (idx >= 0) bucket[idx] = obj; else bucket.push(obj);
+                idx = allTimeWinners.findIndex(function (o) { return o.symbol === item.symbol && o.lookbackMinutes === minutes; });
+                if (idx >= 0) allTimeWinners[idx] = obj; else allTimeWinners.push(obj);
+                dynamicQueryByMinutes[minutes] = buildDynamicQueryFromWinners(bucket, null);
+                var wc = dynamicQueryByMinutes[minutes] ? dynamicQueryByMinutes[minutes].winnerCount : 0;
+                appendDynamicQueryLog(minutes + ' dk: ' + item.symbol + ' eklendi', minutes, wc);
+                applySelectedTimeframeToLive();
+                if (minutes === liveDisplayTimeframe) renderTables(true);
+                if (!liveScanTriggeredByDynamic && dynamicQueryByMinutes[liveDisplayTimeframe]) { liveScanTriggeredByDynamic = true; appendDynamicQueryLog('Canlı tarama başlatıldı (' + liveDisplayTimeframe + ' dk algoritması hazır).', null, null); fetchInitialResults(); }
+                if (!_rawUpdateScheduled) { _rawUpdateScheduled = true; setTimeout(function () { _rawUpdateScheduled = false; syncRawTablesFromAllTimeWinners(); updateDynamicQueryUI(); renderTables(true); }, 80); }
+                logRawMoveConsole(minutes + ' dk eklendi', item.symbol);
+            } else {
+                var idx = rawMarketMoveResults.findIndex(function (o) { return o.symbol === item.symbol; });
+                if (idx >= 0) rawMarketMoveResults[idx] = item; else rawMarketMoveResults.push(item);
+                renderRawTables();
+                logRawMoveConsole((item.lookbackLabel || '30 dk') + ' eklendi', item.symbol);
+            }
+        });
         fastAlSatConnection.on("ReceiveFastAlSatItem", function (item) {
             if (!item || !item.symbol) return;
             var idx = opportunities.findIndex(function (o) { return o.symbol === item.symbol; });
@@ -407,7 +1385,10 @@
             var textEl = document.getElementById('scanTimeText');
             if (textEl) textEl.textContent = (opportunities.length) + ' coin listelendi';
         });
-        fastAlSatConnection.start().catch(function (err) { console.warn('SignalR FastAlSat:', err); });
+        fastAlSatConnection.start().then(function () {
+            if (typeof window._startMultiWindowScanWhenReady === 'function') window._startMultiWindowScanWhenReady();
+        }).catch(function (err) { console.warn('SignalR FastAlSat:', err); });
+        // Sayfa açıldığında taba girmeden tarama hemen başlasın
 
         function addOrUpdateOpportunity(item) {
             if (!item || !item.symbol) return;
@@ -416,7 +1397,6 @@
         }
 
         document.addEventListener('DOMContentLoaded', function () {
-            fetchInitialResults();
             document.querySelectorAll('#mainModeTabs .nav-link').forEach(function (link) {
                 link.addEventListener('click', function (e) {
                     e.preventDefault();
@@ -425,59 +1405,272 @@
                     link.classList.add('active');
                     var livePanel = document.getElementById('liveModePanel');
                     var testPanel = document.getElementById('testModePanel');
+                    var allCoinsPanel = document.getElementById('allCoinsModePanel');
+                    var alimSatimPanel = document.getElementById('alimSatimModePanel');
                     var scanTimeText = document.getElementById('scanTimeText');
                     if (mode === 'test') {
                         if (livePanel) livePanel.style.display = 'none';
                         if (testPanel) testPanel.style.display = 'block';
+                        if (allCoinsPanel) allCoinsPanel.style.display = 'none';
+                        if (alimSatimPanel) alimSatimPanel.style.display = 'none';
                         if (scanTimeText) scanTimeText.textContent = 'TEST MODU';
+                    } else if (mode === 'allcoins') {
+                        if (livePanel) livePanel.style.display = 'none';
+                        if (testPanel) testPanel.style.display = 'none';
+                        if (allCoinsPanel) allCoinsPanel.style.display = 'block';
+                        if (alimSatimPanel) alimSatimPanel.style.display = 'none';
+                        if (scanTimeText) scanTimeText.textContent = 'TÜM COİNLER';
+                    } else if (mode === 'alimsatim') {
+                        if (livePanel) livePanel.style.display = 'none';
+                        if (testPanel) testPanel.style.display = 'none';
+                        if (allCoinsPanel) allCoinsPanel.style.display = 'none';
+                        if (alimSatimPanel) alimSatimPanel.style.display = 'block';
+                        if (scanTimeText) scanTimeText.textContent = 'ALIM SATIM';
+                        if (typeof renderMockPanel === 'function') renderMockPanel();
                     } else {
                         if (livePanel) livePanel.style.display = 'block';
                         if (testPanel) testPanel.style.display = 'none';
+                        if (allCoinsPanel) allCoinsPanel.style.display = 'none';
+                        if (alimSatimPanel) alimSatimPanel.style.display = 'none';
                         if (scanTimeText) scanTimeText.textContent = 'CANLI ANALİZ';
                     }
                 });
             });
+            document.getElementById('backtestLookback').addEventListener('change', function () { updateBacktestHeader(); });
+            updateBacktestHeader();
+            document.getElementById('btnCopyAllTestReports').addEventListener('click', function () {
+                if (backtestResults.length === 0) { logBacktestConsole('Kopyalanacak rapor yok. Önce Test Çalıştır ile sonuç alın.', null); return; }
+                var parts = backtestResults.map(function (r) { return buildTestReportForAI(r); });
+                var text = parts.join('\n\n---\n\n');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function () { logBacktestConsole('Tüm raporlar (' + backtestResults.length + ' coin) panoya kopyalandı.', null); }).catch(function () { prompt('Tüm raporları kopyalamak için bu metni seçin:', text); });
+                } else { prompt('Tüm raporları kopyalamak için bu metni seçin:', text); }
+            });
             document.getElementById('btnRunBacktest').addEventListener('click', function () {
-                var tbody = document.querySelector('#backtestTable tbody');
-                if (!tbody) return;
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>30 dakika geriye test hesaplanıyor…</td></tr>';
+                var tbodyBullish = document.querySelector('#backtestTableBullish tbody');
+                var tbodyBearish = document.querySelector('#backtestTableBearish tbody');
+                var consoleEl = document.getElementById('backtestConsole');
+                if (!tbodyBullish || !tbodyBearish) return;
+                var lookback = parseInt(document.getElementById('backtestLookback').value, 10) || 30;
+                backtestResults = [];
+                if (consoleEl) consoleEl.innerHTML = '';
+                updateBacktestHeader();
+                var loadingRow = '<tr><td colspan="10" class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>' + getBacktestLookbackLabel() + ' geriye test hesaplanıyor… Bulunanlar anlık listelenecek.</td></tr>';
+                tbodyBullish.innerHTML = loadingRow;
+                tbodyBearish.innerHTML = loadingRow;
+                logBacktestConsole(getBacktestLookbackLabel() + ' geriye test başlatıldı, semboller taranıyor…', null);
                 fetch('/TradingBot/GetFastAlSatBacktest', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({})
+                    body: JSON.stringify({ lookbackMinutes: lookback })
                 })
                 .then(function (res) { return res.json(); })
                 .then(function (data) {
                     if (!data.success) {
-                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger small">' + (data.error || 'Hata oluştu') + '</td></tr>';
+                        var errRow = '<tr><td colspan="10" class="text-center py-4 text-danger small">' + (data.error || 'Hata oluştu') + '</td></tr>';
+                        tbodyBullish.innerHTML = errRow;
+                        tbodyBearish.innerHTML = errRow;
+                        logBacktestConsole('Hata: ' + (data.error || 'Hata oluştu'), null);
                         return;
                     }
-                    var results = data.results || [];
-                    if (results.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small">Sonuç yok.</td></tr>';
-                        return;
-                    }
-                    var html = '';
-                    results.forEach(function (r) {
-                        var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
-                        var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
-                        var algCell = (r.algorithmSaid || '—') + ' <span class="badge ' + getRatingColor(r.algorithmRating || 'C') + '">' + (r.algorithmRating || 'C') + '</span>';
-                        var summaryClass = r.wouldHaveGained ? 'text-success' : (r.wouldHaveLost ? 'text-danger' : 'text-muted');
-                        html += '<tr><td class="fw-bold text-warning">' + (r.symbol || '—') + '</td>' +
-                            '<td>' + (r.price30minAgo != null ? Number(r.price30minAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
-                            '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
-                            '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
-                            '<td class="small">' + algCell + '</td>' +
-                            '<td class="small ' + summaryClass + '">' + (r.summaryText || '—') + '</td></tr>';
-                    });
-                    tbody.innerHTML = html;
+                    backtestResults = (data.results || []).slice();
+                    renderBacktestTables();
+                    logBacktestConsole('Test tamamlandı — ' + backtestResults.length + ' coin listelendi.', null);
                 })
                 .catch(function (err) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger small">Bağlantı hatası: ' + (err.message || 'İstek başarısız') + '</td></tr>';
+                    var errRow = '<tr><td colspan="10" class="text-center py-4 text-danger small">Bağlantı hatası: ' + (err.message || 'İstek başarısız') + '</td></tr>';
+                    tbodyBullish.innerHTML = errRow;
+                    tbodyBearish.innerHTML = errRow;
+                    logBacktestConsole('Bağlantı hatası: ' + (err.message || 'İstek başarısız'), null);
                 });
             });
+            document.getElementById('rawMoveLookback').addEventListener('change', function () { updateRawMoveHeader(); });
+            updateRawMoveHeader();
+            function applySelectedTimeframeToLive() {
+                dynamicLiveQuery = (selectedTimeframeFilter != null && dynamicQueryByMinutes[selectedTimeframeFilter]) ? dynamicQueryByMinutes[selectedTimeframeFilter] : (LOOKBACKS.reduce(function (q, m) { return q || dynamicQueryByMinutes[m] || null; }, null));
+                updateDynamicQueryUI();
+                renderTables(true);
+            }
+            function syncRawTablesFromAllTimeWinners() {
+                var list;
+                if (selectedTimeframeFilter != null && allTimeWinnersByMinutes[selectedTimeframeFilter]) list = allTimeWinnersByMinutes[selectedTimeframeFilter].slice();
+                else list = allTimeWinners.slice();
+                rawMarketMoveResults = list;
+                var label = selectedTimeframeFilter != null ? (selectedTimeframeFilter + ' dk') : getRawMoveLookbackLabel();
+                document.querySelectorAll('.raw-th-price').forEach(function (el) { el.textContent = label + ' önce fiyat'; });
+                renderRawTables();
+            }
+            function updateTimeframeStatusBar() {
+                var el = document.getElementById('timeframeStatusBar');
+                if (!el) return;
+                var LOOKBACKS = [5, 10, 15, 30, 45, 60];
+                el.innerHTML = LOOKBACKS.map(function (m) {
+                    var done = completedTimeframes[m];
+                    return '<span class="me-2 ' + (done ? 'text-success' : 'text-muted') + '" title="' + m + ' dk">' + m + ' dk: ' + (done ? '✓' : '…') + '</span>';
+                }).join('');
+            }
+            function startMultiWindowScan() {
+                if (isMultiWindowScanning) return;
+                isMultiWindowScanning = true;
+                allTimeWinners = [];
+                LOOKBACKS.forEach(function (m) { allTimeWinnersByMinutes[m] = []; dynamicQueryByMinutes[m] = null; completedTimeframes[m] = false; });
+                dynamicLiveQuery = null;
+                liveScanTriggeredByDynamic = false;
+                dynamicQueryLog = [];
+                updateTimeframeStatusBar();
+                appendDynamicQueryLog('Tüm zaman dilimleri paralel başlatıldı. Parça parça gelen her coin ile algoritma anında güncellenir.', null, null);
+                appendDynamicQueryLog('6 istek gönderildi (5,10,15,30,45,60 dk). Veri gelir gelmez aşağıda görünecek.', null, null);
+                updateDynamicQueryUI();
+                logRawMoveConsole('6 zaman dilimi (5–60 dk) aynı anda taranıyor. Veri gelir gelmez algoritma yazılıp canlıya gönderiliyor.', null);
+                function runLookback(minutes) {
+                    return fetch('/TradingBot/GetAllCoinsRawMoveAnalysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lookbackMinutes: minutes }) })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success && Array.isArray(data.results)) {
+                                var bucket = (data.results || []).map(function (r) { return Object.assign({}, r, { lookbackMinutes: minutes }); });
+                                allTimeWinnersByMinutes[minutes] = bucket;
+                                data.results.forEach(function (r) {
+                                    var obj = Object.assign({}, r, { lookbackMinutes: minutes });
+                                    var i = allTimeWinners.findIndex(function (o) { return o.symbol === r.symbol && o.lookbackMinutes === minutes; });
+                                    if (i >= 0) allTimeWinners[i] = obj; else allTimeWinners.push(obj);
+                                });
+                                completedTimeframes[minutes] = true;
+                                updateTimeframeStatusBar();
+                                var prevQ = dynamicLiveQuery ? { minMom: dynamicLiveQuery.minMom, maxMom: dynamicLiveQuery.maxMom, minVol: dynamicLiveQuery.minVol, maxVol: dynamicLiveQuery.maxVol } : null;
+                                dynamicQueryByMinutes[minutes] = buildDynamicQueryFromWinners(bucket, null);
+                                var wc = dynamicQueryByMinutes[minutes] ? dynamicQueryByMinutes[minutes].winnerCount : 0;
+                                appendDynamicQueryLog('Sorgu güncellendi', minutes, wc, prevQ);
+                                applySelectedTimeframeToLive();
+                                if (minutes === liveDisplayTimeframe) renderTables(true);
+                                syncRawTablesFromAllTimeWinners();
+                                logRawMoveConsole(minutes + ' dk bitti — ' + bucket.length + ' coin. O dilimin algoritması güncellendi.', null);
+                                if (!liveScanTriggeredByDynamic && dynamicQueryByMinutes[liveDisplayTimeframe]) { liveScanTriggeredByDynamic = true; appendDynamicQueryLog('Canlı tarama başlatıldı (' + liveDisplayTimeframe + ' dk).', null, null); fetchInitialResults(); }
+                            }
+                        })
+                        .catch(function () { completedTimeframes[minutes] = true; updateTimeframeStatusBar(); logRawMoveConsole(minutes + ' dk hata.', null); appendDynamicQueryLog(minutes + ' dk hata.', minutes, null); });
+                }
+                Promise.all(LOOKBACKS.map(function (m) { return runLookback(m); })).then(function () {
+                    isMultiWindowScanning = false;
+                    appendDynamicQueryLog('Tüm zaman dilimleri tamamlandı.', null, dynamicLiveQuery ? dynamicLiveQuery.winnerCount : 0);
+                    logRawMoveConsole('Tüm dilimler tamamlandı.', null);
+                    if (!liveScanTriggeredByDynamic && (dynamicQueryByMinutes[liveDisplayTimeframe] || dynamicLiveQuery)) { liveScanTriggeredByDynamic = true; appendDynamicQueryLog('Canlı tarama başlatıldı (tüm dilimler bitti).', null, null); fetchInitialResults(); }
+                }).catch(function () { }).finally(function () { isMultiWindowScanning = false; });
+            }
+            document.getElementById('btnRunAllTimeWindows').addEventListener('click', function () { startMultiWindowScan(); });
+            window._startMultiWindowScanWhenReady = function () { if (document.getElementById('btnRunAllTimeWindows') && !isMultiWindowScanning) startMultiWindowScan(); };
+            setTimeout(function () { if (!isMultiWindowScanning) startMultiWindowScan(); }, 100);
+            setInterval(function () { if (!isMultiWindowScanning) startMultiWindowScan(); }, 5 * 60 * 1000);
+            setTimeout(function () { if (!isScanning) fetchInitialResults(); }, 3000);
+            setInterval(function () { if (!isScanning) fetchInitialResults(); }, 90 * 1000);
+            setInterval(function () { if (typeof mockTick === 'function') mockTick(); }, 15 * 1000);
+            var btnResetMock = document.getElementById('btnResetMock');
+            if (btnResetMock) btnResetMock.addEventListener('click', function () {
+                mockBalance = MOCK_INITIAL_BALANCE;
+                mockPositions = [];
+                mockClosedPositions = [];
+                mockTradeLogLines = [];
+                addMockLog('Bakiye 100.000 $ olarak sıfırlandı; geçmiş temizlendi.');
+                renderMockPanel();
+            });
+            document.querySelectorAll('#timeframeFilterPills .timeframe-pill').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('#timeframeFilterPills .timeframe-pill').forEach(function (b) { b.classList.remove('active', 'btn-primary'); b.classList.add('btn-outline-secondary'); });
+                    btn.classList.add('active', 'btn-primary'); btn.classList.remove('btn-outline-secondary');
+                    var v = btn.getAttribute('data-minutes');
+                    selectedTimeframeFilter = (v === '' || v == null) ? null : parseInt(v, 10);
+                    dynamicLiveQuery = (selectedTimeframeFilter != null && dynamicQueryByMinutes[selectedTimeframeFilter]) ? dynamicQueryByMinutes[selectedTimeframeFilter] : (LOOKBACKS.reduce(function (q, m) { return q || dynamicQueryByMinutes[m] || null; }, null));
+                    updateDynamicQueryUI();
+                    renderTables(true);
+                    syncRawTablesFromAllTimeWinners();
+                });
+            });
+            document.getElementById('btnRunRawMove').addEventListener('click', function () {
+                var tbodyBullish = document.querySelector('#rawTableBullish tbody');
+                var tbodyBearish = document.querySelector('#rawTableBearish tbody');
+                var consoleEl = document.getElementById('rawMoveConsole');
+                if (!tbodyBullish || !tbodyBearish) return;
+                var lookback = parseInt(document.getElementById('rawMoveLookback').value, 10) || 30;
+                rawMarketMoveResults = [];
+                if (consoleEl) consoleEl.innerHTML = '';
+                updateRawMoveHeader();
+                var loadingRow = '<tr><td colspan="11" class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>' + getRawMoveLookbackLabel() + ' geriye taranıyor… Buldukça listelenecek.</td></tr>';
+                tbodyBullish.innerHTML = loadingRow;
+                tbodyBearish.innerHTML = loadingRow;
+                logRawMoveConsole(getRawMoveLookbackLabel() + ' geriye tüm coinler analiz başlatıldı…', null);
+                fetch('/TradingBot/GetAllCoinsRawMoveAnalysis', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lookbackMinutes: lookback })
+                })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (!data.success) {
+                        var errRow = '<tr><td colspan="11" class="text-center py-4 text-danger small">' + (data.error || 'Hata oluştu') + '</td></tr>';
+                        tbodyBullish.innerHTML = errRow;
+                        tbodyBearish.innerHTML = errRow;
+                        logRawMoveConsole('Hata: ' + (data.error || 'Hata oluştu'), null);
+                        return;
+                    }
+                    rawMarketMoveResults = (data.results || []).slice();
+                    renderRawTables();
+                    logRawMoveConsole('Tamamlandı — ' + rawMarketMoveResults.length + ' coin listelendi.', null);
+                })
+                .catch(function (err) {
+                    var errRow = '<tr><td colspan="11" class="text-center py-4 text-danger small">Bağlantı hatası: ' + (err.message || 'İstek başarısız') + '</td></tr>';
+                    tbodyBullish.innerHTML = errRow;
+                    tbodyBearish.innerHTML = errRow;
+                    logRawMoveConsole('Bağlantı hatası: ' + (err.message || 'İstek başarısız'), null);
+                });
+            });
+            document.getElementById('btnCopyAllRawReports').addEventListener('click', function () {
+                if (rawMarketMoveResults.length === 0) { logRawMoveConsole('Kopyalanacak rapor yok. Önce Tüm Coinleri Analiz Et ile sonuç alın.', null); return; }
+                var parts = rawMarketMoveResults.map(function (r) { return buildRawMoveReportForAI(r, rawMarketMoveResults); });
+                var text = parts.join('\n\n---\n\n');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function () { logRawMoveConsole('Tüm ham raporlar (' + rawMarketMoveResults.length + ' coin) panoya kopyalandı.', null); }).catch(function () { prompt('Tüm raporları kopyalamak için bu metni seçin:', text); });
+                } else { prompt('Tüm raporları kopyalamak için bu metni seçin:', text); }
+            });
+            document.getElementById('testDetailCopyReport').addEventListener('click', function () {
+                var r = window._testDetailCurrentItem;
+                if (!r) return;
+                var text = buildTestReportForAI(r);
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function () { logBacktestConsole('Rapor panoya kopyalandı.', null); }).catch(function () { prompt('Raporu kopyalamak için bu metni seçin:', text); });
+                } else { prompt('Raporu kopyalamak için bu metni seçin:', text); }
+            });
             document.getElementById('cryptoSearch').addEventListener('input', function () { renderTables(true); });
-            document.getElementById('btnRefreshFastAlSat').addEventListener('click', function () { fetchInitialResults(); });
+            document.getElementById('btnRefreshFastAlSat').addEventListener('click', function () {
+                if (!dynamicLiveQuery) {
+                    var st = document.getElementById('scanTimeText');
+                    if (st) { st.textContent = 'Veri geliyor…'; st.title = 'Tarama otomatik çalışıyor; sorgu gelince canlı liste dolacak. Butona basmanıza gerek yok.'; }
+                    return;
+                }
+                fetchInitialResults();
+            });
+            function getLiveWindowLabel() {
+                var v = liveDisplayTimeframe != null ? liveDisplayTimeframe : 30;
+                if (v < 60) return v + ' dk';
+                if (v === 60) return '1 saat';
+                return (v / 60) + ' saat';
+            }
+            function updateLiveWindowLabels() {
+                var label = getLiveWindowLabel();
+                var ids = ['consoleWindowLabel', 'liveConsoleBullishLabel', 'liveConsoleBearishLabel', 'liveBullishCardLabel', 'liveBearishCardLabel'];
+                ids.forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = label; });
+                document.querySelectorAll('.live-bullish-th-label').forEach(function (el) { el.textContent = label; });
+                document.querySelectorAll('.live-bearish-th-label').forEach(function (el) { el.textContent = label; });
+            }
+            updateLiveWindowLabels();
+            document.querySelectorAll('#liveTimeframeTabs .live-timeframe-tab').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('#liveTimeframeTabs .live-timeframe-tab').forEach(function (b) { b.classList.remove('active', 'btn-primary'); b.classList.add('btn-outline-secondary'); });
+                    btn.classList.add('active', 'btn-primary'); btn.classList.remove('btn-outline-secondary');
+                    liveDisplayTimeframe = parseInt(btn.getAttribute('data-minutes'), 10);
+                    updateLiveWindowLabels();
+                    renderTables(true);
+                });
+            });
+            updateDynamicQueryUI();
             document.querySelectorAll('#marketTabs .nav-link').forEach(function (link) {
                 link.addEventListener('click', function (e) {
                     e.preventDefault();
@@ -517,10 +1710,11 @@
             renderTables(true);
             if (spinner) spinner.classList.add('spinner-grow');
             if (textEl) textEl.textContent = 'Taranıyor…';
+            var liveWindow = (liveDisplayTimeframe != null && [5, 10, 15, 30, 45, 60].indexOf(liveDisplayTimeframe) >= 0) ? liveDisplayTimeframe : 30;
             fetch('/TradingBot/GetFastAlSatAnalysis', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({})
+                body: JSON.stringify({ windowMinutes: liveWindow })
             })
             .then(function (res) {
                 return res.text().then(function (text) {
@@ -534,6 +1728,8 @@
                 var data = result.data;
                 if (!result.ok) {
                     if (textEl) textEl.textContent = 'Hata';
+                    var trackOpDone = document.getElementById('trackCurrentOp');
+                    if (trackOpDone) trackOpDone.textContent = 'Beklemede';
                     var msg = (data && data.error) ? data.error : ('Sunucu hatası: ' + result.status + (result.raw ? ' - ' + result.raw.substring(0, 200) : ''));
                     showAlert('Tarama başarısız', msg);
                     return;
@@ -547,6 +1743,8 @@
                     renderTables(true);
                     var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                     if (trackFull) trackFull.textContent = nowStr;
+                    var trackSymbols = document.getElementById('trackSymbolsList');
+                    if (trackSymbols) trackSymbols.innerHTML = data.results.slice(0, 50).map(function (r) { return '<span class="badge bg-secondary me-1 mb-1">' + (r.symbol || '') + '</span>'; }).join('') || '—';
                     var elB = document.getElementById('consoleBullishTime');
                     var elD = document.getElementById('consoleBearishTime');
                     if (elB) elB.textContent = nowStr;
@@ -561,6 +1759,8 @@
                 isScanning = false;
                 if (spinner) spinner.classList.remove('spinner-grow');
                 if (textEl) textEl.textContent = 'Hata';
+                var trackOpDone = document.getElementById('trackCurrentOp');
+                if (trackOpDone) trackOpDone.textContent = 'Beklemede';
                 showAlert('Bağlantı hatası', err.message || 'İstek başarısız. Ağ veya sunucu kontrol edin.');
             });
         }
@@ -594,18 +1794,30 @@
                     var matchTab = currentMarketTab === 'ALL' || (o.symbol && o.symbol.endsWith(currentMarketTab));
                     return matchSearch && matchTab;
                 });
+                var queryForLive = (liveDisplayTimeframe != null && dynamicQueryByMinutes[liveDisplayTimeframe]) ? dynamicQueryByMinutes[liveDisplayTimeframe] : dynamicLiveQuery;
+                var algoBadge = document.getElementById('liveAlgorithmFilterBadge');
+                if (algoBadge) algoBadge.style.display = queryForLive ? 'inline' : 'none';
+                if (queryForLive && filtered.length > 0) filtered = applyDynamicQueryToLive(filtered, queryForLive);
                 var bullishRatingArr = currentBullishRatingTab.split(',');
                 var bearishRatingArr = currentBearishRatingTab.split(',');
+                function liveRatingOrder(r) { return (r === 'A' ? 3 : (r === 'B' ? 2 : 1)); }
                 var bullish = filtered.filter(function (o) {
                     return (o.probUp30m || 0) >= 50 && bullishRatingArr.indexOf(o.rating || 'C') >= 0;
                 }).sort(function (a, b) {
+                    var byRating = liveRatingOrder(b.rating || 'C') - liveRatingOrder(a.rating || 'C');
+                    if (byRating !== 0) return byRating;
                     return (b.probUp30m || 0) - (a.probUp30m || 0) || (b.expectedUpPct || 0) - (a.expectedUpPct || 0);
                 });
                 var bearish = filtered.filter(function (o) {
                     return (o.probDown30m || 0) >= 50 && bearishRatingArr.indexOf(o.rating || 'C') >= 0;
                 }).sort(function (a, b) {
+                    var byRating = liveRatingOrder(b.rating || 'C') - liveRatingOrder(a.rating || 'C');
+                    if (byRating !== 0) return byRating;
                     return (b.probDown30m || 0) - (a.probDown30m || 0) || (b.expectedDownPct || 0) - (a.expectedDownPct || 0);
                 });
+                if (bullish.length === 0 && bearish.length === 0 && filtered.length > 0) {
+                    bullish = filtered.slice().sort(function (a, b) { return (b.probUp30m || 0) - (a.probUp30m || 0) || (b.expectedUpPct || 0) - (a.expectedUpPct || 0); });
+                }
                 document.getElementById('bullishCountBadge').textContent = 'TOPLAM: ' + bullish.length;
                 document.getElementById('bearishCountBadge').textContent = 'TOPLAM: ' + bearish.length;
                 document.getElementById('consoleBullishCount').textContent = bullish.length;
@@ -664,7 +1876,7 @@
                     '<td class="text-danger">-' + (item.expectedDownPct != null ? item.expectedDownPct.toFixed(2) : '0') + '%</td>' +
                     '<td class="text-muted">' + (item.volatilityPct != null ? item.volatilityPct.toFixed(2) : '—') + '%</td>' +
                     '<td title="Order book dengesi">' + (item.orderBookImbalance != null ? item.orderBookImbalance.toFixed(2) : '—') + '</td>' +
-                    '<td><span class="badge ' + getRatingColor(item.rating) + '">' + (item.rating || 'C') + '</span></td>' +
+                    '<td><span class="badge ' + getRatingColor(item.rating) + '">' + (item.rating || 'C') + '</span>' + (function() { var bt = backtestResults.find(function(x) { return x.symbol === item.symbol; }); var testRating = bt && (bt.algorithmRating || bt.rating); if (testRating && (testRating === 'B' || testRating === 'C') && (item.rating === 'A')) return ' <small class="text-success ms-1" title="Testte ' + testRating + ' idi, şimdi A">↑ Testte ' + testRating + '→A</small>'; return ''; })() + '</td>' +
                     '<td class="small">' + (item.rationale || '—') + '</td>' +
                     '<td><a href="/TradingBot/Portfolio" class="btn btn-xs btn-outline-success" onclick="event.stopPropagation();">Portföy</a></td>' +
                     '</tr>';
@@ -697,15 +1909,16 @@
             var quote = '';
             var quotes = ['USDT', 'TRY', 'FDUSD', 'BTC', 'ETH', 'BNB'];
             for (var i = 0; i < quotes.length; i++) { if (item.symbol.endsWith(quotes[i])) { quote = quotes[i]; break; } }
+            var windowLabel = item.lookbackLabel || (typeof getLiveWindowLabel === 'function' ? getLiveWindowLabel() : '30 dk');
             var rows = [
                 ['Mevcut Fiyat', formatPrice(item.currentPrice || 0, quote)],
                 ['24s Değişim %', (item.change24h != null ? (item.change24h >= 0 ? '+' : '') + item.change24h.toFixed(2) : '—') + '%'],
-                ['30dk Çıkış İhtimali', (item.probUp30m != null ? item.probUp30m.toFixed(1) : '—') + '%'],
-                ['30dk Düşüş İhtimali', (item.probDown30m != null ? item.probDown30m.toFixed(1) : '—') + '%'],
-                ['Tahmini Çıkış %', '+' + (item.expectedUpPct != null ? item.expectedUpPct.toFixed(2) : '0') + '%'],
-                ['Tahmini Düşüş %', '-' + (item.expectedDownPct != null ? item.expectedDownPct.toFixed(2) : '0') + '%'],
+                [windowLabel + ' Çıkış İhtimali', (item.probUp30m != null ? item.probUp30m.toFixed(1) : '—') + '%'],
+                [windowLabel + ' Düşüş İhtimali', (item.probDown30m != null ? item.probDown30m.toFixed(1) : '—') + '%'],
+                ['Tah. ' + windowLabel + ' Çıkış %', '+' + (item.expectedUpPct != null ? item.expectedUpPct.toFixed(2) : '0') + '%'],
+                ['Tah. ' + windowLabel + ' Düşüş %', '-' + (item.expectedDownPct != null ? item.expectedDownPct.toFixed(2) : '0') + '%'],
                 ['Volatilite %', (item.volatilityPct != null ? item.volatilityPct.toFixed(2) : '—') + '%'],
-                ['30dk Momentum %', (item.momentumPct != null ? item.momentumPct.toFixed(2) : '—') + '%'],
+                [windowLabel + ' Momentum %', (item.momentumPct != null ? item.momentumPct.toFixed(2) : '—') + '%'],
                 ['Order Book Dengesi', (item.orderBookImbalance != null ? item.orderBookImbalance.toFixed(2) : '—')],
                 ['Order Book Baskı', (item.orderBookPressure != null ? item.orderBookPressure.toFixed(2) : '—')],
                 ['Funding Rate %', (item.fundingRatePct != null && item.fundingRatePct !== 0 ? item.fundingRatePct.toFixed(4) : '—')],
