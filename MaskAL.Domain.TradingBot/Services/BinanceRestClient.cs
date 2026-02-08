@@ -139,6 +139,25 @@ public class BinanceRestClient : Interfaces.IBinanceRestClient
         return rawData?.Select(MapToTicker).ToList() ?? new List<Ticker>();
     }
 
+    /// <summary>Futures funding rate (son değer). % cinsinden döner (örn. 0.01 = %0.01).</summary>
+    public async Task<decimal> GetFundingRateAsync(string symbol)
+    {
+        var json = await GetFuturesWithRetryAsync($"/fundingRate?symbol={symbol.ToUpper()}&limit=1");
+        var arr = JsonSerializer.Deserialize<List<JsonElement>>(json);
+        if (arr == null || arr.Count == 0) return 0;
+        var rateStr = arr[0].GetProperty("fundingRate").GetString();
+        return decimal.TryParse(rateStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var r) ? r * 100m : 0;
+    }
+
+    /// <summary>Futures açık pozisyon (open interest) kontrat adedi.</summary>
+    public async Task<decimal> GetOpenInterestAsync(string symbol)
+    {
+        var json = await GetFuturesWithRetryAsync($"/openInterest?symbol={symbol.ToUpper()}");
+        var doc = JsonSerializer.Deserialize<JsonElement>(json);
+        var oiStr = doc.GetProperty("openInterest").GetString();
+        return decimal.TryParse(oiStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var oi) ? oi : 0;
+    }
+
     private async Task<string> GetFuturesWithRetryAsync(string endpoint)
     {
         for (int attempt = 0; attempt < RetryCount; attempt++)

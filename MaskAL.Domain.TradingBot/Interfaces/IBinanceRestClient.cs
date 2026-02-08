@@ -42,4 +42,14 @@ public interface IBinanceRestClient
     /// Aynı sembol isimleri (BTCUSDT vb.) ile spot taraması ile karşılaştırma için kullanılır.
     /// </summary>
     Task<List<Models.Ticker>> Get24hFuturesTickerAsync();
+
+    /// <summary>
+    /// Kaldıraç piyasası funding rate (son oran). Pozitif = long'lar short'lara ödeme.
+    /// </summary>
+    Task<decimal> GetFundingRateAsync(string symbol);
+
+    /// <summary>
+    /// Kaldıraç piyasası açık pozisyon toplamı (open interest).
+    /// </summary>
+    Task<decimal> GetOpenInterestAsync(string symbol);
 }
