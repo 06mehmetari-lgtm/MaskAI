@@ -133,10 +133,15 @@
             width: 12px;
             height: 12px;
             border-radius: 50%;
-            margin-right: 8px;
+            margin-right: 6px;
             vertical-align: middle;
             flex-shrink: 0;
         }
+        .mock-kz-pct { margin-left: 2px; white-space: nowrap; }
+        /* Şimdiki (canlı) sütunu — sarı arka plan */
+        .mock-canli-cell { background: rgba(255, 193, 7, 0.18) !important; }
+        .mock-canli-cell.cell-flash-up { animation: cellFlashUp 1.2s ease-out forwards; }
+        .mock-canli-cell.cell-flash-down { animation: cellFlashDown 1.2s ease-out forwards; }
         .mock-kz-dot.kar { background: var(--accent-green); }
         .mock-kz-dot.zarar { background: var(--accent-red); }
         .mock-kz-dot.acik { background: #58a6ff; }
@@ -455,20 +460,24 @@
                         <thead>
                             <tr>
                                 <th class="text-nowrap">İşlem</th>
+                                <th class="text-nowrap">Kazanma %</th>
                                 <th>Kripto</th>
                                 <th>Tespit süre</th>
                                 <th class="text-nowrap">İşlem tarihi</th>
                                 <th>Giriş fiyat</th>
-                                <th>Şimdiki (canlı)</th>
+                                <th class="text-nowrap mock-canli-cell">Şimdiki (canlı)</th>
                                 <th>Miktar (hisse adedi)</th>
-                                <th>Kar/zarar % · Fiyat · $</th>
+                                <th class="text-nowrap">Alınan toplam ($)</th>
+                                <th class="text-nowrap">K/Z %</th>
+                                <th class="text-nowrap">Fiyat (giriş→şimdi)</th>
+                                <th class="text-nowrap">K/Z $</th>
                                 <th>Kademe (satılan · sonraki)</th>
                                 <th>Kalan süre</th>
                                 <th>Durum</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="11" class="text-center py-4 text-muted small">Açık pozisyon yok. Canlı + tüm dilimler verisine göre otomatik alım yapılacak.</td></tr>
+                            <tr><td colspan="15" class="text-center py-4 text-muted small">Açık pozisyon yok. Canlı + tüm dilimler verisine göre otomatik alım yapılacak.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -483,14 +492,15 @@
                                 <th class="text-nowrap">Satış tarihi</th>
                                 <th>Giriş fiyat</th>
                                 <th>Çıkış fiyat</th>
-                                <th>Kar/zarar % · (giriş→çıkış)</th>
-                                <th>Kar/zarar $</th>
+                                <th class="text-nowrap">K/Z %</th>
+                                <th class="text-nowrap">Fiyat (giriş→çıkış)</th>
+                                <th class="text-nowrap">K/Z $</th>
                                 <th>Neden</th>
                                 <th>Detay</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td colspan="10" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>
+                            <tr><td colspan="11" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -902,6 +912,7 @@
         var mockBotStopTime = null;
         var mockSaveTimeout = null;
         var mockLastDisplayedPrice = {};
+        var mockLastDisplayedProb = {};
         // Binance anlık fiyat — WebSocket ile milisaniye seviyesinde güncelleme
         var binanceLiveWs = null;
         var binanceLiveSymbols = [];
@@ -1368,7 +1379,7 @@
             var tbody = document.querySelector('#mockPositionsTable tbody');
             if (tbody) {
                 if (openSorted.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted small">Açık pozisyon yok. Tüm zaman dilimleri verisine göre otomatik alım yapılacak.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="15" class="text-center py-4 text-muted small">Açık pozisyon yok. Tüm zaman dilimleri verisine göre otomatik alım yapılacak.</td></tr>';
                 } else {
                     var now = Date.now();
                     tbody.innerHTML = openSorted.map(function (p) {
@@ -1382,6 +1393,14 @@
                             priceFlash = cur > mockLastDisplayedPrice[p.symbol] ? ' cell-flash-up' : ' cell-flash-down';
                         }
                         mockLastDisplayedPrice[p.symbol] = cur;
+                        var probVal = (oLive && oLive.probUp30m != null) ? Number(oLive.probUp30m) : (p.algorithmProbUp30m != null ? Number(p.algorithmProbUp30m) : null);
+                        var probStr = (probVal != null && !isNaN(probVal)) ? probVal.toFixed(1) + '%' : '—';
+                        var rowKeyProb = (p.symbol || '') + '-' + (p.timeframeMinutes != null ? p.timeframeMinutes : (p.originalTimeframeMinutes != null ? p.originalTimeframeMinutes : ''));
+                        var probFlash = '';
+                        if (mockLastDisplayedProb[rowKeyProb] !== undefined && mockLastDisplayedProb[rowKeyProb] !== probVal) {
+                            probFlash = (probVal != null && mockLastDisplayedProb[rowKeyProb] != null && probVal > mockLastDisplayedProb[rowKeyProb]) ? ' cell-flash-up' : ' cell-flash-down';
+                        }
+                        mockLastDisplayedProb[rowKeyProb] = probVal;
                         var entryMs = Number(p.entryTime) || 0;
                         var tfMin = (p.originalTimeframeMinutes != null && p.originalTimeframeMinutes !== '') ? Number(p.originalTimeframeMinutes) : (Number(p.timeframeMinutes) || 0);
                         var endTime = entryMs + tfMin * 60 * 1000;
@@ -1405,14 +1424,16 @@
                         var estCommSell = valueNow * MOCK_COMMISSION_RATE;
                         var pnlUsd = valueNow - amtUsd - commBuy - estCommSell;
                         var kzDotClass = pct >= 0 ? 'kar' : 'zarar';
-                        var pctPriceStr = '<span class="mock-kz-dot ' + kzDotClass + '" title="Kar/Zarar (komisyon sonrası net)">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</span> <span class="text-white-50 small">(' + formatMockPrice(entry) + '→' + formatMockPrice(cur) + ' $)</span> · <strong>' + (pnlUsd >= 0 ? '+' : '') + formatMockMoney(pnlUsd) + ' $</strong> <span class="text-white-50 small">net</span>';
+                        var kzPctStr = '<span class="mock-kz-dot ' + kzDotClass + '" title="Kar/Zarar (komisyon sonrası net)"></span><span class="mock-kz-pct">' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%</span>';
+                        var kzFiyatStr = '<span class="text-white-50 small">' + formatMockPrice(entry) + '→' + formatMockPrice(cur) + ' $</span>';
+                        var kzUsdStr = '<strong>' + (pnlUsd >= 0 ? '+' : '') + formatMockMoney(pnlUsd) + ' $</strong> <span class="text-white-50 small">net</span>';
                         var statusStr = remainingMs === 0 ? 'Doldu (satılacak)' : (remainingMins <= 2 ? 'Süre dolmak üzere' : ((p.ladderSoldPct || 0) > 0 ? 'Kademe devrede' : 'Açık'));
                         var statusDotClass = remainingMs === 0 ? 'doldu' : 'acik';
                         var qty = entry > 0 ? amtUsd / entry : 0;
                         var entryTimeStr = (p.entryTime != null) ? new Date(p.entryTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
                         var rowId = 'mock-row-' + (p.id || p.symbol + '-' + (p.timeframeMinutes || ''));
                         var kzClass = pct >= 0 ? 'text-success' : 'text-danger fw-bold';
-                        var mainRow = '<tr id="' + rowId + '"><td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-row-detail-btn" data-symbol="' + escapeHtml(p.symbol || '') + '" data-timeframe="' + (p.timeframeMinutes || '') + '" title="Neden alındı (algoritma)">İşlem</button></td><td class="fw-bold">' + (p.symbol || '') + '</td><td>' + (tfMin || p.timeframeMinutes || '') + ' dk</td><td class="text-nowrap small">' + entryTimeStr + '</td><td class="text-nowrap" title="Ortalama giriş">' + formatMockPrice(p.entryPrice) + '</td><td class="text-nowrap' + priceFlash + '" title="Canlı fiyat">' + formatMockPrice(cur) + '</td><td class="text-nowrap">' + formatMockQty(qty) + '</td><td class="' + kzClass + '">' + pctPriceStr + '</td><td class="small"><span class="mock-kz-dot acik"></span>%' + (p.ladderSoldPct || 0) + ladderBuyStr + ' <span class="text-white-50">· ' + nextLadderStr + '</span></td><td class="text-nowrap"><span class="mock-kz-dot ' + statusDotClass + '"></span>' + remainingStr + '</td><td><span class="mock-kz-dot ' + statusDotClass + '"></span>' + statusStr + '</td></tr>';
+                        var mainRow = '<tr id="' + rowId + '"><td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-row-detail-btn" data-symbol="' + escapeHtml(p.symbol || '') + '" data-timeframe="' + (p.timeframeMinutes || '') + '" title="Neden alındı (algoritma)">İşlem</button></td><td class="text-nowrap' + probFlash + '" title="Güncel çıkış ihtimali (algoritma)">' + probStr + '</td><td class="fw-bold">' + (p.symbol || '') + '</td><td>' + (tfMin || p.timeframeMinutes || '') + ' dk</td><td class="text-nowrap small">' + entryTimeStr + '</td><td class="text-nowrap" title="Ortalama giriş">' + formatMockPrice(p.entryPrice) + '</td><td class="text-nowrap mock-canli-cell' + priceFlash + '" title="Canlı fiyat">' + formatMockPrice(cur) + '</td><td class="text-nowrap">' + formatMockQty(qty) + '</td><td class="text-nowrap">' + formatMockMoney(amtUsd) + '</td><td class="' + kzClass + ' text-nowrap">' + kzPctStr + '</td><td class="text-nowrap small">' + kzFiyatStr + '</td><td class="' + kzClass + ' text-nowrap">' + kzUsdStr + '</td><td class="small"><span class="mock-kz-dot acik"></span>%' + (p.ladderSoldPct || 0) + ladderBuyStr + ' <span class="text-white-50">· ' + nextLadderStr + '</span></td><td class="text-nowrap"><span class="mock-kz-dot ' + statusDotClass + '"></span>' + remainingStr + '</td><td><span class="mock-kz-dot ' + statusDotClass + '"></span>' + statusStr + '</td></tr>';
                         return mainRow;
                     }).join('');
                     tbody.querySelectorAll('.mock-row-detail-btn').forEach(function (btn) {
@@ -1469,7 +1490,7 @@
             var closedTbody = document.querySelector('#mockClosedTable tbody');
             if (closedTbody) {
                 if (mockClosedPositions.length === 0) {
-                    closedTbody.innerHTML = '<tr><td colspan="8" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>';
+                    closedTbody.innerHTML = '<tr><td colspan="11" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>';
                 } else {
                     var closedByPos = {};
                     mockClosedPositions.forEach(function (c) {
@@ -1490,14 +1511,14 @@
                     closedTbody.innerHTML = closedGroups.slice(0, 50).map(function (g, idx) {
                         var isKar = (g.totalPnlUsd || 0) >= 0;
                         var pctStr = (g.pnlPct >= 0 ? '+' : '') + (g.pnlPct != null ? g.pnlPct.toFixed(2) : '0') + '%';
-                        var priceRangeStr = ' <span class="text-white-50 small">(' + formatMockPrice(g.entryPrice) + '→' + formatMockPrice(g.exitPrice) + ' $)</span>';
+                        var priceRangeStr = formatMockPrice(g.entryPrice) + '→' + formatMockPrice(g.exitPrice) + ' $';
                         var usdStr = (g.totalPnlUsd >= 0 ? '+' : '') + formatMockMoney(g.totalPnlUsd || 0) + ' $';
                         var pid = (g.positionId != null ? String(g.positionId) : '');
                         var firstR = g.records && g.records[0];
                         var lastR = g.records && g.records[g.records.length - 1];
                         var alimTarih = (firstR && firstR.entryTime != null) ? new Date(firstR.entryTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
                         var satisTarih = (lastR && lastR.exitTime != null) ? new Date(lastR.exitTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-                        return '<tr><td class="fw-bold">' + (g.symbol || '') + '</td><td>' + (g.timeframeMinutes || '') + ' dk</td><td class="text-nowrap small">' + alimTarih + '</td><td class="text-nowrap small">' + satisTarih + '</td><td class="text-nowrap">' + formatMockPrice(g.entryPrice) + '</td><td class="text-nowrap">' + formatMockPrice(g.exitPrice) + '</td><td class="' + (isKar ? 'text-success' : 'text-danger fw-bold') + '">' + pctStr + priceRangeStr + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + '">' + usdStr + '</td><td class="small">' + (g.soldReason || '') + '</td><td><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-closed-detail" data-idx="' + idx + '" data-position-id="' + escapeHtml(pid) + '" data-group-idx="' + idx + '">Detay</button></td></tr>';
+                        return '<tr><td class="fw-bold">' + (g.symbol || '') + '</td><td>' + (g.timeframeMinutes || '') + ' dk</td><td class="text-nowrap small">' + alimTarih + '</td><td class="text-nowrap small">' + satisTarih + '</td><td class="text-nowrap">' + formatMockPrice(g.entryPrice) + '</td><td class="text-nowrap">' + formatMockPrice(g.exitPrice) + '</td><td class="' + (isKar ? 'text-success' : 'text-danger fw-bold') + ' text-nowrap">' + pctStr + '</td><td class="text-nowrap small text-white-50">' + priceRangeStr + '</td><td class="' + (isKar ? 'text-success' : 'text-danger') + ' text-nowrap">' + usdStr + '</td><td class="small">' + (g.soldReason || '') + '</td><td><button type="button" class="btn btn-sm btn-outline-info py-0 px-2 mock-closed-detail" data-idx="' + idx + '" data-position-id="' + escapeHtml(pid) + '" data-group-idx="' + idx + '">Detay</button></td></tr>';
                     }).join('');
                     var closedGroupsRef = closedGroups;
                     document.querySelectorAll('.mock-closed-detail').forEach(function (btn) {
@@ -2638,6 +2659,7 @@
             setInterval(function () { if (!isMultiWindowScanning) startMultiWindowScan(); }, 5 * 60 * 1000);
             setTimeout(function () { if (!isScanning) fetchInitialResults(); }, 3000);
             setInterval(function () { if (!isScanning) fetchInitialResults(); }, 90 * 1000);
+            setInterval(function () { if (typeof refreshOpenPositionsProb === 'function') refreshOpenPositionsProb(); }, 10 * 1000);
             setInterval(function () { if (typeof mockTick === 'function') mockTick(); }, 15 * 1000);
             setInterval(function () {
                 var openCount = mockPositions.filter(function (p) { return !p.sold; }).length;
@@ -2933,6 +2955,38 @@
                 if (trackOpDone) trackOpDone.textContent = 'Beklemede';
                 showAlert('Bağlantı hatası', err.message || 'İstek başarısız. Ağ veya sunucu kontrol edin.');
             });
+        }
+
+        // Açık pozisyonlar için Kazanma % değerini 10 saniyede bir dinamik algoritmadan günceller
+        function refreshOpenPositionsProb() {
+            if (isScanning) return;
+            var openPositions = mockPositions.filter(function (p) { return !p.sold; });
+            if (openPositions.length === 0) return;
+            var symbols = [];
+            var seen = {};
+            openPositions.forEach(function (p) {
+                if (p.symbol && !seen[p.symbol]) { seen[p.symbol] = true; symbols.push(p.symbol); }
+            });
+            if (symbols.length === 0) return;
+            var liveWindow = (liveDisplayTimeframe != null && [5, 10, 15, 30, 45, 60].indexOf(liveDisplayTimeframe) >= 0) ? liveDisplayTimeframe : 30;
+            fetch('/TradingBot/GetFastAlSatAnalysis', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbols: symbols, windowMinutes: liveWindow })
+            })
+            .then(function (res) { return res.text().then(function (text) {
+                var isHtml = text && (text.trim().toLowerCase().indexOf('<!doctype') >= 0 || text.trim().toLowerCase().indexOf('<html') >= 0);
+                try {
+                    if (isHtml) return { ok: false, data: null };
+                    return { ok: res.ok, data: JSON.parse(text) };
+                } catch (e) { return { ok: false, data: null }; }
+            }); })
+            .then(function (result) {
+                if (!result.ok || !result.data || !result.data.success || !Array.isArray(result.data.results)) return;
+                result.data.results.forEach(function (item) { addOrUpdateOpportunity(item); });
+                if (typeof renderMockPanel === 'function') renderMockPanel();
+            })
+            .catch(function () {});
         }
 
         function showAlert(title, message) {
