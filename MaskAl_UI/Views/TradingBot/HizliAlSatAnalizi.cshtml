@@ -327,7 +327,8 @@
                         <span class="text-muted small">Portföy toplam:</span>
                         <span id="mockPortfolioDisplay" class="badge bg-info fs-6 px-3 py-2">100.000,00 $</span>
                     </div>
-                    <span class="text-white-50 small">Açık K/Z: <span id="mockTotalPnLDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Gerçekleşen: <span id="mockRealizedPnLDisplay" class="fw-bold">0,00 $</span></span>
+                    <span class="text-white-50 small">Açık değer: <span id="mockOpenValueDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Açık K/Z: <span id="mockTotalPnLDisplay" class="fw-bold">0,00 $</span> &nbsp;|&nbsp; Gerçekleşen: <span id="mockRealizedPnLDisplay" class="fw-bold">0,00 $</span></span>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="btnMockReport" title="Özet rapor: toplam kar/zarar, bakiye"><i class="fas fa-chart-pie me-1"></i>Rapor</button>
                     <button type="button" class="btn btn-sm btn-outline-warning" id="btnResetMock" title="Bakiyeyi 100.000 $ yap, pozisyon ve geçmişi temizle"><i class="fas fa-undo me-1"></i>Sıfırla</button>
                 </div>
             </div>
@@ -347,7 +348,7 @@
                         </div>
                     </div>
                 </div>
-                <h6 class="text-white mb-2"><i class="fas fa-list me-2"></i>Açık pozisyonlar</h6>
+                <h6 class="text-white mb-2"><i class="fas fa-list me-2"></i>Açık pozisyonlar <span class="text-muted small fw-normal">(Kar/zarar % kazanandan zarara sıralı)</span></h6>
                 <div class="table-container" style="max-height: 320px; overflow: auto;">
                     <table class="table table-custom mb-0" id="mockPositionsTable">
                         <thead>
@@ -368,7 +369,7 @@
                         </tbody>
                     </table>
                 </div>
-                <h6 class="text-white mb-2 mt-4"><i class="fas fa-history me-2"></i>Kapanan işlemler (kar/zarar)</h6>
+                <h6 class="text-white mb-2 mt-4"><i class="fas fa-history me-2"></i>Kapanan işlemler <span class="text-muted small fw-normal">(Kar/zarar % kazanandan zarara sıralı)</span></h6>
                 <div class="table-container" style="max-height: 260px; overflow: auto;">
                     <table class="table table-custom mb-0" id="mockClosedTable">
                         <thead>
@@ -392,6 +393,18 @@
                     <strong>Son işlemler:</strong> <span id="mockTradeLog">—</span>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+<!-- Modal: Alım Satım özet raporu -->
+<div class="modal fade" id="mockReportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-secondary" style="background: #0d1117; color: #f0f6fc;">
+            <div class="modal-header border-secondary">
+                <h6 class="modal-title"><i class="fas fa-chart-pie me-2"></i>Alım Satım Özet Raporu</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="mockReportBody"></div>
         </div>
     </div>
 </div>
@@ -829,6 +842,8 @@
             var portfolioTotal = mockBalance + positionsValue;
             var portfolioEl = document.getElementById('mockPortfolioDisplay');
             if (portfolioEl) portfolioEl.textContent = formatMockMoney(portfolioTotal) + ' $';
+            var openValueEl = document.getElementById('mockOpenValueDisplay');
+            if (openValueEl) openValueEl.textContent = formatMockMoney(positionsValue) + ' $';
             var totalPnL = openPositions.reduce(function (sum, p) {
                 var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
                 var value = (p.amountUsd / p.entryPrice) * cur;
@@ -839,13 +854,18 @@
             var realized = mockClosedPositions.reduce(function (sum, c) { return sum + (c.pnlUsd || 0); }, 0);
             var realizedEl = document.getElementById('mockRealizedPnLDisplay');
             if (realizedEl) { realizedEl.textContent = (realized >= 0 ? '+' : '') + formatMockMoney(realized) + ' $'; realizedEl.className = 'fw-bold ' + (realized >= 0 ? 'text-success' : 'text-danger'); }
+            var openSorted = openPositions.slice().sort(function (a, b) {
+                var pctA = ((a.currentPrice != null ? a.currentPrice : a.entryPrice) - a.entryPrice) / a.entryPrice * 100;
+                var pctB = ((b.currentPrice != null ? b.currentPrice : b.entryPrice) - b.entryPrice) / b.entryPrice * 100;
+                return pctB - pctA;
+            });
             var tbody = document.querySelector('#mockPositionsTable tbody');
             if (tbody) {
-                if (openPositions.length === 0) {
+                if (openSorted.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted small">Açık pozisyon yok. Tüm zaman dilimleri verisine göre otomatik alım yapılacak.</td></tr>';
                 } else {
                     var now = Date.now();
-                    tbody.innerHTML = openPositions.map(function (p) {
+                    tbody.innerHTML = openSorted.map(function (p) {
                         var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
                         var pct = ((cur - p.entryPrice) / p.entryPrice) * 100;
                         var endTime = p.entryTime + p.timeframeMinutes * 60 * 1000;
@@ -857,10 +877,11 @@
             }
             var closedTbody = document.querySelector('#mockClosedTable tbody');
             if (closedTbody) {
-                if (mockClosedPositions.length === 0) {
+                var closedSorted = mockClosedPositions.slice().sort(function (a, b) { return (b.pnlPct != null ? b.pnlPct : 0) - (a.pnlPct != null ? a.pnlPct : 0); });
+                if (closedSorted.length === 0) {
                     closedTbody.innerHTML = '<tr><td colspan="8" class="text-center py-3 text-muted small">Henüz kapanan işlem yok.</td></tr>';
                 } else {
-                    closedTbody.innerHTML = mockClosedPositions.slice(0, 50).map(function (c, idx) {
+                    closedTbody.innerHTML = closedSorted.slice(0, 50).map(function (c, idx) {
                         var isKar = (c.pnlUsd || 0) >= 0;
                         var pctStr = (c.pnlPct >= 0 ? '+' : '') + (c.pnlPct != null ? c.pnlPct.toFixed(2) : '0') + '%';
                         var usdStr = (c.pnlUsd >= 0 ? '+' : '') + formatMockMoney(c.pnlUsd || 0) + ' $';
@@ -869,7 +890,8 @@
                     document.querySelectorAll('.mock-closed-detail').forEach(function (btn) {
                         btn.onclick = function () {
                             var idx = parseInt(btn.getAttribute('data-idx'), 10);
-                            var c = mockClosedPositions[idx];
+                            var sorted = mockClosedPositions.slice().sort(function (a, b) { return (b.pnlPct != null ? b.pnlPct : 0) - (a.pnlPct != null ? a.pnlPct : 0); });
+                            var c = sorted[idx];
                             if (!c) return;
                             var isKar = (c.pnlUsd || 0) >= 0;
                             var titleEl = document.getElementById('mockClosedDetailTitle');
@@ -882,6 +904,37 @@
                     });
                 }
             }
+        }
+        function showMockReport() {
+            var openPositions = mockPositions.filter(function (p) { return !p.sold; });
+            var positionsValue = openPositions.reduce(function (sum, p) {
+                var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                return sum + (p.amountUsd / p.entryPrice) * cur;
+            }, 0);
+            var portfolioTotal = mockBalance + positionsValue;
+            var openPnL = openPositions.reduce(function (sum, p) {
+                var cur = p.currentPrice != null ? p.currentPrice : p.entryPrice;
+                return sum + ((p.amountUsd / p.entryPrice) * cur - p.amountUsd);
+            }, 0);
+            var realized = mockClosedPositions.reduce(function (sum, c) { return sum + (c.pnlUsd || 0); }, 0);
+            var toplamKar = mockClosedPositions.filter(function (c) { return (c.pnlUsd || 0) > 0; }).reduce(function (sum, c) { return sum + (c.pnlUsd || 0); }, 0);
+            var toplamZarar = mockClosedPositions.filter(function (c) { return (c.pnlUsd || 0) < 0; }).reduce(function (sum, c) { return sum + (c.pnlUsd || 0); }, 0);
+            var netGetiri = portfolioTotal - MOCK_INITIAL_BALANCE;
+            var html = '<table class="table table-sm table-borderless text-white-50 mb-0"><tbody>' +
+                '<tr><td class="pt-2">Başlangıç bakiye</td><td class="text-end fw-bold">' + formatMockMoney(MOCK_INITIAL_BALANCE) + ' $</td></tr>' +
+                '<tr><td>Kasa (nakit)</td><td class="text-end fw-bold">' + formatMockMoney(mockBalance) + ' $</td></tr>' +
+                '<tr><td>Açık pozisyonların güncel değeri</td><td class="text-end fw-bold">' + formatMockMoney(positionsValue) + ' $</td></tr>' +
+                '<tr><td class="border-top pt-2">Portföy toplam (Kasa + Açık değer)</td><td class="text-end fw-bold border-top pt-2">' + formatMockMoney(portfolioTotal) + ' $</td></tr>' +
+                '<tr><td class="pt-2">Toplam gerçekleşen kar</td><td class="text-end text-success fw-bold">+' + formatMockMoney(toplamKar) + ' $</td></tr>' +
+                '<tr><td>Toplam gerçekleşen zarar</td><td class="text-end text-danger fw-bold">' + formatMockMoney(toplamZarar) + ' $</td></tr>' +
+                '<tr><td>Gerçekleşen net</td><td class="text-end fw-bold ' + (realized >= 0 ? 'text-success' : 'text-danger') + '">' + (realized >= 0 ? '+' : '') + formatMockMoney(realized) + ' $</td></tr>' +
+                '<tr><td>Açık pozisyon K/Z (gerçekleşmemiş)</td><td class="text-end fw-bold ' + (openPnL >= 0 ? 'text-success' : 'text-danger') + '">' + (openPnL >= 0 ? '+' : '') + formatMockMoney(openPnL) + ' $</td></tr>' +
+                '<tr><td class="border-top pt-2">Net getiri (Portföy - Başlangıç)</td><td class="text-end fw-bold border-top pt-2 ' + (netGetiri >= 0 ? 'text-success' : 'text-danger') + '">' + (netGetiri >= 0 ? '+' : '') + formatMockMoney(netGetiri) + ' $</td></tr>' +
+                '</tbody></table>';
+            var bodyEl = document.getElementById('mockReportBody');
+            if (bodyEl) bodyEl.innerHTML = html;
+            var modal = new bootstrap.Modal(document.getElementById('mockReportModal'));
+            modal.show();
         }
         function tryMockBuy() {
             var hasAnyQuery = LOOKBACKS.some(function (m) { return dynamicQueryByMinutes[m] != null; });
@@ -1572,6 +1625,8 @@
                 addMockLog('Bakiye 100.000 $ olarak sıfırlandı; geçmiş temizlendi.');
                 renderMockPanel();
             });
+            var btnMockReport = document.getElementById('btnMockReport');
+            if (btnMockReport) btnMockReport.addEventListener('click', function () { showMockReport(); });
             document.querySelectorAll('#timeframeFilterPills .timeframe-pill').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     document.querySelectorAll('#timeframeFilterPills .timeframe-pill').forEach(function (b) { b.classList.remove('active', 'btn-primary'); b.classList.add('btn-outline-secondary'); });
