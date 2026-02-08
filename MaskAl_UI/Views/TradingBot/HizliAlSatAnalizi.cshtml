@@ -1,0 +1,756 @@
+@{
+    ViewData["Title"] = "Hızlı AlSat Analizi";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <style>
+        :root {
+            --deep-night: #05070a;
+            --card-bg: #0d1117;
+            --accent-green: #00ff9d;
+            --accent-red: #ff4d4d;
+            --text-main: #f0f6fc;
+            --text-muted: #8b949e;
+            --border-color: #30363d;
+        }
+        body { background: var(--deep-night); font-family: 'Inter', -apple-system, sans-serif; color: var(--text-main); }
+        .scanner-card {
+            border-radius: 12px;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            background: rgba(13, 17, 23, 0.8) !important;
+        }
+        .table-custom { color: var(--text-main); font-size: 0.85rem; width: 100%; }
+        .table-custom thead th {
+            border-bottom: 2px solid var(--border-color);
+            color: #ffffff !important;
+            text-transform: uppercase;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 12px 8px;
+            white-space: nowrap;
+        }
+        .table-custom td {
+            vertical-align: middle;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            padding: 10px 8px;
+            white-space: nowrap;
+        }
+        .table-custom td:nth-last-child(2) { white-space: normal; min-width: 120px; font-size: 0.75rem; }
+        .table-custom tbody tr.opportunity-row { cursor: pointer; }
+        .table-custom tbody tr.opportunity-row:hover { background: rgba(255,255,255,0.04); }
+        .price-pulse-up { animation: flash-green 0.6s ease-out; color: var(--accent-green) !important; }
+        .price-pulse-down { animation: flash-red 0.6s ease-out; color: var(--accent-red) !important; }
+        .nav-pills .nav-link { border-radius: 6px; font-weight: 600; color: var(--text-muted); }
+        .nav-pills .nav-link.active { background: var(--accent-green) !important; color: #000 !important; }
+        .nav-tabs { border-bottom: 1px solid var(--border-color); }
+        .nav-tabs .nav-link { border: none; color: var(--text-muted); font-weight: 600; margin-bottom: -1px; }
+        .nav-tabs .nav-link.active { color: var(--accent-green) !important; border-bottom: 2px solid var(--accent-green) !important; background: transparent; }
+        .badge { font-weight: 600; font-size: 0.65rem; padding: 4px 8px; }
+        .table-container { max-height: 520px; overflow-y: auto; overflow-x: auto; }
+        .table-container::-webkit-scrollbar { width: 4px; height: 4px; }
+        .table-container::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+        .section-container { transition: filter 0.3s, transform 0.3s; margin-bottom: 1rem; }
+        .section-container:not(.section-collapsed) { filter: drop-shadow(0 0 15px rgba(0, 255, 157, 0.1)); transform: translateY(-2px); }
+        #section-bearish:not(.section-collapsed) { filter: drop-shadow(0 0 15px rgba(255, 77, 77, 0.1)); }
+        .collapsible-header { cursor: pointer; transition: all 0.3s; background: rgba(255,255,255,0.02); border-bottom: 1px solid transparent; }
+        .section-container:not(.section-collapsed) .collapsible-header { background: rgba(255,255,255,0.05); border-bottom: 1px solid var(--border-color); }
+        .collapsible-header:hover { background: rgba(255,255,255,0.08) !important; }
+        .collapse-icon { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); color: var(--text-muted); }
+        .section-collapsed .collapse-icon { transform: rotate(-90deg); opacity: 0.5; }
+        .card-body-wrapper { overflow: hidden; transition: max-height 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s; max-height: 5000px; opacity: 1; }
+        .section-collapsed .card-body-wrapper { max-height: 0; opacity: 0; pointer-events: none; }
+        @@keyframes flash-green { 0% { background: rgba(0,255,157,0.2); } 100% { background: transparent; } }
+        @@keyframes flash-red { 0% { background: rgba(255,77,77,0.2); } 100% { background: transparent; } }
+        .bot-buy-flash { animation: botBuyFlash 2s ease-out; }
+        @@keyframes botBuyFlash { 0% { background: rgba(0,255,157,0.35); } 60% { background: rgba(0,255,157,0.15); } 100% { background: transparent; } }
+        .opportunity-row-updated { animation: opportunityRowUpdated 1s ease-out; }
+        @@keyframes opportunityRowUpdated { 0% { background: rgba(255, 193, 7, 0.25) !important; } 100% { background: transparent; } }
+        .tech-value-flash { animation: techValueFlash 0.6s ease-out; }
+        @@keyframes techValueFlash { 0% { background: rgba(255, 193, 7, 0.4) !important; box-shadow: 0 0 8px rgba(255,193,7,0.4); } 100% { background: transparent; box-shadow: none; } }
+        #toastContainer { position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 320px; }
+        .toast-bot-buy { background: linear-gradient(135deg, rgba(0,80,50,0.95), rgba(0,50,80,0.9)); border: 1px solid var(--accent-green); color: #fff; border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,255,157,0.2); }
+        #fastAlSatConsole, #fastAlSatConsole * { color: #fff !important; }
+        #fastAlSatConsole .text-success { color: #00ff9d !important; }
+        .console-panel, .console-panel * { color: #f0f6fc !important; }
+        .console-panel .text-white-50 { color: #c9d1d9 !important; }
+        .console-panel .text-white { color: #fff !important; }
+        .console-panel .console-symbols { color: #b1bac4 !important; font-size: 0.7rem; font-family: monospace; max-height: 48px; overflow-y: auto; }
+        .console-panel h6, #section-console h6, .console-panel h6.fw-bold { color: #fff !important; }
+        #section-console .collapsible-header h6 { color: #fff !important; }
+        #trackPanel .text-muted { color: #c9d1d9 !important; }
+        #trackSymbolsList { color: #b1bac4 !important; }
+        .content-header .text-dark { color: var(--text-main) !important; }
+        #detailModal .modal-body, #detailModal .modal-body .small, #detailModal .modal-body .text-muted { color: #f0f6fc !important; }
+        #appModal .modal-body, #appModal .modal-body .small { color: #f0f6fc !important; }
+        .w-200 { width: 200px; }
+    </style>
+}
+
+<div id="toastContainer"></div>
+<div class="content-header">
+    <div class="container-fluid">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h1 class="m-0 text-dark fw-bold"><i class="fas fa-bolt text-warning me-2"></i>Hızlı AlSat Analizi</h1>
+                <p class="text-muted small">30 dakika içinde düşüş/çıkış ihtimali ve tahmini yüzde — anlık coin analizi.</p>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <ul class="nav nav-pills bg-dark p-1 border border-secondary rounded mb-0" id="mainModeTabs" style="width: fit-content;">
+                    <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-mode="live"><i class="fas fa-bolt me-1"></i>Canlı Tarama</a></li>
+                    <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-mode="test"><i class="fas fa-flask me-1"></i>Test (30dk Geriye)</a></li>
+                </ul>
+                <input type="text" id="cryptoSearch" class="form-control form-control-sm bg-dark border-secondary text-white w-200" placeholder="Coin Ara...">
+                <button type="button" class="btn btn-sm btn-outline-success" id="btnRefreshFastAlSat" title="Yeniden tara"><i class="fas fa-sync-alt me-1"></i> Tara</button>
+                <span id="scanTime" class="badge bg-dark border border-secondary p-2 shadow-sm text-white">
+                    <span class="spinner-grow spinner-grow-sm text-success me-1" id="scanSpinner"></span> <span id="scanTimeText">CANLI ANALİZ</span>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- TEST MODU: 30 dakika geriye backtest -->
+<div class="row px-2 mb-3" id="testModePanel" style="display: none;">
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="card-header bg-transparent border-secondary d-flex justify-content-between align-items-center">
+                <h6 class="text-white mb-0"><i class="fas fa-flask text-info me-2"></i>30 Dakika Geriye Test — Algoritma doğru çalışıyor mu?</h6>
+                <button type="button" class="btn btn-sm btn-warning" id="btnRunBacktest"><i class="fas fa-play me-1"></i>Test Çalıştır</button>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">Test, 30 dakika önceki mum verilerine göre algoritmanın o an ne önerdiğini hesaplar; şu anki fiyatla karşılaştırır. Böylece "30 dk önce bu coin'i alsaydık gerçekte % kaç kazanır veya kaybederdik?" sorusunun cevabını görürsünüz.</p>
+                <div class="table-container" style="max-height: 480px;">
+                    <table class="table table-custom mb-0" id="backtestTable">
+                        <thead>
+                            <tr>
+                                <th>Kripto</th>
+                                <th>30dk Önce Fiyat</th>
+                                <th>Şimdiki Fiyat</th>
+                                <th>Gerçek Getiri %</th>
+                                <th>Algoritma (30dk önce)</th>
+                                <th>30 dk önce alsaydık</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="6" class="text-center py-4 text-muted small">Test çalıştırmak için "Test Çalıştır" butonuna tıklayın.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="liveModePanel">
+<!-- 4 KONSOL: İşlem Takip | 30dk Çıkış | Veri Hattı | 30dk Düşüş -->
+<div class="row px-2 mb-3 section-container section-collapsed" id="section-console">
+    <div class="col-12">
+        <div class="scanner-card shadow-lg" style="background: rgba(13, 17, 23, 0.9); border: 1px solid var(--border-color);">
+            <div class="collapsible-header d-flex justify-content-between align-items-center p-3" onclick="toggleMainSection('console')">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-terminal text-success me-2"></i>
+                    <h6 class="text-white small mb-0 fw-bold text-uppercase" style="color:#fff!important">Kuantum Konsolları — Hızlı AlSat</h6>
+                    <span class="badge badge-success ms-3 px-3" id="consoleStatus">30dk ANALİZ AKTİF</span>
+                </div>
+                <i class="fas fa-chevron-down collapse-icon"></i>
+            </div>
+            <div class="card-body-wrapper">
+                <div class="p-3 pt-0">
+                    <div class="row g-2">
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.25); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold" style="color:#fff!important"><i class="fas fa-tasks text-info me-2"></i>İşlem Takip</h6>
+                                <div id="trackPanel" class="console-panel-text">
+                                    <div class="mb-2"><span class="text-white-50">Şu an:</span> <span id="trackCurrentOp" style="color:#00ff9d">Beklemede</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son tarama:</span> <span id="trackFullScanTime" class="text-white">—</span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Taranan semboller:</span><div id="trackSymbolsList" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,255,157,0.06); border: 1px solid rgba(0,255,157,0.2); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-line text-success me-2"></i>30dk Çıkış Potansiyeli</h6>
+                                <div id="consoleBullishSummary" class="console-panel-text" style="font-size: 0.75rem;">
+                                    <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBullishCount" class="text-white">0</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBullishTime" class="text-white">—</span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Semboller:</span><div id="consoleBullishSymbols" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(0,0,0,0.3); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold" style="color:#fff!important"><i class="fas fa-terminal text-success me-2"></i>30dk Veri Hattı</h6>
+                                <div id="fastAlSatConsole" style="height: 100px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #fff; line-height: 1.3; padding: 8px; background: rgba(0,0,0,0.4); border-radius: 6px;">
+                                    <div id="consolePlaceholder" class="text-white-50">Bağlantı bekleniyor...</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <div class="scanner-card p-3 h-100 console-panel" style="background: rgba(255,77,77,0.06); border: 1px solid rgba(255,77,77,0.2); border-radius: 8px;">
+                                <h6 class="text-white small mb-2 fw-bold"><i class="fas fa-chart-area text-danger me-2"></i>30dk Düşüş Potansiyeli</h6>
+                                <div id="consoleBearishSummary" class="console-panel-text" style="font-size: 0.75rem;">
+                                    <div class="mb-2"><span class="text-white-50">TOPLAM:</span> <span id="consoleBearishCount" class="text-white">0</span></div>
+                                    <div class="mb-2"><span class="text-white-50">Son güncelleme:</span> <span id="consoleBearishTime" class="text-white">—</span></div>
+                                    <div class="mt-2 pt-2 border-top border-secondary"><span class="text-white-50 small">Semboller:</span><div id="consoleBearishSymbols" class="console-symbols mt-1"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MARKET TABS -->
+<div class="row px-2 mb-3">
+    <div class="col-md-12">
+        <ul class="nav nav-pills bg-dark p-1 border border-secondary rounded" id="marketTabs" style="width: fit-content;">
+            <li class="nav-item"><a class="nav-link active py-1 px-3 small text-white" href="#" data-market="ALL">Tümü</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="USDT">USDT</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="TRY">TRY</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="FDUSD">FDUSD</a></li>
+            <li class="nav-item"><a class="nav-link py-1 px-3 small text-white" href="#" data-market="BTC">BTC</a></li>
+        </ul>
+    </div>
+</div>
+
+<!-- ÇIKIŞ POTANSİYELİ (30dk) -->
+<div class="row px-2 section-container" id="section-bullish">
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bullish')">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="fas fa-chart-line text-success me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">30 Dakika Çıkış Potansiyeli</h3>
+                        <span class="badge badge-success" id="bullishCountBadge">TOPLAM: 0</span>
+                    </div>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
+                </div>
+            </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bullishRatingTabs">
+                            <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="A,B,C">TÜMÜ</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-success fw-bold" href="#" data-rating="A">A (Hareketli)</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-info" href="#" data-rating="B">B</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="C">C</a></li>
+                        </ul>
+                        <button class="btn btn-xs btn-outline-warning" type="button" onclick="toggleBullishExpand(event)" id="bullishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-container">
+                        <div class="table-responsive">
+                            <table class="table table-custom mb-0" id="bullishTable">
+                                <thead>
+                                    <tr>
+                                        <th>Kripto</th>
+                                        <th>Fiyat</th>
+                                        <th>30dk Çıkış %</th>
+                                        <th>30dk Düşüş %</th>
+                                        <th>Tahmini Çıkış %</th>
+                                        <th>Tahmini Düşüş %</th>
+                                        <th>Vol %</th>
+                                        <th>OB</th>
+                                        <th>Derece</th>
+                                        <th>Gerekçe</th>
+                                        <th>İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="11" class="text-center py-5 text-muted small">Yükleniyor… GetFastAlSatAnalysis ile 30dk analiz yapılıyor.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- DÜŞÜŞ POTANSİYELİ (30dk) -->
+<div class="row px-2 section-container section-collapsed" id="section-bearish">
+    <div class="col-12">
+        <div class="card scanner-card mb-4">
+            <div class="collapsible-header card-header bg-transparent border-0 pb-0" onclick="toggleMainSection('bearish')">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-3 pt-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="fas fa-chart-area text-danger me-1"></i>
+                        <h3 class="card-title text-white fw-bold small text-uppercase mb-0">30 Dakika Düşüş Potansiyeli</h3>
+                        <span class="badge badge-danger" id="bearishCountBadge">TOPLAM: 0</span>
+                    </div>
+                    <i class="fas fa-chevron-down collapse-icon"></i>
+                </div>
+            </div>
+            <div class="card-body-wrapper">
+                <div class="card-header bg-transparent border-0 pt-0 pb-0">
+                    <div class="d-flex justify-content-between align-items-center px-3 mb-2">
+                        <ul class="nav nav-tabs border-bottom border-secondary mb-0" id="bearishRatingTabs">
+                            <li class="nav-item"><a class="nav-link active py-2 small text-white" href="#" data-rating="A,B,C">TÜMÜ</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-danger fw-bold" href="#" data-rating="A">A (Hareketli)</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-warning" href="#" data-rating="B">B</a></li>
+                            <li class="nav-item"><a class="nav-link py-2 small text-muted" href="#" data-rating="C">C</a></li>
+                        </ul>
+                        <button class="btn btn-xs btn-outline-warning" type="button" onclick="toggleBearishExpand(event)" id="bearishExpandBtn">TÜMÜNÜ GÖSTER</button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-container">
+                        <div class="table-responsive">
+                            <table class="table table-custom mb-0" id="bearishTable">
+                                <thead>
+                                    <tr>
+                                        <th>Kripto</th>
+                                        <th>Fiyat</th>
+                                        <th>30dk Çıkış %</th>
+                                        <th>30dk Düşüş %</th>
+                                        <th>Tahmini Çıkış %</th>
+                                        <th>Tahmini Düşüş %</th>
+                                        <th>Vol %</th>
+                                        <th>OB</th>
+                                        <th>Derece</th>
+                                        <th>Gerekçe</th>
+                                        <th>İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="11" class="text-center py-5 text-muted small">Yükleniyor…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div><!-- /#liveModePanel -->
+
+<!-- 30dk Analiz Detay Modalı -->
+<div class="modal fade" id="detailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-warning shadow-lg" style="background: #0d1117; color: #f0f6fc;">
+            <div class="modal-header border-secondary py-3">
+                <h5 class="modal-title d-flex align-items-center gap-2">
+                    <i class="fas fa-bolt text-warning"></i>
+                    <span id="detailModalSymbol">—</span> — 30 Dakika Analiz Raporu
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-4" id="detailModalContent">
+                <!-- JS ile doldurulacak -->
+            </div>
+            <div class="modal-footer border-secondary py-2">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Kapat</button>
+                <a href="/TradingBot/Portfolio" id="detailModalPortfolioBtn" class="btn btn-warning"><i class="fas fa-external-link-alt me-1"></i>Portföy</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Uyarı / Bilgi modalı (Scanner ile aynı stil) -->
+<div class="modal fade" id="appModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content" style="background: #1a1d23; color: #f0f6fc; border: 1px solid #30363d;">
+            <div class="modal-header border-secondary py-2">
+                <h6 class="modal-title fw-bold" id="appModalTitle">Bilgi</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body py-3 small" id="appModalBody">—</div>
+            <div class="modal-footer border-0 py-2">
+                <button type="button" class="btn btn-sm btn-outline-success" data-bs-dismiss="modal">Tamam</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js"></script>
+    <script>
+        let currentMarketTab = "ALL";
+        let currentBullishRatingTab = "A,B,C";
+        let currentBearishRatingTab = "A,B,C";
+        let bullishExpanded = false;
+        let bearishExpanded = false;
+        let opportunities = [];
+        let renderTimeout;
+        let previousBullishOrder = [];
+        let previousBearishOrder = [];
+        let previousScoresBySymbol = {};
+        let isScanning = false;
+
+        var fastAlSatConnection = new signalR.HubConnectionBuilder().withUrl("/tradingHub").withAutomaticReconnect().build();
+        fastAlSatConnection.on("ReceiveFastAlSatItem", function (item) {
+            if (!item || !item.symbol) return;
+            var idx = opportunities.findIndex(function (o) { return o.symbol === item.symbol; });
+            if (idx >= 0) opportunities[idx] = item; else opportunities.push(item);
+            var consoleEl = document.getElementById('fastAlSatConsole');
+            var placeholder = document.getElementById('consolePlaceholder');
+            if (placeholder && consoleEl) { placeholder.remove(); }
+            if (consoleEl) {
+                var time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                var log = '<div class="text-secondary">[' + time + '] <b class="text-warning">' + item.symbol + '</b> — 30dk analiz eklendi</div>';
+                consoleEl.insertAdjacentHTML('beforeend', log);
+                if (consoleEl.children.length > 50) consoleEl.removeChild(consoleEl.firstChild);
+                consoleEl.scrollTop = consoleEl.scrollHeight;
+            }
+            renderTables(true);
+            var textEl = document.getElementById('scanTimeText');
+            if (textEl) textEl.textContent = (opportunities.length) + ' coin listelendi';
+        });
+        fastAlSatConnection.start().catch(function (err) { console.warn('SignalR FastAlSat:', err); });
+
+        function addOrUpdateOpportunity(item) {
+            if (!item || !item.symbol) return;
+            var idx = opportunities.findIndex(function (o) { return o.symbol === item.symbol; });
+            if (idx >= 0) opportunities[idx] = item; else opportunities.push(item);
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            fetchInitialResults();
+            document.querySelectorAll('#mainModeTabs .nav-link').forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    var mode = link.dataset.mode;
+                    document.querySelectorAll('#mainModeTabs .nav-link').forEach(function (l) { l.classList.remove('active'); });
+                    link.classList.add('active');
+                    var livePanel = document.getElementById('liveModePanel');
+                    var testPanel = document.getElementById('testModePanel');
+                    var scanTimeText = document.getElementById('scanTimeText');
+                    if (mode === 'test') {
+                        if (livePanel) livePanel.style.display = 'none';
+                        if (testPanel) testPanel.style.display = 'block';
+                        if (scanTimeText) scanTimeText.textContent = 'TEST MODU';
+                    } else {
+                        if (livePanel) livePanel.style.display = 'block';
+                        if (testPanel) testPanel.style.display = 'none';
+                        if (scanTimeText) scanTimeText.textContent = 'CANLI ANALİZ';
+                    }
+                });
+            });
+            document.getElementById('btnRunBacktest').addEventListener('click', function () {
+                var tbody = document.querySelector('#backtestTable tbody');
+                if (!tbody) return;
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>30 dakika geriye test hesaplanıyor…</td></tr>';
+                fetch('/TradingBot/GetFastAlSatBacktest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (!data.success) {
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger small">' + (data.error || 'Hata oluştu') + '</td></tr>';
+                        return;
+                    }
+                    var results = data.results || [];
+                    if (results.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small">Sonuç yok.</td></tr>';
+                        return;
+                    }
+                    var html = '';
+                    results.forEach(function (r) {
+                        var retClass = (r.actualReturnPct > 0) ? 'text-success' : ((r.actualReturnPct < 0) ? 'text-danger' : 'text-muted');
+                        var retStr = (r.actualReturnPct > 0 ? '+' : '') + (r.actualReturnPct != null ? Number(r.actualReturnPct).toFixed(2) : '0') + '%';
+                        var algCell = (r.algorithmSaid || '—') + ' <span class="badge ' + getRatingColor(r.algorithmRating || 'C') + '">' + (r.algorithmRating || 'C') + '</span>';
+                        var summaryClass = r.wouldHaveGained ? 'text-success' : (r.wouldHaveLost ? 'text-danger' : 'text-muted');
+                        html += '<tr><td class="fw-bold text-warning">' + (r.symbol || '—') + '</td>' +
+                            '<td>' + (r.price30minAgo != null ? Number(r.price30minAgo).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                            '<td>' + (r.currentPrice != null ? Number(r.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 }) : '—') + '</td>' +
+                            '<td class="fw-bold ' + retClass + '">' + retStr + '</td>' +
+                            '<td class="small">' + algCell + '</td>' +
+                            '<td class="small ' + summaryClass + '">' + (r.summaryText || '—') + '</td></tr>';
+                    });
+                    tbody.innerHTML = html;
+                })
+                .catch(function (err) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger small">Bağlantı hatası: ' + (err.message || 'İstek başarısız') + '</td></tr>';
+                });
+            });
+            document.getElementById('cryptoSearch').addEventListener('input', function () { renderTables(true); });
+            document.getElementById('btnRefreshFastAlSat').addEventListener('click', function () { fetchInitialResults(); });
+            document.querySelectorAll('#marketTabs .nav-link').forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('#marketTabs .nav-link').forEach(function (l) { l.classList.remove('active'); });
+                    link.classList.add('active');
+                    currentMarketTab = link.dataset.market;
+                    renderTables(true);
+                });
+            });
+            document.querySelectorAll('#bullishRatingTabs .nav-link').forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('#bullishRatingTabs .nav-link').forEach(function (l) { l.classList.remove('active'); });
+                    link.classList.add('active');
+                    currentBullishRatingTab = link.dataset.rating;
+                    renderTables(true);
+                });
+            });
+            document.querySelectorAll('#bearishRatingTabs .nav-link').forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('#bearishRatingTabs .nav-link').forEach(function (l) { l.classList.remove('active'); });
+                    link.classList.add('active');
+                    currentBearishRatingTab = link.dataset.rating;
+                    renderTables(true);
+                });
+            });
+        });
+
+        function fetchInitialResults() {
+            var spinner = document.getElementById('scanSpinner');
+            var textEl = document.getElementById('scanTimeText');
+            var trackOp = document.getElementById('trackCurrentOp');
+            if (trackOp) trackOp.textContent = 'Taranıyor…';
+            opportunities = [];
+            isScanning = true;
+            renderTables(true);
+            if (spinner) spinner.classList.add('spinner-grow');
+            if (textEl) textEl.textContent = 'Taranıyor…';
+            fetch('/TradingBot/GetFastAlSatAnalysis', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            })
+            .then(function (res) {
+                return res.text().then(function (text) {
+                    try { return { ok: res.ok, data: JSON.parse(text), status: res.status }; }
+                    catch (e) { return { ok: false, data: null, status: res.status, raw: text }; }
+                });
+            })
+            .then(function (result) {
+                isScanning = false;
+                if (spinner) spinner.classList.remove('spinner-grow');
+                var data = result.data;
+                if (!result.ok) {
+                    if (textEl) textEl.textContent = 'Hata';
+                    var msg = (data && data.error) ? data.error : ('Sunucu hatası: ' + result.status + (result.raw ? ' - ' + result.raw.substring(0, 200) : ''));
+                    showAlert('Tarama başarısız', msg);
+                    return;
+                }
+                if (textEl) textEl.textContent = data.success ? ('Bitti: ' + (data.scanTime || '') + ' — ' + (data.foundCount || 0) + ' coin') : 'Hata';
+                var trackOpDone = document.getElementById('trackCurrentOp');
+                var trackFull = document.getElementById('trackFullScanTime');
+                if (trackOpDone) trackOpDone.textContent = 'Beklemede';
+                if (data.success && Array.isArray(data.results)) {
+                    data.results.forEach(function (item) { addOrUpdateOpportunity(item); });
+                    renderTables(true);
+                    var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    if (trackFull) trackFull.textContent = nowStr;
+                    var elB = document.getElementById('consoleBullishTime');
+                    var elD = document.getElementById('consoleBearishTime');
+                    if (elB) elB.textContent = nowStr;
+                    if (elD) elD.textContent = nowStr;
+                    if (opportunities.length === 0)
+                        showAlert('Bilgi', 'Tarama tamamlandı ancak hiç coin döndürülmedi. Binance bağlantısını veya rate limit\'i kontrol edin.');
+                } else {
+                    if (data && data.error) showAlert('Hata', data.error);
+                }
+            })
+            .catch(function (err) {
+                isScanning = false;
+                if (spinner) spinner.classList.remove('spinner-grow');
+                if (textEl) textEl.textContent = 'Hata';
+                showAlert('Bağlantı hatası', err.message || 'İstek başarısız. Ağ veya sunucu kontrol edin.');
+            });
+        }
+
+        function showAlert(title, message) {
+            document.getElementById('appModalTitle').textContent = title || 'Bilgi';
+            document.getElementById('appModalBody').textContent = message || '';
+            new bootstrap.Modal(document.getElementById('appModal')).show();
+        }
+
+        function formatPrice(p, quote) {
+            if (p === 0) return "0.00";
+            var sym = (quote === "TRY") ? "₺" : (quote === "USDT" || quote === "USDC" || quote === "FDUSD" || quote === "TUSD" ? "$" : (quote === "EUR" ? "€" : quote + " "));
+            if (p < 0.0001) return sym + p.toFixed(6);
+            if (p < 1) return sym + p.toFixed(4);
+            return sym + p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function getRatingColor(rating) {
+            if (rating === 'A') return 'bg-success';
+            if (rating === 'B') return 'bg-info';
+            return 'bg-secondary';
+        }
+
+        function renderTables(immediate) {
+            if (renderTimeout) clearTimeout(renderTimeout);
+            var doRender = function () {
+                var term = (document.getElementById('cryptoSearch') && document.getElementById('cryptoSearch').value) ? document.getElementById('cryptoSearch').value.toUpperCase() : '';
+                var filtered = opportunities.filter(function (o) {
+                    var matchSearch = term === '' || (o.symbol && o.symbol.indexOf(term) >= 0);
+                    var matchTab = currentMarketTab === 'ALL' || (o.symbol && o.symbol.endsWith(currentMarketTab));
+                    return matchSearch && matchTab;
+                });
+                var bullishRatingArr = currentBullishRatingTab.split(',');
+                var bearishRatingArr = currentBearishRatingTab.split(',');
+                var bullish = filtered.filter(function (o) {
+                    return (o.probUp30m || 0) >= 50 && bullishRatingArr.indexOf(o.rating || 'C') >= 0;
+                }).sort(function (a, b) {
+                    return (b.probUp30m || 0) - (a.probUp30m || 0) || (b.expectedUpPct || 0) - (a.expectedUpPct || 0);
+                });
+                var bearish = filtered.filter(function (o) {
+                    return (o.probDown30m || 0) >= 50 && bearishRatingArr.indexOf(o.rating || 'C') >= 0;
+                }).sort(function (a, b) {
+                    return (b.probDown30m || 0) - (a.probDown30m || 0) || (b.expectedDownPct || 0) - (a.expectedDownPct || 0);
+                });
+                document.getElementById('bullishCountBadge').textContent = 'TOPLAM: ' + bullish.length;
+                document.getElementById('bearishCountBadge').textContent = 'TOPLAM: ' + bearish.length;
+                document.getElementById('consoleBullishCount').textContent = bullish.length;
+                document.getElementById('consoleBearishCount').textContent = bearish.length;
+                var bDisplay = bullishExpanded ? bullish : bullish.slice(0, 10);
+                var dDisplay = bearishExpanded ? bearish : bearish.slice(0, 10);
+                var flashBullish = new Set();
+                var flashBearish = new Set();
+                bDisplay.forEach(function (o, i) {
+                    var prevIdx = previousBullishOrder.indexOf(o.symbol);
+                    if (prevIdx !== i) flashBullish.add(o.symbol);
+                });
+                dDisplay.forEach(function (o, i) {
+                    var prevIdx = previousBearishOrder.indexOf(o.symbol);
+                    if (prevIdx !== i) flashBearish.add(o.symbol);
+                });
+                previousBullishOrder = bDisplay.map(function (o) { return o.symbol; });
+                previousBearishOrder = dDisplay.map(function (o) { return o.symbol; });
+                renderToTbody(document.querySelector('#bullishTable tbody'), bDisplay, flashBullish);
+                renderToTbody(document.querySelector('#bearishTable tbody'), dDisplay, flashBearish);
+                setTimeout(function () {
+                    document.querySelectorAll('#bullishTable tbody tr.opportunity-row-updated, #bearishTable tbody tr.opportunity-row-updated').forEach(function (r) { r.classList.remove('opportunity-row-updated'); });
+                }, 1100);
+                var expandB = document.getElementById('bullishExpandBtn');
+                var expandD = document.getElementById('bearishExpandBtn');
+                if (expandB) expandB.textContent = bullishExpanded ? 'KISALT (10)' : ('TÜMÜNÜ GÖSTER (' + bullish.length + ')');
+                if (expandD) expandD.textContent = bearishExpanded ? 'KISALT (10)' : ('TÜMÜNÜ GÖSTER (' + bearish.length + ')');
+                var trackSymbols = [].concat(bDisplay.map(function (o) { return o.symbol; }), dDisplay.map(function (o) { return o.symbol; }));
+                trackSymbols = trackSymbols.filter(Boolean);
+                updateTrackPanelSymbols(trackSymbols);
+                var nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                var elB2 = document.getElementById('consoleBullishTime'); if (elB2) elB2.textContent = nowStr;
+                var elB3 = document.getElementById('consoleBullishSymbols'); if (elB3) elB3.textContent = bDisplay.slice(0, 8).map(function (o) { return o.symbol; }).join(', ') + (bDisplay.length > 8 ? '…' : '') || '—';
+                var elD2 = document.getElementById('consoleBearishTime'); if (elD2) elD2.textContent = nowStr;
+                var elD3 = document.getElementById('consoleBearishSymbols'); if (elD3) elD3.textContent = dDisplay.slice(0, 8).map(function (o) { return o.symbol; }).join(', ') + (dDisplay.length > 8 ? '…' : '') || '—';
+            };
+            if (immediate) doRender(); else renderTimeout = setTimeout(doRender, 200);
+        }
+
+        function renderToTbody(tbody, items, flashSymbols) {
+            if (!tbody) return;
+            if (!flashSymbols) flashSymbols = new Set();
+            var html = '';
+            var quotes = ['USDT', 'TRY', 'FDUSD', 'BTC', 'ETH', 'BNB'];
+            items.forEach(function (item) {
+                var quote = '';
+                for (var i = 0; i < quotes.length; i++) { if (item.symbol.endsWith(quotes[i])) { quote = quotes[i]; break; } }
+                var sym = quote ? item.symbol.substring(0, item.symbol.length - quote.length) : item.symbol;
+                var rowFlash = flashSymbols.has(item.symbol) ? ' opportunity-row-updated' : '';
+                html += '<tr class="opportunity-row' + rowFlash + '" data-symbol="' + item.symbol + '" onclick="showDetailModal(\'' + item.symbol.replace(/'/g, "\\'") + '\')">' +
+                    '<td class="fw-bold"><span class="text-warning">' + sym + '</span> <small class="text-muted d-block">' + quote + '</small></td>' +
+                    '<td>' + formatPrice(item.currentPrice || 0, quote) + '</td>' +
+                    '<td class="text-success fw-bold">' + (item.probUp30m != null ? item.probUp30m.toFixed(1) : '—') + '%</td>' +
+                    '<td class="text-danger">' + (item.probDown30m != null ? item.probDown30m.toFixed(1) : '—') + '%</td>' +
+                    '<td class="text-success">+' + (item.expectedUpPct != null ? item.expectedUpPct.toFixed(2) : '0') + '%</td>' +
+                    '<td class="text-danger">-' + (item.expectedDownPct != null ? item.expectedDownPct.toFixed(2) : '0') + '%</td>' +
+                    '<td class="text-muted">' + (item.volatilityPct != null ? item.volatilityPct.toFixed(2) : '—') + '%</td>' +
+                    '<td title="Order book dengesi">' + (item.orderBookImbalance != null ? item.orderBookImbalance.toFixed(2) : '—') + '</td>' +
+                    '<td><span class="badge ' + getRatingColor(item.rating) + '">' + (item.rating || 'C') + '</span></td>' +
+                    '<td class="small">' + (item.rationale || '—') + '</td>' +
+                    '<td><a href="/TradingBot/Portfolio" class="btn btn-xs btn-outline-success" onclick="event.stopPropagation();">Portföy</a></td>' +
+                    '</tr>';
+            });
+            if (html === '') html = isScanning
+                ? '<tr><td colspan="11" class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Taranıyor, bulgular anlık eklenecek…</td></tr>'
+                : '<tr><td colspan="11" class="text-center py-4 text-muted small">Kriterlere uygun veri yok.</td></tr>';
+            tbody.innerHTML = html;
+        }
+
+        function updateTrackPanelSymbols(symbols) {
+            var el = document.getElementById('trackSymbolsList');
+            if (!el) return;
+            if (!symbols || symbols.length === 0) { el.innerHTML = '<span class="text-muted">—</span>'; return; }
+            var uniq = symbols.filter(function (s, i, a) { return a.indexOf(s) === i; });
+            el.textContent = uniq.slice(0, 25).join(', ') + (uniq.length > 25 ? ' +' + (uniq.length - 25) + '…' : '');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        function showDetailModal(symbol) {
+            var item = opportunities.find(function (o) { return o.symbol === symbol; });
+            if (!item) return;
+            document.getElementById('detailModalSymbol').textContent = item.symbol;
+            document.getElementById('detailModalPortfolioBtn').href = '/TradingBot/Portfolio?symbol=' + encodeURIComponent(item.symbol);
+            var quote = '';
+            var quotes = ['USDT', 'TRY', 'FDUSD', 'BTC', 'ETH', 'BNB'];
+            for (var i = 0; i < quotes.length; i++) { if (item.symbol.endsWith(quotes[i])) { quote = quotes[i]; break; } }
+            var rows = [
+                ['Mevcut Fiyat', formatPrice(item.currentPrice || 0, quote)],
+                ['24s Değişim %', (item.change24h != null ? (item.change24h >= 0 ? '+' : '') + item.change24h.toFixed(2) : '—') + '%'],
+                ['30dk Çıkış İhtimali', (item.probUp30m != null ? item.probUp30m.toFixed(1) : '—') + '%'],
+                ['30dk Düşüş İhtimali', (item.probDown30m != null ? item.probDown30m.toFixed(1) : '—') + '%'],
+                ['Tahmini Çıkış %', '+' + (item.expectedUpPct != null ? item.expectedUpPct.toFixed(2) : '0') + '%'],
+                ['Tahmini Düşüş %', '-' + (item.expectedDownPct != null ? item.expectedDownPct.toFixed(2) : '0') + '%'],
+                ['Volatilite %', (item.volatilityPct != null ? item.volatilityPct.toFixed(2) : '—') + '%'],
+                ['30dk Momentum %', (item.momentumPct != null ? item.momentumPct.toFixed(2) : '—') + '%'],
+                ['Order Book Dengesi', (item.orderBookImbalance != null ? item.orderBookImbalance.toFixed(2) : '—')],
+                ['Order Book Baskı', (item.orderBookPressure != null ? item.orderBookPressure.toFixed(2) : '—')],
+                ['Funding Rate %', (item.fundingRatePct != null && item.fundingRatePct !== 0 ? item.fundingRatePct.toFixed(4) : '—')],
+                ['Açık Pozisyon (OI)', (item.openInterest != null && item.openInterest > 0 ? Number(item.openInterest).toLocaleString() : '—')],
+                ['Son 100 işlem Alış (USDT)', (item.buyVolumeRecent != null ? Number(item.buyVolumeRecent).toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—')],
+                ['Son 100 işlem Satış (USDT)', (item.sellVolumeRecent != null ? Number(item.sellVolumeRecent).toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—')],
+                ['Derece', (item.rating || 'C')]
+            ];
+            var tableHtml = '<div class="table-responsive"><table class="table table-sm table-dark mb-0"><tbody>';
+            rows.forEach(function (r) {
+                tableHtml += '<tr><td class="text-muted">' + escapeHtml(r[0]) + '</td><td class="fw-bold">' + escapeHtml(r[1]) + '</td></tr>';
+            });
+            tableHtml += '</tbody></table></div>';
+            var rationale = (item.detailedRationale || item.rationale || '—').substring(0, 600);
+            if ((item.detailedRationale || item.rationale || '').length > 600) rationale += '…';
+            var dataSourcesHtml = '';
+            if (item.dataSourcesUsed && Array.isArray(item.dataSourcesUsed) && item.dataSourcesUsed.length > 0) {
+                dataSourcesHtml = '<div class="p-3 rounded border border-info mb-3" style="background: rgba(59,130,246,0.08);"><h6 class="text-info fw-bold mb-2"><i class="fas fa-database me-2"></i>Bakılan veriler (hangi verilere bakıldığı)</h6><ul class="mb-0 small text-muted ps-3">';
+                item.dataSourcesUsed.forEach(function (src) {
+                    dataSourcesHtml += '<li>' + escapeHtml(src) + '</li>';
+                });
+                dataSourcesHtml += '</ul></div>';
+            }
+            document.getElementById('detailModalContent').innerHTML =
+                dataSourcesHtml +
+                '<div class="p-3 rounded border border-warning mb-3" style="background: rgba(255,193,7,0.06);"><h6 class="text-warning fw-bold mb-2"><i class="fas fa-chart-line me-2"></i>Özet ve gerekçe</h6><p class="mb-0 small text-muted">' + escapeHtml(rationale) + '</p></div>' +
+                '<h6 class="text-info fw-bold mb-2">30 Dakika Metrikleri</h6>' + tableHtml;
+            new bootstrap.Modal(document.getElementById('detailModal')).show();
+        }
+
+        function toggleBullishExpand(e) { if (e) e.stopPropagation(); bullishExpanded = !bullishExpanded; renderTables(true); }
+        function toggleBearishExpand(e) { if (e) e.stopPropagation(); bearishExpanded = !bearishExpanded; renderTables(true); }
+
+        function toggleMainSection(sectionId) {
+            var containers = document.querySelectorAll('.section-container');
+            var target = document.getElementById('section-' + sectionId);
+            if (!target) return;
+            containers.forEach(function (container) {
+                if (container.id === 'section-' + sectionId) container.classList.remove('section-collapsed');
+                else container.classList.add('section-collapsed');
+            });
+            if (sectionId !== 'console') {
+                window.scrollTo({ top: target.offsetTop - 100, behavior: 'smooth' });
+            }
+            setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 600);
+        }
+    </script>
+}

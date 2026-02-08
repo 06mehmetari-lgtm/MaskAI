@@ -32,6 +32,7 @@ public class TradingBotController : Controller
     private readonly IServiceProvider _serviceProvider;
     private readonly IHubContext<TradingHub> _hubContext;
     private readonly ILogger<TradingBotController> _logger;
+    private readonly FastAlSatAnalysisService _fastAlSatService;
 
     public TradingBotController(
         IBinanceRestClient binanceClient,
@@ -46,9 +47,11 @@ public class TradingBotController : Controller
         IOptions<TradingBotOptions> options,
         IServiceProvider serviceProvider,
         IHubContext<TradingHub> hubContext,
-        ILogger<TradingBotController> logger)
+        ILogger<TradingBotController> logger,
+        FastAlSatAnalysisService fastAlSatService)
     {
         _binanceClient = binanceClient;
+        _fastAlSatService = fastAlSatService;
         _marketScanner = marketScanner;
         _walletService = walletService;
         _positionService = positionService;
@@ -73,6 +76,9 @@ public class TradingBotController : Controller
 
     /// <summary>Scanner sayfası - En iyi coinleri bul.</summary>
     public IActionResult Scanner() => View();
+
+    /// <summary>Hızlı AlSat Analizi sayfası - 30 dakika içinde düşüş/çıkış ihtimali ve tahmini yüzde; Scanner ile aynı tasarım.</summary>
+    public IActionResult HizliAlSatAnalizi() => View();
 
     /// <summary>Kaldıraç Scanner sayfası - Scanner ile aynı algoritma; kaldıraç derinliği ve karşılaştırma; Al listesi ile Portfolio'ya emir.</summary>
     public IActionResult LeverageScanner() => View();
@@ -844,6 +850,226 @@ public class TradingBotController : Controller
             ladderStagePrices = r.LadderStagePrices,
             timestamp = DateTime.Now.ToString("HH:mm:ss")
         };
+    }
+
+    /// <summary>API: Hızlı AlSat Analizi - Her sembol için 30 dakika içinde düşüş/çıkış ihtimali ve tahmini yüzde (5m klines + orderbook).</summary>
+    [HttpPost]
+    public async Task<IActionResult> GetFastAlSatAnalysis([FromBody] ScanSymbolsRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var symbols = request?.Symbols?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList();
+            if (symbols == null || symbols.Count == 0)
+            {
+                List<MaskAL.Domain.TradingBot.Models.Ticker>? tickers;
+                try
+                {
+                    tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Error, ex, "GetFastAlSatAnalysis: Get24hTickerAsync failed.");
+                    return Json(new { success = false, error = "Piyasa listesi alınamadı: " + ex.Message, timestamp, results = Array.Empty<object>() });
+                }
+                symbols = (tickers ?? new List<MaskAL.Domain.TradingBot.Models.Ticker>())
+                    .Where(t => t != null && t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
+                    .OrderByDescending(t => t.QuoteVolume)
+                    .Take(30)
+                    .Select(t => t.Symbol)
+                    .ToList();
+            }
+            if (symbols.Count == 0)
+                return Json(new { success = true, message = "No symbols.", timestamp, results = Array.Empty<object>() });
+
+            var results = new List<object>();
+            var semaphore = new SemaphoreSlim(4, 4);
+            var tasks = symbols.Select(async symbol =>
+            {
+                await semaphore.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var result = await _fastAlSatService.AnalyzeAsync(symbol).ConfigureAwait(false);
+                    if (result == null) return null;
+                    var item = new
+                    {
+                        symbol = result.Symbol,
+                        currentPrice = result.CurrentPrice,
+                        change24h = result.Change24hPct,
+                        probDown30m = result.ProbDown30m,
+                        probUp30m = result.ProbUp30m,
+                        expectedDownPct = result.ExpectedDownPct,
+                        expectedUpPct = result.ExpectedUpPct,
+                        volatilityPct = result.VolatilityPct,
+                        momentumPct = result.MomentumPct,
+                        orderBookImbalance = result.OrderBookImbalance,
+                        orderBookPressure = result.OrderBookPressure,
+                        rating = result.Rating,
+                        rationale = result.Rationale,
+                        dataSourcesUsed = result.DataSourcesUsed ?? new List<string>(),
+                        detailedRationale = result.DetailedRationale,
+                        fundingRatePct = result.FundingRatePct,
+                        openInterest = result.OpenInterest,
+                        buyVolumeRecent = result.BuyVolumeRecent,
+                        sellVolumeRecent = result.SellVolumeRecent,
+                        timestamp = result.Timestamp
+                    };
+                    try { await _hubContext.Clients.All.SendAsync("ReceiveFastAlSatItem", item).ConfigureAwait(false); } catch { /* best effort */ }
+                    return item;
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Warning, ex, "FastAlSat failed for {Symbol}", symbol);
+                    return null;
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            });
+            var items = await Task.WhenAll(tasks).ConfigureAwait(false);
+            foreach (var item in items.Where(x => x != null))
+                results.Add(item!);
+
+            return Json(new
+            {
+                success = true,
+                message = "OK",
+                timestamp,
+                scannedCount = symbols.Count,
+                foundCount = results.Count,
+                results,
+                scanTime = DateTime.Now.ToString("HH:mm:ss")
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetFastAlSatAnalysis failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
+    }
+
+    /// <summary>API: 30 dakika geriye backtest — 30 dk önceki verilere göre algoritma ne derdi, 30 dk önce alsaydık gerçekte % ne kazanır/kaybederdik.</summary>
+    [HttpPost]
+    public async Task<IActionResult> GetFastAlSatBacktest([FromBody] ScanSymbolsRequest? request)
+    {
+        var timestamp = DateTime.UtcNow;
+        try
+        {
+            var symbols = request?.Symbols?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList();
+            if (symbols == null || symbols.Count == 0)
+            {
+                var tickers = await _binanceClient.Get24hTickerAsync().ConfigureAwait(false);
+                symbols = (tickers ?? new List<MaskAL.Domain.TradingBot.Models.Ticker>())
+                    .Where(t => t != null && t.Symbol.EndsWith("USDT", StringComparison.OrdinalIgnoreCase) && !t.Symbol.Contains("UP") && !t.Symbol.Contains("DOWN"))
+                    .OrderByDescending(t => t.QuoteVolume)
+                    .Take(30)
+                    .Select(t => t.Symbol)
+                    .ToList();
+            }
+            if (symbols.Count == 0)
+                return Json(new { success = true, message = "No symbols.", timestamp, results = Array.Empty<object>() });
+
+            const int klinesBack = 20;
+            const int candle30MinAgoIndex = 13; // 6 x 5m = 30 dk geriye; son mum 19, 30dk önce 19-6=13
+            const int windowStart = 8;  // 6 mum: 8,9,10,11,12,13 = 30dk penceresi (30 dk önce kapanan)
+
+            var results = new List<object>();
+            var semaphore = new SemaphoreSlim(4, 4);
+            var tasks = symbols.Select(async symbol =>
+            {
+                await semaphore.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var klines = await _binanceClient.GetKlinesAsync(symbol, "5m", klinesBack).ConfigureAwait(false);
+                    if (klines == null || klines.Count <= candle30MinAgoIndex + 1)
+                        return null;
+                    decimal price30minAgo = klines[candle30MinAgoIndex].Close;
+                    if (price30minAgo <= 0) return null;
+
+                    var first = klines[windowStart];
+                    var last = klines[candle30MinAgoIndex];
+                    decimal momentumPct = first.Open > 0 ? (last.Close - first.Open) / first.Open * 100m : 0m;
+                    var ranges = klines.Skip(windowStart).Take(6).Where(k => k.Open > 0).Select(k => (k.High - k.Low) / k.Open * 100m).ToList();
+                    decimal volatilityPct = ranges.Any() ? ranges.Average() : 0.15m;
+                    if (volatilityPct < 0.01m) volatilityPct = 0.15m;
+
+                    decimal probUp = Math.Round(Math.Clamp(50m + momentumPct * 0.5m, 20m, 80m), 2);
+                    decimal probDown = Math.Round(100m - probUp, 2);
+                    string rating = "C";
+                    if (volatilityPct >= 0.5m) rating = "A";
+                    else if (volatilityPct >= 0.25m) rating = "B";
+                    string algorithmSaid = probUp >= 50 ? "Çıkış" : "Düşüş";
+
+                    decimal currentPrice;
+                    try
+                    {
+                        var ticker = await _binanceClient.Get24hTickerAsync(symbol).ConfigureAwait(false);
+                        currentPrice = ticker?.LastPrice ?? 0;
+                    }
+                    catch { currentPrice = klines[klines.Count - 1].Close; }
+                    if (currentPrice <= 0) return null;
+
+                    decimal actualReturnPct = Math.Round((currentPrice - price30minAgo) / price30minAgo * 100m, 2);
+                    bool wouldHaveGained = actualReturnPct > 0;
+                    bool wouldHaveLost = actualReturnPct < 0;
+                    string summaryText = wouldHaveGained
+                        ? $"30 dk önce alsaydık: +{actualReturnPct:F2}% kazanç"
+                        : (wouldHaveLost ? $"30 dk önce alsaydık: {actualReturnPct:F2}% kayıp" : "30 dk önce alsaydık: değişim yok");
+
+                    return new
+                    {
+                        symbol,
+                        price30minAgo,
+                        currentPrice,
+                        actualReturnPct,
+                        algorithmProbUp30m = probUp,
+                        algorithmProbDown30m = probDown,
+                        algorithmRating = rating,
+                        algorithmSaid,
+                        algorithmMomentumPct = Math.Round(momentumPct, 2),
+                        algorithmVolatilityPct = Math.Round(volatilityPct, 2),
+                        wouldHaveGained,
+                        wouldHaveLost,
+                        summaryText,
+                        timestamp = DateTime.Now.ToString("HH:mm:ss")
+                    };
+                }
+                catch (Exception ex)
+                {
+                    SafeLog(LogLevel.Warning, ex, "FastAlSatBacktest failed for {Symbol}", symbol);
+                    return null;
+                }
+                finally { semaphore.Release(); }
+            });
+            var items = await Task.WhenAll(tasks).ConfigureAwait(false);
+            foreach (var item in items.Where(x => x != null))
+                results.Add(item!);
+
+            return Json(new
+            {
+                success = true,
+                message = "OK",
+                timestamp,
+                scannedCount = symbols.Count,
+                foundCount = results.Count,
+                results,
+                scanTime = DateTime.Now.ToString("HH:mm:ss")
+            });
+        }
+        catch (Exception ex)
+        {
+            SafeLog(LogLevel.Error, ex, "GetFastAlSatBacktest failed.");
+            return Json(new { success = false, error = ex.Message, timestamp });
+        }
     }
 
     /// <summary>API: Kaldıraç türevleri (Futures USDT-M) 24h ticker. Scanner (spot) ile karşılaştırma için.</summary>
